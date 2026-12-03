@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>구성 화면 시안</title>
+<style>
+  /* 배치: 한 줄로 읽는 문서 — ROUND 머리말 → 지금 화면 → 시안 A·B·C (1240×760 화면을 폭에 맞춰 줄여 보여 준다) → 고를 것.
+     시안 안쪽은 지금 주문 보드의 색(Clay 포인트 · 회색 선)을 그대로 쓴다 — 실제로 만들 화면이라서. 밝은 화면 하나로 고정. */
+  :root {
+    color-scheme: light;
+    --paper: #f3f2ee; --card: #ffffff; --ink: #1c1b19; --mut: #6f6c66; --line: #dcd9d2; --soft: #f4f3f0;
+    --acc: #a9503c; --ok: #2b7a4b; --okbg: #e8f4ec; --warn: #a8500a; --warnbg: #fdf1e3; --err: #b3261e; --errbg: #fdecea; --sel: #2b6fff;
+    --font: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", "Helvetica Neue", Arial, sans-serif;
+    --num: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--paper); color: var(--ink); font: 15px/1.6 var(--font); }
+  .page { max-width: 1280px; margin: 0 auto; padding: 28px 20px 80px; display: flex; flex-direction: column; gap: 44px; }
+  h1 { font-size: 28px; line-height: 1.25; margin: 0; letter-spacing: -.02em; text-wrap: balance; }
+  h2 { font-size: 21px; line-height: 1.3; margin: 0; letter-spacing: -.01em; text-wrap: balance; }
+  h3 { font-size: 14px; margin: 0 0 6px; }
+  p { margin: 0; max-width: 68ch; }
+  .round { font: 600 12px/1 var(--num); letter-spacing: .08em; color: var(--acc); }
+  .lede { color: var(--mut); }
+  .head { display: flex; flex-direction: column; gap: 10px; }
+  .tag { display: inline-flex; align-items: center; gap: 8px; }
+  .letter { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--ink); color: #fff; font: 700 15px/1 var(--num); }
+  .pick { font-size: 12px; font-weight: 700; color: var(--acc); border: 1.5px solid var(--acc); border-radius: 999px; padding: 2px 10px; }
+  .sec { display: flex; flex-direction: column; gap: 14px; }
+  .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .note { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .note ul { margin: 0; padding-left: 18px; }
+  .note li { margin: 3px 0; }
+  .note.good h3 { color: var(--ok); } .note.worry h3 { color: var(--warn); }
+  .facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .fact { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .fact b { display: block; font: 700 26px/1.1 var(--num); font-variant-numeric: tabular-nums; }
+  .fact span { color: var(--mut); font-size: 13px; }
+  table.cmp { border-collapse: collapse; width: 100%; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; font-size: 14px; }
+  .cmp th, .cmp td { text-align: left; padding: 9px 12px; border-top: 1px solid var(--line); vertical-align: top; }
+  .cmp thead th { border-top: 0; background: var(--soft); font-size: 13px; }
+  .cmp td.n { font-family: var(--num); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .wrapx { overflow-x: auto; }
+  .ask { background: var(--card); border: 1.5px solid var(--ink); border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; }
+  .ask ol { margin: 0; padding-left: 20px; }
+  @media (max-width: 820px) { .cols, .facts { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 520px) { .cols, .facts { grid-template-columns: 1fr; } h1 { font-size: 23px; } }
+
+  /* ── 시안 화면 (1240×760 고정 · 폭에 맞춰 줄임) ── */
+  .stage { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #fff; box-shadow: 0 2px 14px rgba(0,0,0,.06); }
+  .frame { width: 1240px; height: 760px; transform-origin: 0 0; position: relative; }
+  .m { --l: #e2e0da; --mu: #6b6862; width: 1240px; height: 760px; font: 13px/1.4 var(--font); color: #1a1a1a; background: #fff; display: grid; overflow: hidden; }
+  .m * { min-width: 0; }
+  .m > * { min-height: 0; }
+  .m-top { display: flex; align-items: center; gap: 10px; padding: 0 14px; border-bottom: 1px solid var(--l); background: #fff; }
+  .m-back { color: var(--mu); font-size: 12.5px; }
+  .m-top b.ord { font-size: 15px; letter-spacing: -.01em; }
+  .m-chip { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; background: var(--soft); color: #444; white-space: nowrap; }
+  .m-chip.memo { background: var(--warnbg); color: var(--warn); font-weight: 600; }
+  .m-grow { flex: 1; }
+  .m-btn { font: inherit; font-size: 12.5px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--l); background: #fff; color: #1a1a1a; white-space: nowrap; }
+  .m-btn.primary { background: var(--acc); border-color: var(--acc); color: #fff; font-weight: 650; padding: 8px 18px; font-size: 13.5px; }
+  .m-btn.small { padding: 3px 9px; font-size: 11.5px; }
+  .m-btn.on { background: #1a1a1a; color: #fff; border-color: #1a1a1a; }
+  .m-h { font-size: 11px; font-weight: 700; color: var(--mu); letter-spacing: .04em; display: flex; align-items: center; gap: 6px; margin: 0 0 7px; }
+  .m-h i { font-style: normal; font-weight: 500; letter-spacing: 0; }
+  .m-box { border: 1px solid var(--l); border-radius: 10px; padding: 9px 10px; background: #fff; }
+  .m-kv { display: grid; grid-template-columns: 52px 1fr; gap: 2px 8px; font-size: 12.5px; }
+  .m-kv dt { color: var(--mu); margin: 0; } .m-kv dd { margin: 0; }
+  .m-memo { background: var(--warnbg); border-radius: 7px; padding: 5px 8px; font-size: 12.5px; font-weight: 600; color: #5a3305; margin-top: 7px; }
+  .m-canvas { background: #eceae5; display: flex; align-items: center; justify-content: center; gap: 12px; position: relative; overflow: hidden; }
+  .m-sheet { background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 8px 24px rgba(0,0,0,.08); display: block; }
+  .m-status { font-size: 11.5px; color: var(--mu); font-family: var(--num); }
+  /* 사진 줄 */
+  .m-ph { display: grid; grid-template-columns: 34px 1fr auto; gap: 8px; align-items: center; padding: 5px 6px; border-radius: 8px; border: 1px solid transparent; }
+  .m-ph + .m-ph { margin-top: 2px; }
+  .m-ph.main { border-color: var(--l); background: var(--soft); }
+  .m-ph .t { width: 34px; height: 40px; border-radius: 9px 9px 12px 12px; position: relative; }
+  .m-ph .t::after { content: ""; position: absolute; left: 9px; top: 5px; width: 16px; height: 16px; border-radius: 50%; background: rgba(255,255,255,.75); }
+  .m-ph .nm { font-weight: 650; font-size: 12.5px; }
+  .m-ph .sub { font-size: 11px; color: var(--mu); }
+  .m-ph .cnt { font: 700 14px/1 var(--num); font-variant-numeric: tabular-nums; }
+  .m-ph.off { opacity: .45; }
+  /* 장수 막대 */
+  .m-bars { display: grid; grid-template-columns: 22px 1fr 24px; gap: 5px 8px; align-items: center; font-size: 12px; }
+  .m-bars .bar { height: 12px; border-radius: 4px; }
+  .m-bars .v { font: 700 13px/1 var(--num); text-align: right; }
+  .m-ok { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 650; color: var(--ok); background: var(--okbg); border-radius: 999px; padding: 2px 9px; }
+  /* 확인할 것 */
+  .m-chk { display: flex; flex-direction: column; gap: 5px; }
+  .m-chk .row { display: grid; grid-template-columns: 18px 1fr; gap: 6px; font-size: 12.5px; padding: 6px 8px; border-radius: 8px; }
+  .m-chk .row.warn { background: var(--warnbg); color: #5a3305; }
+  .m-chk .row.none { background: var(--okbg); color: #1d5234; }
+  .m-chk .row.info { color: var(--mu); padding: 2px 8px; }
+  .m-chk .ic { font-weight: 800; }
+  /* 후보 */
+  .m-cands { display: grid; gap: 7px; }
+  .m-cand { border: 1.5px solid var(--l); border-radius: 8px; padding: 4px 4px 3px; text-align: center; font-size: 11px; color: var(--mu); background: #fff; }
+  .m-cand svg { display: block; width: 100%; height: auto; border-radius: 4px; background: #fff; }
+  .m-cand.on { border-color: var(--sel); box-shadow: 0 0 0 1px var(--sel); color: #1a1a1a; font-weight: 650; }
+
+  /* A 작업대 */
+  .mA { grid-template: 48px 1fr / 262px 1fr 300px; }
+  .mA .m-top { grid-column: 1 / -1; }
+  .mA .left { border-right: 1px solid var(--l); padding: 12px; display: flex; flex-direction: column; gap: 14px; overflow: hidden; }
+  .mA .right { border-left: 1px solid var(--l); padding: 12px; display: flex; flex-direction: column; gap: 14px; overflow: hidden; }
+  .mA .m-cands { grid-template-columns: repeat(3, 1fr); }
+  .mA .tools { display: flex; flex-direction: column; gap: 6px; align-self: center; }
+  .mA .tools .m-btn { width: 64px; text-align: center; padding: 7px 0; font-size: 11.5px; }
+  .mA .mid { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .mA .foot { margin-top: auto; display: flex; flex-direction: column; gap: 6px; }
+  .mA .foot .m-btn.primary { width: 100%; text-align: center; padding: 11px 0; font-size: 14px; }
+
+  /* B 단계 */
+  .mB { grid-template: 48px 58px 1fr / 380px 1fr; }
+  .mB .m-top, .mB .steps { grid-column: 1 / -1; }
+  .mB .steps { display: flex; align-items: stretch; border-bottom: 1px solid var(--l); background: var(--soft); padding: 0 14px; gap: 6px; }
+  .mB .step { flex: 1; display: flex; align-items: center; gap: 9px; padding: 0 12px; color: var(--mu); border-bottom: 3px solid transparent; }
+  .mB .step .no { width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid #b9b6af; display: grid; place-items: center; font: 700 12px/1 var(--num); flex: none; }
+  .mB .step b { display: block; font-size: 13.5px; color: inherit; }
+  .mB .step span { font-size: 11.5px; }
+  .mB .step.done { color: #1d5234; } .mB .step.done .no { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .mB .step.now { color: #1a1a1a; border-bottom-color: var(--acc); background: #fff; } .mB .step.now .no { background: var(--acc); border-color: var(--acc); color: #fff; }
+  .mB .left { border-right: 1px solid var(--l); padding: 14px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+  .mB .left h4 { margin: 0; font-size: 16px; letter-spacing: -.01em; }
+  .mB .left .why { font-size: 12.5px; color: var(--mu); margin: -6px 0 0; }
+  .mB .m-cands { grid-template-columns: repeat(3, 1fr); }
+  .mB .next { margin-top: auto; display: flex; gap: 8px; }
+  .mB .next .m-btn.primary { flex: 1; text-align: center; padding: 10px 0; }
+  .mB .m-canvas { gap: 22px; }
+  .mB .side { width: 190px; display: flex; flex-direction: column; gap: 12px; }
+
+  /* C 편집기 */
+  .mC { grid-template: 48px 1fr / 104px 1fr 178px; }
+  .mC .m-top { grid-column: 1 / -1; }
+  .mC .rail { border-right: 1px solid var(--l); padding: 10px 8px; display: flex; flex-direction: column; gap: 6px; align-items: center; background: #fff; }
+  .mC .rail .cell { width: 84px; border: 1.5px solid var(--l); border-radius: 9px; padding: 4px; display: grid; grid-template-columns: 30px 1fr; gap: 5px; align-items: center; }
+  .mC .rail .cell.pick { border-color: var(--sel); box-shadow: 0 0 0 1px var(--sel); }
+  .mC .rail .t { width: 30px; height: 34px; border-radius: 8px 8px 11px 11px; }
+  .mC .rail .cell b { font: 700 14px/1 var(--num); } .mC .rail .cell span { display: block; font-size: 10.5px; color: var(--mu); }
+  .mC .rail .more { font-size: 11px; color: var(--mu); margin-top: 2px; }
+  .mC .cands { border-left: 1px solid var(--l); padding: 10px 9px; display: flex; flex-direction: column; gap: 7px; background: #fff; }
+  .mC .m-cands { grid-template-columns: 1fr 1fr; }
+  .mC .m-canvas { background: #e4e2dc; }
+  .mC .pop { position: absolute; left: 14px; top: 96px; width: 214px; background: #fff; border: 1px solid var(--l); border-radius: 12px; padding: 11px 12px; box-shadow: 0 10px 30px rgba(0,0,0,.16); display: flex; flex-direction: column; gap: 8px; }
+  .mC .pop::before { content: ""; position: absolute; left: -7px; top: 22px; width: 12px; height: 12px; background: #fff; border-left: 1px solid var(--l); border-bottom: 1px solid var(--l); transform: rotate(45deg); }
+  .mC .pop .line { display: grid; grid-template-columns: 56px 1fr; gap: 6px; align-items: center; font-size: 12px; }
+  .mC .pop .line > span { color: var(--mu); }
+  .mC .seg { display: flex; gap: 3px; }
+  .mC .dock { position: absolute; right: 16px; bottom: 14px; display: flex; align-items: center; gap: 10px; background: #fff; border: 1px solid var(--l); border-radius: 12px; padding: 8px 8px 8px 14px; box-shadow: 0 6px 20px rgba(0,0,0,.12); }
+  .mC .float { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); display: flex; gap: 4px; background: #fff; border: 1px solid var(--l); border-radius: 10px; padding: 4px; box-shadow: 0 4px 14px rgba(0,0,0,.1); }
+  .mC .countbar { position: absolute; left: 16px; bottom: 14px; display: flex; align-items: center; gap: 8px; background: #fff; border: 1px solid var(--l); border-radius: 12px; padding: 8px 12px; box-shadow: 0 6px 20px rgba(0,0,0,.12); font: 700 13px/1 var(--num); }
+
+  /* 지금 화면 도식 */
+  .now { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+  .wire { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: grid; grid-template: 26px 60px 1fr / 34% 1fr 15%; gap: 6px; aspect-ratio: 1240 / 760; font-size: 12px; color: var(--mut); }
+  .wire > div { border: 1px dashed #c9c5bc; border-radius: 7px; padding: 5px 8px; overflow: hidden; }
+  .wire .w-top { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; border-style: solid; }
+  .wire .w-notes { grid-column: 2 / -1; background: var(--warnbg); border-color: #e7c9a1; color: #5a3305; }
+  .wire .w-left { grid-row: 2 / 4; display: flex; flex-direction: column; gap: 5px; }
+  .wire .w-left span { display: block; border-radius: 5px; background: var(--soft); padding: 3px 6px; }
+  .wire .w-sheet { display: grid; place-items: center; background: #eceae5; border-style: solid; color: #444; font-weight: 650; }
+  @media (max-width: 820px) { .now { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header class="head">
+    <span class="round">ROUND 1 · 2026-12-03</span>
+    <h1>구성 화면을 어떻게 다시 짤까</h1>
+    <p class="lede">주문 보드의 구성 화면(Composed 미리보기)을 세 가지 방향으로 그려 봤어요. 기능은 지금 있는 것 그대로이고 자리와 보여 주는 순서만 다릅니다. 사진·이름·주문번호는 모두 가짜 예시입니다.</p>
+  </header>
+
+  <section class="sec">
+    <h2>지금 화면</h2>
+    <div class="now">
+      <div class="wire" aria-label="지금 화면 도식">
+        <div class="w-top"><span>← 주문 보드 · 폴더 · 스크립트 · 새로고침 · 요약</span><span>만들기</span></div>
+        <div class="w-left">
+          <span>주문 정보 (읽기만) 12줄</span>
+          <span>이 주문의 사진 원본</span>
+          <span>시트 정보 — 고객 이름 · 스티커 이름 · 이름 스타일 · 작은 이름 · 리본 · 주문번호 · 재질 · 날짜 · 흰 테두리 · 새 방식 · 장수 맞추기</span>
+          <span>배치 — 이름 위치 · 설명</span>
+          <span>사진 11장 — 칸마다 종류 · 크기 2칸 · 장수 상한</span>
+        </div>
+        <div class="w-notes">안내 4줄 (확인할 것 1 + 참고 3, 같은 크기·같은 자리)</div>
+        <div class="w-sheet" style="grid-column:2">시트 미리보기<br>+ 아래 작은 글씨로 장수</div>
+        <div style="grid-column:3">후보 8개 (작은 그림)</div>
+      </div>
+      <div class="sec" style="gap:12px">
+        <div class="facts" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+          <div class="fact"><b>89</b><span>한 화면에 보이는 누를 것 (실제 화면에서 셈)</span></div>
+          <div class="fact"><b>10</b><span>글자 크기 종류 (8.75~23.5px)</span></div>
+          <div class="fact"><b>4</b><span>같은 무게로 나오는 안내 줄</span></div>
+          <div class="fact"><b>3</b><span>왼쪽 한 줄에 섞인 성격 (읽기 · 주문마다 정함 · 거의 안 바꿈)</span></div>
+        </div>
+        <p>시트 크기는 화면 높이가 정해요. 지금도 높이의 4분의 3쯤을 쓰고 있어서 미리보기를 훨씬 크게 만들 수는 없습니다. 줄일 수 있는 것은 <b>한 번에 읽고 고를 것의 수</b>와 <b>눈이 오가는 거리</b>예요.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══ A ══ -->
+  <section class="sec" id="a">
+    <div class="head">
+      <span class="tag"><span class="letter">A</span><h2>작업대 — 왼쪽은 넣을 것, 가운데는 시트, 오른쪽은 확인</h2><span class="pick">추천</span></span>
+      <p class="lede">세 칸이 일하는 순서대로 놓입니다. 주문과 사진을 보고(왼쪽), 시트를 만지고(가운데), 장수와 확인할 것을 본 뒤 만든다(오른쪽). 자주 안 바꾸는 값은 <b>설정</b> 안으로 들어갑니다.</p>
+    </div>
+    <div class="stage"><div class="frame">
+      <div class="m mA">
+        <div class="m-top">
+          <span class="m-back">← 주문 보드</span><b class="ord">EVS-0000</b>
+          <span class="m-chip">Name &amp; Photo</span><span class="m-chip">화이트 매트</span><span class="m-chip">A5 1장</span><span class="m-chip">2026-12-03</span>
+          <span class="m-grow"></span>
+          <span class="m-status">Composed ▾</span><button class="m-btn">설정</button>
+        </div>
+        <div class="left">
+          <div>
+            <p class="m-h">주문 확인</p>
+            <div class="m-box">
+              <dl class="m-kv"><dt>이름</dt><dd><b>MIA</b> · 레트로 · 작은 이름 넣기</dd><dt>사진</dt><dd>5디자인 주문 · 올린 사진 7장</dd><dt>인쇄</dt><dd>같은 시트 1장</dd></dl>
+              <div class="m-memo">손님 메모 — 강아지랑 같이 찍은 사진은 꼭 넣어 주세요</div>
+            </div>
+          </div>
+          <div style="flex:1; display:flex; flex-direction:column">
+            <p class="m-h">사진 <i>6장 고름 · 누끼 11장</i><span class="m-grow"></span><button class="m-btn small">고르기</button></p>
+            <div id="A-photos"></div>
+            <p class="m-status" style="margin:8px 6px 0">누르면 크기 범위 · 장수 상한 · 메인 지정</p>
+          </div>
+        </div>
+        <div class="m-canvas">
+          <div class="tools"><button class="m-btn on">옮기기</button><button class="m-btn">크게</button><button class="m-btn">작게</button><button class="m-btn">한 장 더</button><button class="m-btn">빼기</button><button class="m-btn">되돌리기</button></div>
+          <div class="mid"><div data-sheet="666"></div><span class="m-status">시트 1/1 · 스티커 16장 · 사진 면적 63%</span></div>
+        </div>
+        <div class="right">
+          <div>
+            <p class="m-h">사진별 장수 <span class="m-grow"></span><span class="m-ok">✓ 1장 차이 안</span></p>
+            <div class="m-box"><div class="m-bars" id="A-bars"></div></div>
+          </div>
+          <div>
+            <p class="m-h">배치 후보 <span class="m-grow"></span><button class="m-btn small">다른 후보</button></p>
+            <div class="m-cands" id="A-cands"></div>
+          </div>
+          <div class="foot">
+            <p class="m-h" style="margin:0">만들기 전에</p>
+            <div class="m-chk">
+              <div class="row none"><span class="ic">✓</span><span>막는 것 없음</span></div>
+              <div class="row warn"><span class="ic">!</span><span><b>사진 6장을 골랐어요</b> — 주문은 5디자인</span></div>
+              <div class="row info"><span></span><span>참고 2개 ▸</span></div>
+            </div>
+            <button class="m-btn primary">Illustrator 에서 만들기</button>
+          </div>
+        </div>
+      </div>
+    </div></div>
+    <div class="cols">
+      <div class="note"><h3>달라지는 점</h3><ul><li>안내가 <b>막는 것 · 확인할 것 · 참고</b>로 나뉘고 만들기 버튼 바로 위에 붙어요.</li><li>사진별 장수가 막대로 늘 보여요. 벌어지면 색이 바뀝니다.</li><li>흰 테두리 · 새 방식 · 장수 맞추기 · 날짜 · 재질은 <b>설정</b> 안으로.</li><li>사진 칸은 한 줄(그림 · 종류 · 장수). 크기 범위와 상한은 눌렀을 때만.</li></ul></div>
+      <div class="note good"><h3>좋은 점</h3><ul><li>누르지 않아도 주문 · 시트 · 장수 · 확인할 것이 한눈에 보여요.</li><li>지금 쓰는 순서와 같아서 새로 익힐 것이 적어요.</li><li>보이는 누를 것이 약 30개로 줄어요 (지금 89개).</li></ul></div>
+      <div class="note worry"><h3>걱정되는 점</h3><ul><li>폭이 1200px 아래로 내려가면 오른쪽 칸을 접어야 해요.</li><li>사진을 11장 넘게 고르는 주문에서는 왼쪽 목록이 길어져요.</li></ul></div>
+    </div>
+  </section>
+
+  <!-- ══ B ══ -->
+  <section class="sec" id="b">
+    <div class="head">
+      <span class="tag"><span class="letter">B</span><h2>단계 — 한 번에 한 가지만</h2></span>
+      <p class="lede">위에 네 단계가 있고 왼쪽에는 지금 단계에 필요한 것만 나옵니다. 시트와 장수는 늘 오른쪽에 있어요. 아래 그림은 ② 배치 고르기 단계입니다.</p>
+    </div>
+    <div class="stage"><div class="frame">
+      <div class="m mB">
+        <div class="m-top">
+          <span class="m-back">← 주문 보드</span><b class="ord">EVS-0000</b>
+          <span class="m-chip">Name &amp; Photo</span><span class="m-chip">화이트 매트</span><span class="m-chip">이름 MIA · 레트로</span>
+          <span class="m-chip memo">손님 메모 1</span>
+          <span class="m-grow"></span><button class="m-btn">설정</button>
+        </div>
+        <div class="steps">
+          <div class="step done"><span class="no">✓</span><div><b>사진 고르기</b><span>6장 · 메인 01</span></div></div>
+          <div class="step now"><span class="no">2</span><div><b>배치 고르기</b><span>후보에서 하나</span></div></div>
+          <div class="step"><span class="no">3</span><div><b>손보기</b><span>옮기기 · 크기 · 빼기</span></div></div>
+          <div class="step"><span class="no">4</span><div><b>확인하고 만들기</b><span>확인할 것 1</span></div></div>
+        </div>
+        <div class="left">
+          <h4>마음에 드는 배치를 고르세요</h4>
+          <p class="why">이 주문으로 만든 후보 6개예요. 누르면 오른쪽 시트가 바뀝니다.</p>
+          <div class="m-cands" id="B-cands"></div>
+          <div style="display:flex; gap:6px; align-items:center"><button class="m-btn small">다른 후보</button><span class="m-status">이름 위치</span><button class="m-btn small on">자동</button><button class="m-btn small">왼쪽</button><button class="m-btn small">가운데</button><button class="m-btn small">오른쪽</button></div>
+          <div class="next"><button class="m-btn">← 사진</button><button class="m-btn primary">다음: 손보기 →</button></div>
+        </div>
+        <div class="m-canvas">
+          <div data-sheet="610"></div>
+          <div class="side">
+            <div><p class="m-h">사진별 장수</p><div class="m-box"><div class="m-bars" id="B-bars"></div></div><p style="margin:7px 0 0"><span class="m-ok">✓ 1장 차이 안</span></p></div>
+            <span class="m-status">스티커 16장<br>사진 면적 63%</span>
+          </div>
+        </div>
+      </div>
+    </div></div>
+    <div class="cols">
+      <div class="note"><h3>달라지는 점</h3><ul><li>왼쪽 칸 내용이 단계마다 바뀌어요: 사진 → 배치 → 손보기 → 확인.</li><li>확인할 것은 마지막 단계에서 모아서 보여 주고, 단계 이름 옆에 개수만 미리 보여요.</li><li>후보 그림이 지금보다 두 배쯤 커요.</li></ul></div>
+      <div class="note good"><h3>좋은 점</h3><ul><li>한 번에 보이는 누를 것이 약 15개로 가장 적어요.</li><li>빠뜨린 단계가 바로 보여요. 다른 사람에게 맡길 때 설명이 쉬워요.</li></ul></div>
+      <div class="note worry"><h3>걱정되는 점</h3><ul><li>누르는 횟수가 늘어요. 익숙한 사람에게는 단계 넘기기가 번거로울 수 있어요.</li><li>배치를 보다가 사진을 바꾸려면 앞 단계로 돌아가야 해요.</li><li>왼쪽이 넓어 시트가 조금 작아져요 (세 방향 가운데 가장 작음).</li></ul></div>
+    </div>
+  </section>
+
+  <!-- ══ C ══ -->
+  <section class="sec" id="c">
+    <div class="head">
+      <span class="tag"><span class="letter">C</span><h2>편집기 — 시트가 화면의 주인</h2></span>
+      <p class="lede">Illustrator나 포토샵처럼 가운데가 통째로 작업 공간이고, 양옆에는 그림만 있는 좁은 줄이 섭니다. 글자 칸은 눌렀을 때 뜨는 작은 창으로 옮겼어요. 그림은 사진 02를 눌러 창이 뜬 모습입니다.</p>
+    </div>
+    <div class="stage"><div class="frame">
+      <div class="m mC">
+        <div class="m-top">
+          <span class="m-back">← 주문 보드</span><b class="ord">EVS-0000</b>
+          <button class="m-btn small">주문 · 손님 메모 1</button><button class="m-btn small">이름 MIA · 레트로</button><button class="m-btn small">설정</button>
+          <span class="m-grow"></span><span class="m-status">Composed ▾</span>
+        </div>
+        <div class="rail" id="C-rail"></div>
+        <div class="m-canvas">
+          <div class="float"><button class="m-btn small on">옮기기</button><button class="m-btn small">크게</button><button class="m-btn small">작게</button><button class="m-btn small">한 장 더</button><button class="m-btn small">빼기</button><button class="m-btn small">되돌리기</button></div>
+          <div data-sheet="630" style="margin-top:38px"></div>
+          <div class="pop">
+            <b style="font-size:13px">사진 02 · 전신</b>
+            <div class="line"><span>크기</span><div class="seg"><button class="m-btn small">1″</button><span class="m-status" style="align-self:center">~</span><button class="m-btn small">2.5″</button></div></div>
+            <div class="line"><span>장수</span><div class="seg"><button class="m-btn small on">자동</button><button class="m-btn small">3장까지</button></div></div>
+            <div class="line"><span>메인</span><div class="seg"><button class="m-btn small">이 사진을 가장 크게</button></div></div>
+            <div class="line"><span></span><div class="seg"><button class="m-btn small">시트에서 빼기</button></div></div>
+          </div>
+          <div class="countbar"><span class="m-ok" style="font-family:var(--font)">✓ 1장 차이 안</span><span>16장</span></div>
+          <div class="dock"><span style="font-size:12.5px"><b style="color:var(--warn)">확인 1</b> · 막는 것 0</span><button class="m-btn primary">Illustrator 에서 만들기</button></div>
+        </div>
+        <div class="cands"><p class="m-h" style="margin:0">후보</p><div class="m-cands" id="C-cands"></div><button class="m-btn small">다른 후보</button></div>
+      </div>
+    </div></div>
+    <div class="cols">
+      <div class="note"><h3>달라지는 점</h3><ul><li>왼쪽 긴 칸이 없어지고 사진 그림 줄(장수 숫자 포함)만 남아요.</li><li>주문 정보 · 이름 · 설정은 위 버튼을 누르면 뜨는 창으로.</li><li>확인할 것과 만들기는 오른쪽 아래에 묶여 떠 있어요.</li></ul></div>
+      <div class="note good"><h3>좋은 점</h3><ul><li>손보기에 가장 편해요. 시트 둘레가 넓어 조각을 옮길 자리가 넉넉합니다.</li><li>화면이 가장 조용해요. 보이는 누를 것 약 25개.</li></ul></div>
+      <div class="note worry"><h3>걱정되는 점</h3><ul><li>손님 메모가 버튼 안에 숨어요. 놓치기 쉽습니다.</li><li>어디에 무엇이 있는지 외워야 해요. 가끔 쓰는 값은 찾아 들어가야 합니다.</li><li>만드는 양이 가장 많아요 (뜨는 창을 새로 만들어야 함).</li></ul></div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <h2>나란히 보기</h2>
+    <div class="wrapx">
+      <table class="cmp">
+        <thead><tr><th></th><th>지금</th><th>A 작업대</th><th>B 단계</th><th>C 편집기</th></tr></thead>
+        <tbody>
+          <tr><th>한 번에 보이는 누를 것</th><td class="n">89</td><td class="n">약 30</td><td class="n">약 15</td><td class="n">약 25</td></tr>
+          <tr><th>손님 메모</th><td>왼쪽 목록 가운데</td><td>왼쪽 맨 위, 늘 보임</td><td>위쪽 표시, 누르면 내용</td><td>버튼 안</td></tr>
+          <tr><th>사진별 장수</th><td>시트 아래 작은 글씨</td><td>오른쪽 막대</td><td>시트 옆 막대</td><td>사진 그림 옆 숫자</td></tr>
+          <tr><th>확인할 것</th><td>위쪽 4줄 (같은 무게)</td><td>만들기 버튼 바로 위, 등급별</td><td>마지막 단계에 모음</td><td>만들기 버튼 옆 개수</td></tr>
+          <tr><th>누르는 횟수</th><td>적음</td><td>적음</td><td>많음</td><td>보통</td></tr>
+          <tr><th>만드는 양</th><td>—</td><td>보통 (자리 옮기기 위주)</td><td>보통~많음</td><td>많음</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="lede">"누를 것" 수는 지금 화면만 실제로 센 값이고, 시안 쪽은 그림에 그린 것을 센 어림값입니다.</p>
+  </section>
+
+  <section class="ask">
+    <h2>골라 주세요</h2>
+    <p>제 추천은 <b>A 작업대</b>예요. 혼자 매일 쓰는 화면이라 누르는 횟수가 적은 쪽이 낫고, 손님 메모와 장수가 누르지 않아도 보이는 것이 A뿐입니다. B의 단계 표시나 C의 사진별 작은 창은 A에 섞어 넣을 수 있어요.</p>
+    <ol>
+      <li>어느 방향이 가장 가까운가요? (A · B · C, 또는 섞기)</li>
+      <li>늘 보여야 하는데 시안에서 숨겨진 것이 있나요? 반대로 숨겨도 되는 것은요?</li>
+      <li>평소 쓰는 창 크기는 어느 정도인가요? 전체 화면인지, 반쪽 창인지에 따라 칸 수가 달라집니다.</li>
+    </ol>
+  </section>
+
+</div>
+<script>
+(function () {
+  // 가짜 예시 — 사진 6장 (색 블록), 시트 142×175mm 안의 자리. [사진 번호, x, y, w, h]
+  var PH = [
+    { n: "01", k: "전신", r: "1~2.5″", c: "#f0b3a2" }, { n: "02", k: "전신", r: "1~2.5″", c: "#f2d488" },
+    { n: "03", k: "전신", r: "1~2.5″", c: "#afd8b9" }, { n: "04", k: "상반신", r: "1~2″", c: "#aecdee" },
+    { n: "05", k: "전신", r: "1~2.5″", c: "#d4bdea" }, { n: "06", k: "얼굴", r: "0.75~1.5″", c: "#f0bdd3" }
+  ];
+  var P = [
+    [0, 50, 50, 43, 63.5], [1, 99, 3, 38, 50.8], [2, 3, 24, 29, 38.1], [3, 3, 116, 29, 38.1], [4, 104, 58, 24, 31.75], [5, 5, 68, 25, 31.75],
+    [1, 60, 10, 24, 31.75], [2, 36, 22, 19, 25.4], [0, 97, 92, 19, 25.4], [4, 120, 92, 19, 25.4], [3, 36, 121, 19, 25.4], [5, 58, 121, 19, 25.4],
+    [2, 80, 121, 19, 25.4], [1, 104, 124, 19, 25.4], [0, 36, 148.5, 19, 25.4], [4, 58, 148.5, 19, 25.4]
+  ];
+  var DECO = [[86, 40, 9], [36, 101, 10], [130, 62, 9], [127, 126, 11], [11, 102.5, 11], [128, 152, 10]];
+  var NAME = ["M", "I", "A"], NAMEC = ["#e9a23b", "#d9634c", "#4f9c8f"];
+  var COUNT = PH.map(function (_, i) { return P.filter(function (q) { return q[0] === i; }).length; });
+  var NS = "http://www.w3.org/2000/svg";
+  function el(tag, attrs, parent) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+
+  // 시트 그림 — A5(148×210) 안에 머리말 + body 142×175. opt: { mirror, shift (사진 색 돌리기), grid, thumb }
+  function sheet(px, opt) {
+    opt = opt || {};
+    var svg = el("svg", { viewBox: "0 0 148 210", width: Math.round(px * 148 / 210), height: px, "class": "m-sheet", role: "img", "aria-label": "시트 미리보기 예시" });
+    el("rect", { x: 0, y: 0, width: 148, height: 210, fill: "#fff" }, svg);
+    var t = el("text", { x: 4, y: 12, "font-size": 6, "letter-spacing": 1.2, fill: "#222", "font-family": "Helvetica, Arial, sans-serif" }, svg); t.textContent = "everstory";
+    el("line", { x1: 3, y1: 15.5, x2: 145, y2: 15.5, stroke: "#222", "stroke-width": .35 }, svg);
+    var g = el("g", { transform: "translate(3 19)" }, svg), W = 142;
+    el("rect", { x: 0, y: 0, width: 142, height: 175, fill: "none", stroke: "#e7b9c6", "stroke-width": .3, "stroke-dasharray": "1.2 1.2" }, g);
+    var mx = function (x, w) { return opt.mirror ? W - x - w : x; };
+    var list = P;
+    if (opt.grid) {
+      list = [];
+      for (var r = 0; r < 4; r++) for (var c = 0; c < 4; c++) list.push([(r * 4 + c) % 6, 6 + c * 34, 24 + r * 37, 27, 33]);
+    }
+    list.forEach(function (q) {
+      var p = (q[0] + (opt.shift || 0)) % 6, x = mx(q[1], q[3]), y = q[2], w = q[3], h = q[4], rx = Math.min(w, h) * .36;
+      el("rect", { x: x, y: y, width: w, height: h, rx: rx, fill: PH[p].c, stroke: "#fff", "stroke-width": opt.thumb ? 0 : .9 }, g);
+      el("circle", { cx: x + w / 2, cy: y + h * .34, r: Math.min(w, h) * .23, fill: "rgba(255,255,255,.72)" }, g);
+      if (!opt.thumb && w >= 19) { var tx = el("text", { x: x + w / 2, y: y + h * .78, "text-anchor": "middle", "font-size": Math.max(4.2, w * .16), "font-weight": 700, fill: "rgba(0,0,0,.5)", "font-family": "Menlo, monospace" }, g); tx.textContent = PH[p].n; }
+    });
+    if (!opt.grid) DECO.forEach(function (d, i) { el("circle", { cx: mx(d[0], d[2]) + d[2] / 2, cy: d[1] + d[2] / 2, r: d[2] / 2, fill: i % 2 ? "#f6c64b" : "#ef8f7d" }, g); });
+    NAME.forEach(function (ch, i) {
+      var x = mx(3 + i * 16.5, 15);
+      el("rect", { x: x, y: 3, width: 15, height: 15, rx: 3.5, fill: NAMEC[i] }, g);
+      if (!opt.thumb) { var tn = el("text", { x: x + 7.5, y: 14.3, "text-anchor": "middle", "font-size": 11, "font-weight": 800, fill: "#fff", "font-family": "Helvetica, Arial, sans-serif" }, g); tn.textContent = opt.mirror ? NAME[2 - i] : ch; }
+    });
+    if (!opt.grid) el("rect", { x: mx(84, 36), y: 160, width: 36, height: 11, rx: 5.5, fill: "#f3e3c2" }, g);
+    return svg;
+  }
+
+  document.querySelectorAll("[data-sheet]").forEach(function (box) { box.appendChild(sheet(+box.dataset.sheet)); });
+
+  var CANDS = [["가장자리", { mirror: true, shift: 2 }], ["가운데~", {}], ["양옆", { shift: 3 }], ["모으기↔", { mirror: true }], ["아래쪽", { shift: 1 }], ["격자", { grid: true }]];
+  function cands(id, n, h) {
+    var box = document.getElementById(id);
+    CANDS.slice(0, n).forEach(function (c, i) {
+      var d = document.createElement("div"); d.className = "m-cand" + (i === 1 ? " on" : "");
+      var o = { thumb: true }; for (var k in c[1]) o[k] = c[1][k];
+      var s = sheet(h, o); s.removeAttribute("width"); s.removeAttribute("height"); s.setAttribute("class", "");
+      d.appendChild(s); d.appendChild(document.createTextNode(c[0] + " " + (c[1].grid ? 16 : 16) + "장")); box.appendChild(d);
+    });
+  }
+  cands("A-cands", 6, 120); cands("B-cands", 6, 160); cands("C-cands", 6, 120);
+
+  function bars(id) {
+    var box = document.getElementById(id), max = Math.max.apply(null, COUNT);
+    PH.forEach(function (p, i) {
+      box.insertAdjacentHTML("beforeend", '<span style="font-family:var(--num);color:var(--mu)">' + p.n + '</span><span class="bar" style="width:' + (COUNT[i] / max * 100) + '%;background:' + p.c + '"></span><span class="v">' + COUNT[i] + "</span>");
+    });
+  }
+  bars("A-bars"); bars("B-bars");
+
+  var A = document.getElementById("A-photos");
+  PH.forEach(function (p, i) {
+    A.insertAdjacentHTML("beforeend", '<div class="m-ph' + (i === 0 ? " main" : "") + '"><span class="t" style="background:' + p.c + '"></span><div><div class="nm">' + p.n + (i === 0 ? " ★ 메인" : "") + '</div><div class="sub">' + p.k + " · " + p.r + '</div></div><span class="cnt">×' + COUNT[i] + "</span></div>");
+  });
+  A.insertAdjacentHTML("beforeend", '<div class="m-ph off"><span class="t" style="background:#d9d6cf"></span><div><div class="nm">빠진 사진 5장</div><div class="sub">07 · 08 · 09 · 10 · 11</div></div><span class="cnt" style="font-size:12px">▸</span></div>');
+
+  var C = document.getElementById("C-rail");
+  PH.forEach(function (p, i) {
+    C.insertAdjacentHTML("beforeend", '<div class="cell' + (i === 1 ? " pick" : "") + '"><span class="t" style="background:' + p.c + '"></span><div><b>×' + COUNT[i] + "</b><span>" + p.n + (i === 0 ? " ★" : "") + "</span></div></div>");
+  });
+  C.insertAdjacentHTML("beforeend", '<span class="more">+ 5장 더</span>');
+
+  function fit() {
+    document.querySelectorAll(".stage").forEach(function (s) {
+      var k = Math.min(1, s.clientWidth / 1240);
+      s.firstElementChild.style.transform = "scale(" + k + ")";
+      s.style.height = Math.round(760 * k) + "px";
+    });
+  }
+  fit(); addEventListener("resize", fit);
+})();
+</script>
+</body>
+</html>
