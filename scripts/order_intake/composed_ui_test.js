@@ -798,6 +798,47 @@ async function main() {
     read('A.script = "composed"; paintWb()');
     check('Composed 로 돌아오면 다시 켠다', read('S.wb') === true && element('#wbRight').hidden === false);
 
+    // 왼쪽 칸 · 손보기 줄 · 뜨는 창 (②·③) — 내용과 상태만 본다
+    {
+      const unit = {lineItem: 0, title: 'Fixture Sheet', sku: 'EVS-NAME-5-XX', quantity: 1, material: 'Translucent', stickerName: 'MIA',
+        nameStyle: 'retro', noName: false, extraSheets: 0, pack: 'NAME', photosOrdered: 5, photos: 7, files: [], instructions: ['face only'],
+        options: [{key: 'Crop', value: 'Round'}], notes: [], xmas: null, specialDay: false};
+      await open(6, {units: [unit], material: 'Translucent'});
+      const info = element('#orderInfo').innerHTML;
+      check('주문 칸: 받은 사진 수·주문 옵션·재질 줄은 "자세히" 뒤로 (min) · 상품·이름·요청 사항은 늘 보인다',
+        info.includes('<dt class="min">사진</dt>') && info.includes('<dt class="min">주문 옵션</dt>') && info.includes('<dt class="min">재질</dt>') &&
+        info.includes('<dt class="">상품</dt>') && info.includes('<dt class="">이름</dt>') && info.includes('<dt class="">요청 사항</dt><dd class="ask">face only</dd>'));
+      element('#fMat').value = 'Gold';
+      read('compute()');
+      check('주문과 달라진 줄은 접지 않는다 (재질)', element('#orderInfo').innerHTML.includes('<dt class="">재질</dt>') && element('#orderInfo').innerHTML.includes('주문과 다름'));
+      element('#fMat').value = 'Translucent';
+      read('compute()');
+
+      const X = () => read('S.results[0]');
+      const oldBar = read('editBarHtml(S.results[0], 0)'), vBar = read('editBarVHtml(S.results[0], 0, "500px")');
+      const eds = h => (h.match(/data-ed="[a-z]+"( disabled)?/g) || []).sort().join('|');
+      const adds = h => (h.match(/data-addp=/g) || []).length + '/' + (h.match(/data-deco=/g) || []).length;
+      check('손보기: 세로 줄은 예전 줄과 같은 버튼 · 같은 사진·데코 그림 (자리만 다르다)',
+        oldBar.startsWith('<div class="ebar" data-s="0">') && vBar.startsWith('<div class="ebar v" data-s="0"') &&
+        eds(oldBar) === eds(vBar) && (eds(vBar).match(/data-ed/g) || []).length === 6 && adds(oldBar) === adds(vBar) && adds(vBar).startsWith('6/') &&
+        oldBar.includes('<span class="elab">사진 넣기</span>') && oldBar.includes('끌어서 옮겨요'));
+      check('고른 조각이 없으면 시트 위에 안내 한 줄', read('editSelHtml(S.results[0], 0)').includes('끌어서 옮기기') && !read('editSelHtml(S.results[0], 0)').includes('wbsel on'));
+      read('S.pick = {s: 0, kind: "photo", index: 0}');
+      const a0 = X().sent.placed[0];
+      check('조각을 고르면 시트 위에 그 조각 설명 · 크기 버튼이 켜진다',
+        read('editSelHtml(S.results[0], 0)').includes('wbsel on') && read('editSelHtml(S.results[0], 0)').includes(a0.inch + '″') &&
+        !/data-ed="bigger" disabled/.test(read('editBarVHtml(S.results[0], 0, "500px")')));
+      read('S.pick = null');
+
+      check('좁은 창의 아래 줄: 확인할 것·막는 것 개수', element('#nbChecks').textContent === '확인 1 · 막는 것 0 ▴');
+      read('S.picking = true; S.setOpen = true; S.npop = "picks"; A.script = "xmas"; paintWb()');
+      check('작업대 화면을 벗어나면 뜨는 창(고르기·설정·아래 줄)을 닫는다', read('S.picking') === false && read('S.setOpen') === false && read('S.npop') === '');
+      read('A.script = "composed"; paintWb()');
+      read('S.picking = true; S.openRow = "x"');
+      await open(6);
+      check('주문을 새로 열면 고르기 창·펼친 줄이 닫혀 있다', read('S.picking') === false && read('S.openRow') === '');
+    }
+
     // 끄면 예전 화면 · 예전 판
     read('S.manual = false; S.balance = false; S.choice = []; paintBalance(); compute()');
     check('새 방식을 끄면 작업대 화면도 꺼지고 처음 판 그대로', read('S.wb') === false && element('#wbRight').hidden === true && read('S.results[0].r.sig') === oldSig);
