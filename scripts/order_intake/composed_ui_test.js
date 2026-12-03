@@ -267,7 +267,8 @@ async function main() {
     const off = await send();
     check('새 서버여도 기본은 끔 — 스위치만 보이고 요청은 예전과 같다',
       element('#fManual').hidden === false && read('S.manual') === false && !('manual' in off) && off.expect.sigs[0] === read('S.results[0].r.sig'));
-    read('S.manual = true; localStorage.setItem("' + MKEY + '", "1"); compute()');
+    // 배치는 손으로 골라 둔 것으로 친다 — 켜면 아직 안 고른 시트는 후보에서 먼저 고르므로(P2) 그 영향은 따로 본다.
+    read('S.choice[0] = {style: "center", kind: "base", seed: 0}; S.manual = true; localStorage.setItem("' + MKEY + '", "1"); compute()');
     const on = await send();
     const r0 = read('S.results[0].r'), sent0 = read('S.results[0].sent');
     check('켜면 시트마다 사진 목록·메인·스티커·데코·이름 자리를 넘긴다',
@@ -514,9 +515,10 @@ async function main() {
 
     // 배치를 바꾸면 엔진 판으로, 돌아오면 고친 판이 다시
     const keyA = X().key, editA = JSON.stringify(B());
+    const choiceA = JSON.stringify(read('S.choice[0]'));     // 켠 동안의 기본 판 = 주문 번호로 고른 후보 (P2)
     read('S.choice[0] = {style: "grid", kind: "base", seed: 0}; compute()');
     check('배치 선택을 바꾸면 그 편집은 숨는다 (새 엔진 판)', X().key !== keyA && X().edited === false && read('S.pick') === null);
-    read('S.choice[0] = {style: E.COMPOSED_STYLES[0].key, kind: "base", seed: 0}; compute()');
+    read('S.choice[0] = ' + choiceA + '; compute()');
     check('같은 설정으로 돌아오면 고친 판이 다시 보인다', X().key === keyA && X().edited === true && JSON.stringify(B()) === editA);
 
     // 다시 열기 — 저장해 둔 화면 값·손 편집이 돌아온다 (위반이 있어도 그대로 보여 주고 막는다)
@@ -531,6 +533,127 @@ async function main() {
       X().edited === false && X().sent.issues.length === 0 && element('#notes').innerHTML.includes('손 편집을 지금 배치에 쓸 수 없어'));
     read('S.manual = false; localStorage.setItem("' + MKEY + '", "0"); initUnits(); compute()');
     check('새 방식을 끄면 편집 표시·판이 없다 (예전 그대로)', X().board === null && X().sent === null && X().edited === false && read('shown(S.results[0]) === S.results[0].r'));
+    saved.clear();
+    read('S.busy = false');
+  }
+
+  // 후보 한 번에 보기 · 주문마다 다른 판 (마스터 보드 P2, 2026-12-03) — 새 방식을 켰을 때만. 끄면 예전 그대로(가운데 · 기본).
+  {
+    const ALL = ['layouts', 'sizes', 'nameStyles', 'counts', 'smallName', 'ribbon', 'manual', 'units'];
+    const MKEY = 'everstory.composed.manual';
+    const shapes = [[40, 60, 'BIG'], [50, 50, 'SML'], [60, 44, 'MED'], [44, 58, 'SML'], [36, 60, 'BIG'], [52, 48, 'SML']];
+    const mixed = prefill => ({features: ALL, today: '2026-12-03', sheets: 0,
+      prefill: {nameText: 'SYNTHETIC', stickerName: 'MIA', orderNumber: 'TEST', ...prefill},
+      pairs: shapes.map((q, i) => ({base: 'SYN_' + (i + 1) + '_' + q[2], label: 'SYN_' + (i + 1) + '_' + q[2], canvas: [q[0], q[1]], v: 'test',
+        cut: {bad: false, srcOk: true, sig: engine._traceSignature(), rel: [0, 0, 1, 1]}}))});
+    const open = async (folder, prefill, board) => { payload = {...mixed(prefill || {}), board: board || {}}; await read('loadFolder(' + JSON.stringify(folder) + ', true)'); };
+    const X = () => read('S.results[0]'), C = () => read('S.choice[0]');
+    const pool = salt => read('candPool(S.results[0], 0, ' + (salt || 0) + ')');
+    saved.clear();
+    read('S.manual = savedManual()');
+    await open('ORDER A');
+    const offSig = X().r.sig;
+    check('끔: 고른 것이 없으면 예전 그대로 가운데 · 기본 판 (후보 계산 없음)',
+      read('candOn()') === false && C() === undefined && X().layout.style === engine.COMPOSED_STYLES[0].key && !X().layout.mirror && !X().layout.seed &&
+      !read('picksHtml(S.results[0], 0)').includes('cdRow'));
+
+    saved.set(MKEY, '1');
+    read('S.manual = savedManual(); compute()');
+    const list = pool().list, auto = pool().auto;
+    check('켬: 후보 6~8개 · 지문이 모두 다름 · 여러 스타일이 섞임',
+      list.length >= 6 && list.length <= 8 && new Set(list.map(c => c.res.sig)).size === list.length &&
+      new Set(list.map(c => c.style)).size >= 4);
+    check('후보 순서 = 못 넣은 조각 없음 → 스티커 많은 순', list.every((c, i) => !i ||
+      list[i - 1].res.missing.length < c.res.missing.length ||
+      (list[i - 1].res.missing.length === c.res.missing.length && list[i - 1].res.placed.length >= c.res.placed.length)));
+    const most = Math.max(...list.filter(c => !c.res.missing.length && c.res.decos.length).map(c => c.res.placed.length));
+    check('켬: 아직 안 고른 시트는 후보 가운데 하나가 먼저 골라진다 (못 넣은 조각 없음 · 데코 있음 · 스티커 수가 크게 적지 않음)',
+      !!auto && list.includes(auto) && typeof C().auto === 'string' && X().r.sig === auto.res.sig &&
+      !auto.res.missing.length && auto.res.decos.length > 0 && auto.res.placed.length >= most - engine.COMPOSED_VARIANT_DROP);
+    const row = read('candMinis(S.results[0], 0)');
+    check('후보 줄: 후보마다 작은 그림 하나 · 지금 판에 표시 · 누르면 쓸 값(스타일·변형·섞기 번호)이 실려 있다',
+      (row.match(/data-cand="1"/g) || []).length === list.length && (row.match(/class="mini on"/g) || []).length === 1 &&
+      list.every(c => row.includes(`data-style="${c.style}" data-kind="${c.kind}" data-seed="${c.seed}"`)) &&
+      read('picksHtml(S.results[0], 0)').includes('스타일·변형 따로 고르기'));
+    check('후보의 섞기 번호는 받는 쪽이 받는 범위 (1~' + engine.COMPOSED_SHUFFLE_MAX + ')',
+      list.every(c => c.kind !== 'shuffle' || (Number.isInteger(c.seed) && c.seed >= 1 && c.seed <= engine.COMPOSED_SHUFFLE_MAX)) &&
+      list.every(c => engine._composedLayoutSpec(JSON.parse(JSON.stringify(c.layout))) !== null));
+
+    // 주문마다 다른 판 — 같은 사진·같은 설정이어도 주문(폴더)이 다르면 먼저 골라지는 판이 다르다. 같은 주문은 늘 같은 판.
+    const firstA = JSON.stringify([C().style, C().kind, C().seed]), sigA = X().r.sig;
+    const sigs = new Set([sigA]), picks = new Set([firstA]);
+    for (const name of ['ORDER B', 'ORDER C', 'ORDER D', 'ORDER E', 'ORDER F', 'ORDER G', 'ORDER H']) {
+      await open(name);
+      sigs.add(X().r.sig);
+      picks.add(JSON.stringify([C().style, C().kind, C().seed]));
+    }
+    check('주문 8건(같은 사진·설정) → 먼저 골라지는 판이 3가지 이상', sigs.size >= 3 && picks.size >= 3);
+    await open('ORDER A');
+    check('같은 주문을 다시 열면 같은 판', X().r.sig === sigA && JSON.stringify([C().style, C().kind, C().seed]) === firstA);
+
+    // 자동으로 고른 판은 글자를 고쳐도 그대로, 사진이 바뀌면 다시 고른다.
+    element('#fSticker').value = 'MIAB';
+    read('compute()');
+    check('이름 글자를 고쳐도 고른 스타일·변형은 그대로', JSON.stringify([C().style, C().kind, C().seed]) === firstA && typeof C().auto === 'string');
+    element('#fSticker').value = 'MIA';
+    const keyBefore = C().auto;
+    read('S.pairs[5].selected = false; compute()');
+    check('사진이 바뀌면 다시 고른다 (그 사진들의 후보에서)', C().auto !== keyBefore && X().r.sig === pool().auto.res.sig);
+    read('S.pairs[5].selected = true; compute()');
+    check('사진을 되돌리면 처음 판', X().r.sig === sigA);
+
+    // 손으로 고르기 — 후보의 섞기 번호(변형 줄 1~8 밖)도 그대로 계산된다. 그 뒤로는 자동으로 바꾸지 않는다.
+    const far = pool().list.find(c => c.kind === 'shuffle' && c.seed > engine.COMPOSED_VARIANT_TRIES) ||
+      pool(1).list.find(c => c.kind === 'shuffle' && c.seed > engine.COMPOSED_VARIANT_TRIES);
+    check('변형 줄 밖 섞기 번호 후보가 있다', !!far);
+    read(`S.choice[0] = {style: '${far.style}', kind: 'shuffle', seed: ${far.seed}}; compute()`);
+    check('후보를 고르면 그 판이 큰 미리보기 · 변형 줄에도 보인다',
+      X().r.sig === far.res.sig && X().layout.seed === far.seed && X().variants.some(v => v.layout === X().layout) && C().auto === undefined);
+    read('S.pairs[5].selected = false; compute()');
+    check('손으로 고른 뒤에는 사진이 바뀌어도 그 스타일·섞기 번호 그대로', C().style === far.style && C().seed === far.seed && X().layout.seed === far.seed);
+    read('S.pairs[5].selected = true; compute()');
+    read('S.busy = false');
+    await read('make()');
+    check('만들기: 고른 후보의 자리가 그대로 나간다 (지문 = 넘길 판)', submitted.layouts[0].seed === far.seed && submitted.layouts[0].style === far.style &&
+      submitted.expect.sigs[0] === X().sent.sig && submitted.manual[0].photos.length === far.res.placed.length);
+    read('S.busy = false; S.manual = false; compute()');
+    await read('make()');
+    check('스위치를 꺼도 손으로 고른 판은 그대로 (예전 방식 요청 — 배치 선택으로 나간다)',
+      X().r.sig === far.res.sig && !('manual' in submitted) && submitted.layouts[0].seed === far.seed && submitted.expect.sigs[0] === far.res.sig);
+    read('S.busy = false; S.manual = true; S.choice = []; compute()');
+    check('고른 것을 지우면 다시 이 주문의 기본 판', X().r.sig === sigA);
+    read('S.manual = false; compute()');
+    check('자동으로 고른 판은 스위치를 끄면 쓰지 않는다 — 예전 그대로 가운데 · 기본', X().r.sig === offSig && X().layout.style === engine.COMPOSED_STYLES[0].key);
+    read('S.manual = true; compute()');
+    check('다시 켜면 같은 기본 판', X().r.sig === sigA);
+
+    // 다른 후보 — 섞기 번호만 바꿔 새로 뽑는다. 지금 판은 그대로.
+    const more = pool(1).list;
+    check('다른 후보: 모두 섞기 판 · 지문이 서로 다름 · 처음 후보와 다른 판이 있다',
+      more.length >= 4 && more.every(c => c.kind === 'shuffle') && new Set(more.map(c => c.res.sig)).size === more.length &&
+      more.some(c => !list.some(d => d.res.sig === c.res.sig)));
+    read('S.candSalt = 1');
+    check('다른 후보를 봐도 큰 미리보기는 그대로 · "처음" 버튼이 생긴다', X().r.sig === sigA && read('picksHtml(S.results[0], 0)').includes('data-candmore="0"'));
+    read('S.candSalt = 0');
+
+    // 장별 저장 — 열기만 해서는 저장하지 않는다. 다른 것이 바뀌어 저장할 때 자동으로 고른 판도 같이 실리고, 다시 열면 그 판.
+    const unit = {lineItem: 0, title: 'Fixture Sheet', sku: 'EVS-NAME-6-WM', quantity: 1, material: 'White Matte', stickerName: 'MIA',
+      nameStyle: 'retro', noName: false, extraSheets: 0, pack: 'NAME', photosOrdered: 6, photos: 6, files: [], instructions: [], options: [],
+      notes: [], xmas: null, specialDay: false};
+    await open('ORDER A', {units: [unit]});
+    const st = () => read('S.unitState[0]');
+    check('주문을 열기만 해서는 저장할 것이 없다 (자동으로 고른 판은 바뀐 것으로 치지 않음)',
+      typeof C().auto === 'string' && read('unitKey(S.unitState[0])') === st().savedKey);
+    const unitSig = X().r.sig;
+    read('S.rim = 2; compute()');
+    posts.length = 0;
+    await read('saveUnit(false)');
+    const body = posts.length ? posts[posts.length - 1].body.units['0'] : null;
+    check('다른 값이 바뀌어 저장할 때는 고른 판도 같이 저장', !!body && body.form.choice[0].style === C().style && body.form.choice[0].auto === C().auto);
+    await open('ORDER A', {units: [unit]}, {version: 1, units: {'0': {bases: body.bases, main: '', form: body.form}}});
+    check('다시 열면 저장해 둔 판 그대로', read('S.rim') === 2 && C().style === body.form.choice[0].style && C().seed === body.form.choice[0].seed && C().auto === body.form.choice[0].auto);
+    check('장(line item)이 다르면 씨앗이 다르다', read('orderSeed(0)') !== read('hashNum(S.folder + "|7|0")') && unitSig.length > 0);
+    read('S.manual = false; localStorage.setItem("' + MKEY + '", "0"); initUnits(); compute()');
     saved.clear();
     read('S.busy = false');
   }

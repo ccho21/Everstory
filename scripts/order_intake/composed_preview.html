@@ -183,6 +183,10 @@
   .picks { flex:none; width:var(--pickw); }
   .plab { font-size:11.5px; color:var(--mut); font-weight:600; margin:0 0 5px; display:flex; align-items:center; gap:6px; }
   .plab + .pgrid { margin-bottom:12px; }
+  .pnote { font-size:10.5px; color:var(--mut); line-height:1.35; margin:-6px 0 10px; }
+  .pnone { font-size:11px; color:var(--mut); grid-column:1 / -1; }
+  .pmore > summary { font-size:11.5px; color:var(--mut); font-weight:600; cursor:pointer; margin:0 0 8px; }
+  .pmore[open] > summary { margin-bottom:10px; }
   .allst { padding:1px 6px; font-size:11px; font-weight:400; }
   .pgrid { display:grid; grid-template-columns:repeat(2, max-content); gap:6px; }
   .mini { cursor:pointer; border:1.5px solid var(--line); border-radius:7px; padding:3px; background:var(--bg); }
@@ -584,6 +588,7 @@ async function loadFolder(name, fresh) {
     S.rim = E.COMPOSED_RIM_MM;
     S.namePos = "auto";
     S.choice = [];
+    S.candSalt = 0;
     S.smallName = true;
     const f = d.prefill || {};
     // Santa Photo 주문의 Merry Christmas 스타일 = 리본 띠를 켠다 (서버·엔진이 리본을 모르면 그대로 없음 — 안내 줄에 알린다)
@@ -822,6 +827,7 @@ function compute() {
   renderSheets();
   renderSummary();
   scheduleStyles();
+  scheduleCands();
   renderOrder();
   queueSaveUnit();
 }
@@ -832,6 +838,13 @@ function compute() {
 function pickLayout(item, s) {
   const g = S.geo;
   let c = S.choice[s];
+  // 새 방식 — 아직 고르지 않은 시트는 후보 가운데 하나를 주문 번호로 먼저 고른다 (주문마다 다른 판).
+  // 사진이 바뀌면 다시 고르고, 손으로 고르면 그 뒤로는 건드리지 않는다. 스위치를 끄면 예전 그대로(가운데 · 기본).
+  if (c && c.auto && !candOn()) c = null;
+  if (candOn() && (!c || (c.auto && c.auto !== autoKey(item)))) {
+    const a = candPool(item, s, 0).auto;
+    c = a ? (S.choice[s] = { style: a.style, kind: a.kind, seed: a.seed, auto: autoKey(item) }) : null;
+  }
   if (!c || E._composedStyleIndex(c.style) < 0) c = { style: E.COMPOSED_STYLES[0].key, kind: "base", seed: 0 };
   item.style = c.style;
   const pos = E._composedResolveNamePos(c.style, S.namePos);
@@ -839,6 +852,15 @@ function pickLayout(item, s) {
   if (!vs.some(v => v.kind === "base")) return;
   item.variants = vs;
   let v = vs.find(x => x.kind === c.kind && (c.kind !== "shuffle" || x.layout.seed === c.seed));
+  if (!v && c.kind === "shuffle" && Number.isInteger(c.seed) && c.seed >= 1 && c.seed <= E.COMPOSED_SHUFFLE_MAX) {
+    // 후보에서 고른 섞기 번호(변형 줄의 1~8 밖) — 그 번호 그대로 계산해 변형 줄 끝에 붙인다. 같은 판이 이미 줄에 있으면 그것을 쓴다.
+    try {
+      const res = E._packComposed(item.eng, item.main, g.binW, g.binH, g.gapPt,
+        E._composedPackExtras(g.hero, g.rimPt, { style: c.style, namePos: pos, mirror: false, seed: c.seed }, s));
+      v = vs.find(x => x.res.sig === res.sig);
+      if (!v) { v = { kind: "shuffle", layout: res.layout, res }; vs.push(v); }
+    } catch (e) { v = null; }
+  }
   if (!v) {
     v = vs[0];
     S.choice[s] = { style: c.style, kind: "base", seed: 0 };
@@ -881,6 +903,139 @@ function scheduleStyles() {
     if (s < S.results.length) setTimeout(step, 0);
   };
   setTimeout(step, 0);
+}
+
+// ── 후보 (새 방식) ─────────────────────────────────────────────
+// 스타일 6 × (기본 · 좌우 바꿈 · 섞기 2) 를 한꺼번에 계산해 좋은 판 CAND_SHOW 개를 작은 그림으로 보여 준다.
+// 섞기 번호는 주문(폴더)·장·시트 번호에서 뽑는다 → 주문마다 다른 판. "다른 후보" 를 누르면 섞기 번호만 바꿔 새로 뽑는다.
+// 고른 판은 지금 배치 선택(S.choice = 스타일·변형·섞기 번호)에 그대로 실린다 — 엔진·Illustrator 는 바뀌지 않는다.
+const CAND_SHOW = 8;           // 한 번에 보여 주는 후보 수
+const CAND_PER_STYLE = 2;      // 한 스타일에서 많아야 이만큼 (구도가 고르게 섞이게)
+const CAND_SHUFFLES = 2;       // 처음 후보 — 스타일마다 섞기 판 수
+const CAND_MORE_SHUFFLES = 4;  // "다른 후보" — 스타일마다 섞기 판 수 (기본·좌우 바꿈 없이)
+const CAND_CACHE_MAX = 16;
+const candOn = () => manualOn() && hasLayouts();
+const hashNum = str => parseInt(hash53(str), 36);
+// 주문마다 다른 씨앗 — 폴더(주문)·장(line item)·시트 번호만. 화면 값(이름·주문번호 칸)은 넣지 않는다 → 글자를 고쳐도 판이 안 바뀐다.
+const orderSeed = s => hashNum(S.folder + "|" + (curUnit() ? curUnit().lineItem : "") + "|" + s);
+// 자동으로 고른 판을 다시 고를 때 = 그 시트의 사진·크기·대표 사진이 바뀌었거나 이름이 생기거나 없어졌을 때.
+const autoKey = x => hash53(JSON.stringify([x.eng, x.main, S.geo.hero ? 1 : 0]));
+const candKey = (x, s, salt) => hash53(JSON.stringify([x.eng, x.main, S.geo.hero, S.geo.rimPt, S.namePos, s, orderSeed(s), salt]));
+
+function candJobs(s, salt) {
+  const h = orderSeed(s), jobs = [], n = salt ? CAND_MORE_SHUFFLES : CAND_SHUFFLES;
+  E.COMPOSED_STYLES.forEach((st, i) => {
+    const pos = E._composedResolveNamePos(st.key, S.namePos);
+    if (!salt) {
+      jobs.push({ kind: "base", layout: { style: st.key, namePos: pos, mirror: false, seed: 0 } });
+      jobs.push({ kind: "mirror", layout: E._composedMirrorSpec(st.key, pos, 0) });
+    }
+    for (let k = 0; k < n; k++) {
+      jobs.push({ kind: "shuffle", layout: { style: st.key, namePos: pos, mirror: false,
+                                             seed: 1 + (h + 131 * i + 397 * k + 7919 * salt) % E.COMPOSED_SHUFFLE_MAX } });
+    }
+  });
+  return jobs;
+}
+
+function candRun(x, s, job) {
+  const g = S.geo;
+  try {
+    const res = E._packComposed(x.eng, x.main, g.binW, g.binH, g.gapPt, E._composedPackExtras(g.hero, g.rimPt, job.layout, s));
+    return { style: job.layout.style, kind: job.kind, seed: res.layout.seed || 0, layout: res.layout, res };
+  } catch (e) { return null; }
+}
+
+// 좋은 순서 = 못 넣은 조각 없음 → 스티커 많음 → 그림이 시트를 많이 채움 → 큰 빈 곳이 작음.
+function candRank(a, b) {
+  const ea = a.res.evaluation || {}, eb = b.res.evaluation || {};
+  return (a.res.missing.length - b.res.missing.length) || (b.res.placed.length - a.res.placed.length) ||
+         ((eb.artFill || 0) - (ea.artFill || 0)) || ((ea.hole || 0) - (eb.hole || 0));
+}
+
+// 계산한 판들 → 보여 줄 후보(list) + 주문 번호로 고른 기본 판(auto).
+function candFinish(all, s) {
+  const seen = new Set(), base = {}, pool = [];
+  all.forEach(c => { if (c && c.kind === "base") base[c.style] = c.res.placed.length; });
+  all.forEach(c => {
+    if (!c || seen.has(c.res.sig)) return;
+    // 그 스타일의 기본 판보다 스티커가 많이 줄어든 변형은 버린다 (변형 줄과 같은 규칙).
+    if (c.kind !== "base" && base[c.style] != null && c.res.placed.length < base[c.style] - E.COMPOSED_VARIANT_DROP) return;
+    seen.add(c.res.sig);
+    pool.push(c);
+  });
+  pool.sort(candRank);
+  const list = [], per = {};
+  const take = (c, cap) => {
+    if (list.length >= CAND_SHOW || list.indexOf(c) >= 0 || (per[c.style] || 0) >= cap) return;
+    per[c.style] = (per[c.style] || 0) + 1;
+    list.push(c);
+  };
+  pool.forEach(c => take(c, 1));                    // 스타일마다 가장 좋은 판 하나씩
+  pool.forEach(c => take(c, CAND_PER_STYLE));       // 남은 칸은 좋은 순서로
+  pool.forEach(c => take(c, CAND_SHOW));
+  list.sort(candRank);
+  // 기본 판 후보 = 못 넣은 조각이 없고, 데코를 넣을 수 있는데 뺀 구도(격자)가 아니고, 가장 많은 판보다 스티커가 크게 적지 않은 것.
+  const decoMax = Math.max(0, ...list.map(c => c.res.decos.length));
+  let ok = list.filter(c => !c.res.missing.length && (!decoMax || c.res.decos.length));
+  const most = Math.max(0, ...ok.map(c => c.res.placed.length));
+  ok = ok.filter(c => c.res.placed.length >= most - E.COMPOSED_VARIANT_DROP);
+  return { list, auto: ok.length ? ok[Math.floor(orderSeed(s) / 1009) % ok.length] : null };
+}
+
+function candPool(x, s, salt) {
+  const key = candKey(x, s, salt);
+  if (!S.cands) S.cands = new Map();
+  if (S.cands.has(key)) return S.cands.get(key);
+  const out = candFinish(candJobs(s, salt).map(job => candRun(x, s, job)), s);
+  candStore(key, out);
+  return out;
+}
+function candStore(key, out) {
+  if (!S.cands) S.cands = new Map();
+  S.cands.set(key, out);
+  while (S.cands.size > CAND_CACHE_MAX) S.cands.delete(S.cands.keys().next().value);
+}
+const candSalt = () => S.candSalt || 0;
+const candCached = (x, s) => (S.cands && S.cands.get(candKey(x, s, candSalt()))) || null;
+
+// 후보 줄 채우기 — 이미 계산해 둔 줄은 바로 그려져 있다. 나머지는 화면을 먼저 그린 뒤 나눠서 계산한다.
+function scheduleCands() {
+  if (!candOn()) return;
+  const gen = S.gen, salt = candSalt();
+  let s = 0, jobs = null, done = null;
+  const step = () => {
+    if (gen !== S.gen) return;
+    const t0 = performance.now();
+    while (s < S.results.length && performance.now() - t0 < 12) {
+      const x = S.results[s];
+      if (!x.r || !x.variants.length || candCached(x, s)) { s++; jobs = null; continue; }
+      if (!jobs) { jobs = candJobs(s, salt); done = []; }
+      done.push(candRun(x, s, jobs[done.length]));
+      if (done.length >= jobs.length) {
+        candStore(candKey(x, s, salt), candFinish(done, s));
+        const box = document.getElementById("cdRow" + s);
+        if (box) box.innerHTML = candMinis(x, s);
+        s++;
+        jobs = null;
+      }
+    }
+    if (s < S.results.length) setTimeout(step, 0);
+  };
+  setTimeout(step, 0);
+}
+
+const CAND_MARK = { base: "", mirror: "↔", shuffle: "~" };
+function candMinis(x, s) {
+  const pool = candCached(x, s);
+  if (!pool) return Array.from({ length: CAND_SHOW }, () => miniHtml(x, null, "", "…", "후보 계산 중", false, "")).join("");
+  if (!pool.list.length) return `<div class="pnone">후보를 못 만들었어요.</div>`;
+  return pool.list.map(c => {
+    const st = E.COMPOSED_STYLES[E._composedStyleIndex(c.style)];
+    return miniHtml(x, c.res, `data-s="${s}" data-cand="1" data-style="${c.style}" data-kind="${c.kind}" data-seed="${c.seed}"`,
+      st.label + CAND_MARK[c.kind], "후보: " + E._composedLayoutLabel(c.layout) + (c === pool.auto && !candSalt() ? " — 이 주문의 기본 판" : ""),
+      !!x.r && c.res.sig === x.r.sig, "");
+  }).join("");
 }
 
 // ── 그리기 ────────────────────────────────────────────────────
@@ -944,9 +1099,18 @@ function picksHtml(x, s) {
   if (!hasLayouts() || !x.variants.length) return "";
   const all = S.results.length > 1
     ? `<button type="button" class="allst" data-allstyle="${s}" title="이 시트의 스타일을 모든 시트에 (각 시트는 기본 판)">모든 시트에</button>` : "";
+  const rows = `<div class="plab">스타일 ${all}</div><div class="pgrid" id="stRow${s}">${styleMinis(x, s)}</div>` +
+    `<div class="plab">변형</div><div class="pgrid">${variantMinis(x, s)}</div>`;
+  if (!candOn()) return `<div class="picks" style="--pickw:${PICKS_W}px">${rows}</div>`;
+  // 새 방식 — 후보가 먼저. 스타일·변형을 하나씩 고르는 예전 줄은 접어 둔다 (열어 둔 채로 다시 그려도 그대로).
+  const auto = !!(S.choice[s] && S.choice[s].auto);
   return `<div class="picks" style="--pickw:${PICKS_W}px">` +
-    `<div class="plab">스타일 ${all}</div><div class="pgrid" id="stRow${s}">${styleMinis(x, s)}</div>` +
-    `<div class="plab">변형</div><div class="pgrid">${variantMinis(x, s)}</div></div>`;
+    `<div class="plab" title="여러 스타일·변형을 한꺼번에 계산해 좋은 판을 골라 보여 줘요. 처음 보이는 판은 주문마다 달라요.">후보` +
+    `<button type="button" class="allst" data-candmore="1" title="섞기 번호를 바꿔 다른 후보를 뽑아요">다른 후보</button>` +
+    (candSalt() ? `<button type="button" class="allst" data-candmore="0" title="처음 후보로">처음</button>` : "") + `</div>` +
+    `<div class="pgrid" id="cdRow${s}">${candMinis(x, s)}</div>` +
+    `<div class="pnote">${auto ? "이 주문에 먼저 고른 판이에요 — 다른 후보를 눌러 바꾸세요." : "직접 고른 판이에요."}</div>` +
+    `<details class="pmore"${S.picksOpen ? " open" : ""}><summary>스타일·변형 따로 고르기</summary>${rows}</details></div>`;
 }
 
 // 이름 스티커 — 엔진이 정한 글자 자리(_artLetterBoxes)에 그 스타일 라이브러리 그림을 놓는다.
@@ -1689,11 +1853,22 @@ function wire() {
       compute();
       return;
     }
+    const more = e.target.closest("[data-candmore]");
+    if (more) {
+      // 후보만 새로 뽑는다 — 지금 판·손 편집은 그대로.
+      S.candSalt = +more.dataset.candmore ? candSalt() + 1 : 0;
+      renderSheets();
+      scheduleStyles();
+      scheduleCands();
+      return;
+    }
     const m = e.target.closest(".mini[data-s]");
     if (!m) return;
     const s = +m.dataset.s, x = S.results[s];
     if (!x) return;
-    if (m.dataset.style) {
+    if (m.dataset.cand) {
+      S.choice[s] = { style: m.dataset.style, kind: m.dataset.kind, seed: +m.dataset.seed || 0 };
+    } else if (m.dataset.style) {
       if (m.classList.contains("wait")) return;         // 아직 계산 중이거나 안 되는 스타일
       S.choice[s] = { style: m.dataset.style, kind: "base", seed: 0 };
     } else {
@@ -1701,6 +1876,8 @@ function wire() {
     }
     compute();
   });
+  // 접어 둔 스타일·변형 줄 — 열어 둔 상태를 다시 그릴 때도 지킨다 (toggle 은 위로 안 올라와서 capture).
+  $("#sheets").addEventListener("toggle", e => { if (e.target.classList && e.target.classList.contains("pmore")) S.picksOpen = e.target.open; }, true);
   $("#sheets").addEventListener("pointerdown", editDown);
   document.addEventListener("pointermove", editMove);
   document.addEventListener("pointerup", editUp);
@@ -1849,7 +2026,8 @@ function savedForm(f) {
   if (E.CUT_MARGIN_VALUES.indexOf(f.rim) >= 0) out.rim = f.rim;
   if (["auto"].concat(E.COMPOSED_NAME_POSITIONS || []).indexOf(f.namePos) >= 0) out.namePos = f.namePos;
   if (Array.isArray(f.choice)) out.choice = f.choice.map(c => (c && typeof c === "object" && E._composedStyleIndex(c.style) >= 0)
-    ? { style: c.style, kind: String(c.kind || "base"), seed: +c.seed || 0 } : null);
+    ? Object.assign({ style: c.style, kind: String(c.kind || "base"), seed: +c.seed || 0 },
+                    (typeof c.auto === "string" && /^[0-9a-z]{1,16}$/.test(c.auto)) ? { auto: c.auto } : {}) : null);
   if (f.photo && typeof f.photo === "object") out.photo = f.photo;
   return out;
 }
@@ -1877,7 +2055,13 @@ function applyPhotoOpts(st) {
 }
 const formOf = st => ({ sticker: st.sticker, material: st.material, nameStyle: st.nameStyle, smallName: st.smallName, ribbon: st.ribbon,
                         rim: st.rim, namePos: st.namePos, choice: st.choice, photo: st.photo || {} });
-const unitKey = st => JSON.stringify([st.sel, st.main, formOf(st), st.edits || {}]);
+// 자동으로 고른 판(auto)은 "바뀐 것" 으로 치지 않는다 — 주문을 열기만 해도 저장되는 일이 없게. (다른 것이 바뀌어 저장할 때는 같이 실린다.)
+function keptChoice(choice) {
+  const out = Array.from(choice || [], c => (c && !c.auto) ? c : null);
+  while (out.length && !out[out.length - 1]) out.pop();
+  return out;
+}
+const unitKey = st => JSON.stringify([st.sel, st.main, Object.assign(formOf(st), { choice: keptChoice(st.choice) }), st.edits || {}]);
 
 function stashUnit() {
   const st = S.unitState[S.unit];
