@@ -396,6 +396,22 @@ checks++;
   }
   checks++;
 }
+// 저장 직전에 info 레이어만 잠근다 (다른 레이어는 그대로) — 잠근 뒤에 저장한다.
+{
+  const sandbox = load();
+  vm.runInContext(`
+    var order=[];
+    var IllustratorSaveOptions=function(){}, Compatibility={ILLUSTRATOR24:24};
+    var lockDoc={layers:[{name:'KissCut',locked:false},{name:'Info',locked:false},{name:'PrintData',locked:false},{name:'Regmark',locked:true}],
+      saveAs:function(file,opts){order.push('save:'+this.layers[1].locked+':'+opts.compatibility);}};
+    lockDoc.layers.length=4;
+    _saveAi(lockDoc,{fsName:'/tmp/x.ai'});
+    var lockState=[lockDoc.layers[0].locked,lockDoc.layers[1].locked,lockDoc.layers[2].locked,lockDoc.layers[3].locked];
+  `, sandbox);
+  assert.deepEqual(Array.from(sandbox.lockState), [false, true, false, true]);
+  assert.deepEqual(Array.from(sandbox.order), ['save:true:24']);
+  checks++;
+}
 // Every art cut goes through the filter (decos and retro letters).
 assert.equal((source.match(/outline\.duplicate\(kissL/g) || []).length, 2);
 assert.equal((source.match(/_artCutOuterOnly\(outline\.duplicate\(kissL, ElementPlacement\.PLACEATEND\)\)/g) || []).length, 2);
