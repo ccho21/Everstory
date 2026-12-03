@@ -5235,6 +5235,15 @@
     return srcFolder;
   }
 
+  // 저장 직전에 템플릿 디자인 레이어(info — 헤더·푸터·body)를 잠근다 (2026-12-03 사용자 "info layer 가 unlock 되어 있는데 lock 해서 받자").
+  // 시트를 다듬다가 헤더·푸터를 건드리지 않게. 스크립트가 info 안을 고치는 일(헤더 글자 주입)은 저장 전에 다 끝난다.
+  function _lockInfoLayer(targetDoc) {
+    var i;
+    for (i = 0; i < targetDoc.layers.length; i++) {
+      if (targetDoc.layers[i].name.toLowerCase() === "info") targetDoc.layers[i].locked = true;
+    }
+  }
+
   function _saveAi(targetDoc, file) {
     var aiOpts = new IllustratorSaveOptions();
     aiOpts.compatibility = Compatibility.ILLUSTRATOR24;
@@ -5244,6 +5253,7 @@
     // 되돌려야 하는 경우 = .ai 를 Illustrator 밖(다른 앱·RIP·미리보기)에서 직접 여는 경로가 생길 때.
     aiOpts.pdfCompatible = false;
     aiOpts.embedICCProfile = true;
+    _lockInfoLayer(targetDoc);
     targetDoc.saveAs(file, aiOpts);
   }
 
