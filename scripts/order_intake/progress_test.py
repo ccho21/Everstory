@@ -167,6 +167,24 @@ try:
         webui.subprocess.Popen, webui.photoshop_app = real_popen, real_app
         webui.STATE.rows = []
 
+    print("\n══ Illustrator 실행 대상 — 2026 고정 ══")
+    sent = []
+    real_popen, real_app = webui.subprocess.Popen, webui.ILLUSTRATOR_APP
+    webui.subprocess.Popen = lambda cmd, **kw: sent.append(cmd)
+    try:
+        webui.ILLUSTRATOR_APP = d                      # 있는 폴더 = 2026 이 깔려 있는 경우
+        webui.launch_illustrator("/x/a.jsx", {"folder": "f"})
+        chk("2026 이 있으면 경로로 부른다 (id 아님)",
+            len(sent) == 1 and sent[0][0] == "osascript" and ('tell application "%s"\n' % d) in sent[0][2]
+            and "application id" not in sent[0][2], sent)
+        chk("넘기는 값은 그대로", "__EVERSTORY_LAUNCH__" in sent[0][2] and "a.jsx" in sent[0][2], sent)
+        webui.ILLUSTRATOR_APP = os.path.join(root, "없는 앱.app")
+        webui.launch_illustrator("/x/a.jsx", {"folder": "f"})
+        chk("2026 이 없으면 예전처럼 id 로", len(sent) == 2 and 'tell application id "com.adobe.illustrator"\n' in sent[1][2], sent[-1:])
+    finally:
+        webui.subprocess.Popen, webui.ILLUSTRATOR_APP = real_popen, real_app
+    chk("고정한 경로 = Illustrator 2026", webui.ILLUSTRATOR_APP == "/Applications/Adobe Illustrator 2026/Adobe Illustrator.app", webui.ILLUSTRATOR_APP)
+
     print("\n══ progress_label — CLI --list 표기 ══")
     chk("사진 0장은 —", intake.progress_label({"originals": 0, "pairs": 0, "sheets": 0}) == "—")
     chk("시트 전", intake.progress_label({"originals": 3, "pairs": 3, "sheets": 0}) == "누끼 3/3 · 시트 —",
