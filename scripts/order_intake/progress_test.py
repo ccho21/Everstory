@@ -173,6 +173,93 @@ try:
         intake.progress_label({"originals": 3, "pairs": 3, "sheets": 0}))
     chk("시트 후", intake.progress_label({"originals": 3, "pairs": 3, "sheets": 2}) == "누끼 3/3 · 시트 2")
 
+    # ── 마스터 보드 P4 (2026-12-03) — 못 받은 사진 · 발송 · 인쇄/컷 체크 · 새 주문 ──
+    import json
+    import urllib.error
+
+    print("\n══ 못 받은 사진 — 사라진 것과 잠깐 못 받은 것을 가른다 ══")
+    http = lambda code: urllib.error.HTTPError("http://x", code, "x", {}, None)
+    chk("404·403·410 = 사라짐", all(intake.download_gone(http(c)) for c in (403, 404, 410)))
+    chk("타임아웃·연결 끊김·5xx = 다시 받을 것",
+        not intake.download_gone(TimeoutError("timed out")) and not intake.download_gone(urllib.error.URLError("no route"))
+        and not intake.download_gone(http(503)))
+    chk("받은 사진", intake.photo_state({"file": "01_a.jpg"}) == "ok")
+    chk("새 기록: failed 가 붙으면 다시 받을 것", intake.photo_state({"file": None, "unavailable": True, "failed": True, "error": "timed out"}) == "failed")
+    chk("새 기록: 사라짐", intake.photo_state({"file": None, "unavailable": True, "failed": False, "error": "HTTP Error 404: Not Found"}) == "gone")
+    chk("옛 기록: 오류 글이 404 면 사라짐", intake.photo_state({"file": None, "unavailable": True, "error": "HTTP Error 403: Forbidden"}) == "gone")
+    chk("옛 기록: 오류 글이 타임아웃이면 다시 받을 것", intake.photo_state({"file": None, "unavailable": True, "error": "<urlopen error timed out>"}) == "failed")
+
+    def manifest(folder, name, photos):
+        d = make_project(root, folder, originals=[q["file"] for q in photos if q.get("file")])
+        with open(os.path.join(d, "_order.json"), "w", encoding="utf-8") as f:
+            json.dump({"order": {"name": name}, "photos": photos}, f)
+        return d
+
+    proj = os.path.join(root, "p4")
+    os.makedirs(proj)
+    real_root = root
+    root = proj
+    d_ok = manifest("OK", "#OK", [{"seq": 1, "file": "01_a.jpg"}])
+    d_retry = manifest("RETRY", "#RETRY", [{"seq": 1, "file": "01_a.jpg"},
+                                           {"seq": 2, "file": None, "unavailable": True, "failed": True, "error": "timed out"}])
+    d_lost = manifest("LOST", "#LOST", [{"seq": 1, "file": None, "unavailable": True, "error": "HTTP Error 404: Not Found"}])
+    root = real_root
+    arch = intake.archived_orders(proj)
+    chk("archived_orders: 못 받은 것과 사라진 것을 따로 센다",
+        arch["#RETRY"]["failed"] == 1 and arch["#RETRY"]["lost"] == 0 and arch["#LOST"]["lost"] == 1 and arch["#LOST"]["failed"] == 0
+        and arch["#OK"]["failed"] == 0 and arch["#OK"]["lost"] == 0, arch)
+
+    print("\n══ 발송 상태 — Shopify 값을 읽기만 ══")
+    chk("FULFILLED = 발송", intake.ship_state({"displayFulfillmentStatus": "FULFILLED"}) == ("shipped", "발송"))
+    chk("PARTIALLY_FULFILLED = 일부 발송", intake.ship_state({"displayFulfillmentStatus": "PARTIALLY_FULFILLED"}) == ("partial", "일부 발송"))
+    chk("취소가 먼저", intake.ship_state({"displayFulfillmentStatus": "FULFILLED", "cancelledAt": "2026-12-01T00:00:00Z"}) == ("cancelled", "취소"))
+    chk("아직 = 빈 칸 (값이 없는 옛 응답 포함)", intake.ship_state({"displayFulfillmentStatus": "UNFULFILLED"}) == ("", "") and intake.ship_state({}) == ("", ""))
+    chk("주문 조회에 발송·취소 필드가 들어 있다", "displayFulfillmentStatus" in intake.ORDERS_QUERY and "cancelledAt" in intake.ORDERS_QUERY)
+
+    print("\n══ 표 — 다시 받기 · 발송 · 인쇄/컷 체크 ══")
+    order = lambda name, **kw: dict({"name": name, "createdAt": "2026-12-01T10:00:00Z", "lineItems": {"nodes": []}}, **kw)
+    orders = [order("#OK"), order("#RETRY"), order("#LOST", displayFulfillmentStatus="FULFILLED"), order("#NEW")]
+    rows = webui.build_rows(orders, arch)
+    by = dict((r["name"], r) for r in rows)
+    chk("못 받은 사진이 있는 주문 = 다시 받기 (retry)", by["#RETRY"]["kind"] == "retry" and "다시 받기" in by["#RETRY"]["state"], by["#RETRY"]["state"])
+    chk("사라진 사진만 있는 주문 = 유실 그대로", by["#LOST"]["kind"] == "lost")
+    chk("발송 칸", by["#LOST"]["shipKind"] == "shipped" and by["#LOST"]["ship"] == "발송" and by["#OK"]["shipKind"] == "")
+    chk("체크 전: 인쇄·컷 빈 칸 · 시트가 없으면 다음 할 일도 없음", by["#OK"]["printed"] == "" and by["#OK"]["cut"] == "" and by["#OK"]["postKind"] == "")
+    note = webui.summary_note(rows)
+    chk("요약: 안 받음 · 못 받은 사진", "안 받음 1" in note and "못 받은 사진 1" in note, note)
+
+    open(os.path.join(d_ok, "03_output", "s.ai"), "w").close()
+    with open(os.path.join(d_ok, "_board.json"), "w", encoding="utf-8") as f:
+        json.dump({"version": 1, "units": {"0": {"bases": ["x"], "main": ""}}, "later": {"keep": 1}}, f)
+    webui.STATE.rows = webui.build_rows(orders, arch)
+    row_ok = lambda: [r for r in webui.STATE.rows if r["name"] == "#OK"][0]
+    chk("시트가 있고 안 찍었으면 인쇄할 것", row_ok()["postKind"] == "print" and "인쇄 대기 1" in webui.summary_note(webui.STATE.rows))
+    code, out = webui.act_mark("#OK", "printed", True)
+    doc = json.load(open(os.path.join(d_ok, "_board.json"), encoding="utf-8"))
+    chk("인쇄함 체크 → _board.json 에 시각 · 다른 키는 그대로",
+        code == 200 and out["marks"]["printed"] and doc["marks"]["printedAt"] == out["marks"]["printed"]
+        and doc["units"] == {"0": {"bases": ["x"], "main": ""}} and doc["later"] == {"keep": 1}, doc)
+    chk("표가 바로 바뀐다 — 다음은 컷", row_ok()["printed"] and row_ok()["postKind"] == "cut" and "컷 대기 1" in webui.summary_note(webui.STATE.rows))
+    webui.act_mark("#OK", "cut", True)
+    chk("컷함까지 누르면 할 일 없음", row_ok()["cut"] and row_ok()["postKind"] == "")
+    code, out = webui.act_mark("#OK", "printed", False)
+    doc = json.load(open(os.path.join(d_ok, "_board.json"), encoding="utf-8"))
+    chk("다시 누르면 지운다", code == 200 and out["marks"]["printed"] == "" and "printedAt" not in doc["marks"] and doc["marks"]["cutAt"])
+    chk("모르는 체크·모르는 주문은 거절", webui.act_mark("#OK", "shipped", True)[0] == 400 and webui.act_mark("#없음", "cut", True)[0] == 400)
+    chk("다시 읽어도 체크가 남는다 (폴더에서 읽음)", [r for r in webui.build_rows(orders, arch) if r["name"] == "#OK"][0]["cut"] != "")
+    shipped = dict(row_ok(), shipKind="shipped", postKind="print", cutKind="wait", sheetKind="wait")
+    chk("발송 끝난 주문은 손볼 것으로 세지 않는다 (사진 받기만 센다)",
+        webui.summary_note([shipped]) == "주문 1건 · 전부 처리됨" and "안 받음 1" in webui.summary_note([dict(shipped, kind="new")]))
+
+    print("\n══ 새 주문 확인 ══")
+    webui.STATE.known, webui.STATE.fresh = None, []
+    chk("처음 불러올 때는 기준만 잡는다 (알리지 않음)", webui.note_new_orders([order("#1"), order("#2")]) == [] and webui.STATE.fresh == [])
+    chk("같은 목록이면 새 주문 없음", webui.note_new_orders([order("#1"), order("#2")]) == [])
+    chk("새로 보인 주문번호만", webui.note_new_orders([order("#3"), order("#2"), order("#1")]) == ["#3"] and webui.STATE.fresh == ["#3"])
+    chk("확인을 누르기 전에는 남고, 다시 세지 않는다", webui.note_new_orders([order("#4"), order("#3")]) == ["#4"] and webui.STATE.fresh == ["#3", "#4"])
+    chk("화면에 실린다", webui.STATE.snapshot(0)["fresh"] == ["#3", "#4"] and webui.STATE.snapshot(0)["checkedAt"] != "")
+    webui.STATE.known, webui.STATE.fresh, webui.STATE.rows = None, [], []
+
 finally:
     shutil.rmtree(root, ignore_errors=True)
 

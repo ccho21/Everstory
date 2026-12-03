@@ -13,6 +13,7 @@ http.server 는 표준 라이브러리라 설치할 게 없고, 렌더링은 브
 
 import glob
 import importlib.util
+import io
 import json
 import os
 import re
@@ -171,6 +172,10 @@ class State(object):
         self.progress_at = 0.0
         # 오류 메시지는 진행 요약이 덮어쓰면 안 된다 — 운영자가 못 보고 지나간다.
         self.sticky = False
+        # 새 주문 확인 (R3.1) — 지난번 목록에 없던 주문번호. 보드 맨 위 한 줄로 알리고, 받거나 '확인' 을 누르면 지운다.
+        self.known = None          # 지금까지 본 주문번호 (None = 아직 한 번도 못 불러옴)
+        self.fresh = []
+        self.checked_at = ""       # 마지막으로 Shopify 를 확인한 시각 (표시용)
 
     def refresh_progress(self):
         """폴더만 다시 읽어 진행 열을 갱신한다. **네트워크 없음.**
@@ -205,6 +210,8 @@ class State(object):
                 "rows": self.rows,
                 "busy": self.busy,
                 "note": self.note,
+                "fresh": self.fresh,
+                "checkedAt": self.checked_at,
                 "log": self.log[since:],
                 "logLen": len(self.log),
             }
@@ -257,13 +264,25 @@ def fill_progress(row, prog):
         row["sheetText"], row["sheetKind"] = "—", "none"
 
 
+def row_closed(row):
+    """발송이 끝났거나 취소된 주문 — 표에서 접고, 손볼 것으로 세지 않는다 (S7)."""
+    return row.get("shipKind") in ("shipped", "cancelled")
+
+
 def summary_note(rows):
-    """지금 손볼 것이 몇 건인지 한 줄로. 단계 순서대로 읽힌다."""
+    """지금 손볼 것이 몇 건인지 한 줄로. 단계 순서대로 읽힌다.
+
+    사진 받기는 발송 여부와 상관없이 센다 (CDN 이 90일 뒤 지운다). 누끼·시트·인쇄·컷은 발송 전 주문만.
+    """
     bits = ["주문 %d건" % len(rows)]
-    for label, key, val in (("안 받음", "kind", "new"),
-                            ("누끼 대기", "cutKind", "wait"),
-                            ("시트 대기", "sheetKind", "wait")):
-        n = sum(1 for r in rows if r.get(key) == val)
+    live = [r for r in rows if not row_closed(r)]
+    for label, pool, key, val in (("안 받음", rows, "kind", "new"),
+                                  ("못 받은 사진", rows, "kind", "retry"),
+                                  ("누끼 대기", live, "cutKind", "wait"),
+                                  ("시트 대기", live, "sheetKind", "wait"),
+                                  ("인쇄 대기", live, "postKind", "print"),
+                                  ("컷 대기", live, "postKind", "cut")):
+        n = sum(1 for r in pool if r.get(key) == val)
         if n:
             bits.append("%s %d" % (label, n))
     if len(bits) == 1:
@@ -279,6 +298,10 @@ def build_rows(orders, archived):
         rec = archived.get(nm)
         if rec is None:
             state, kind, folder = "안 받음", "new", None
+        elif rec.get("failed"):
+            # 잠깐 못 받은 사진 — '전부 받기' 가 다시 받는다 (받은 사진은 건너뛴다).
+            state = "못 받은 사진 %d장 — 다시 받기" % rec["failed"]
+            kind, folder = "retry", rec["folder"]
         elif rec["lost"]:
             state = "일부 유실 %d장" % rec["lost"]
             kind, folder = "lost", rec["folder"]
@@ -294,12 +317,45 @@ def build_rows(orders, archived):
             "folder": os.path.basename(folder) if folder else "",
             "folderPath": folder or "",
         }
+        row["shipKind"], row["ship"] = intake.ship_state(o)
         # 진행(누끼·시트)은 매니페스트가 아니라 폴더에서 읽는다 — Phase A/B 산출물은
         # 인테이크가 만드는 것이 아니라 매니페스트에 기록이 없다.
         fill_progress(row, intake.project_progress(folder) if folder
                       else {"originals": 0, "pairs": 0, "sheets": 0})
+        fill_marks(row, composed.board_marks(folder) if folder else {})
         rows.append(row)
     return rows
+
+
+def fill_marks(row, marks):
+    """인쇄함·컷함 체크(_board.json) -> 표의 두 칸 + 다음에 할 일(postKind: print 인쇄할 것 / cut 자를 것 / "")."""
+    row["printed"], row["cut"] = marks.get("printed") or "", marks.get("cut") or ""
+    if not row.get("sheets"):
+        row["postKind"] = ""
+    elif not row["printed"]:
+        row["postKind"] = "print"
+    elif not row["cut"]:
+        row["postKind"] = "cut"
+    else:
+        row["postKind"] = ""
+
+
+def act_mark(name, mark, on):
+    """행의 '인쇄'·'컷' 체크 — 주문 폴더의 _board.json 에 적고 표를 바로 고친다."""
+    folder = find_folder(name)
+    if not folder:
+        return 400, {"error": "주문 폴더를 못 찾았어요."}
+    try:
+        marks = composed.mark_board(folder, mark, bool(on))
+    except ValueError as e:
+        return 400, {"error": str(e)}
+    with STATE.lock:
+        for r in STATE.rows:
+            if r["name"] == name:
+                fill_marks(r, marks)
+        if not STATE.sticky:
+            STATE.note = summary_note(STATE.rows)
+    return 200, {"ok": True, "marks": marks}
 
 
 _JOB_LOCK = threading.Lock()   # 요청마다 스레드라 busy 확인과 세우기를 한 번에 (작업이 두 개 겹쳐 돌지 않게)
@@ -339,15 +395,76 @@ def run_job(fn, note):
     return True
 
 
+def note_new_orders(orders):
+    """새로 보인 주문번호를 STATE.fresh 에 더한다 -> 이번에 새로 보인 것. 처음 불러올 때는 기준만 잡는다."""
+    names = [o.get("name") or "" for o in orders if o.get("name")]
+    with STATE.lock:
+        first = STATE.known is None
+        known = STATE.known or set()
+        new = [n for n in names if n not in known]
+        STATE.known = known | set(names)
+        STATE.checked_at = time.strftime("%H:%M")
+        if first:
+            return []
+        for n in new:
+            if n not in STATE.fresh:
+                STATE.fresh.append(n)
+        return new
+
+
 def job_refresh():
     args = Args()
     orders = intake.fetch_orders(args, None, 25)
     archived = intake.archived_orders(args.projects_dir)
+    new = note_new_orders(orders)
     STATE.orders = orders
     STATE.archived = archived
     STATE.rows = build_rows(orders, archived)
     STATE.progress_at = time.time()
     STATE.note = summary_note(STATE.rows)
+    if new:
+        notify("새 주문 %d건" % len(new), ", ".join(new))
+
+
+# 새 주문 확인 (A6) — 보드가 켜져 있는 동안 이 간격으로 주문 목록만 다시 읽는다 (읽기만 · 사진은 받지 않는다).
+AUTO_CHECK_SEC = 300
+AUTO_CHECK = {"on": False}
+
+
+def notify(title, text):
+    """macOS 알림 한 줄 (주문번호만 — 고객 이름은 싣지 않는다). 개발용 --dry-launch 에서는 띄우지 않는다."""
+    if DRY_LAUNCH_DIR:
+        return
+    osa = "display notification %s with title %s" % (json.dumps(text), json.dumps("Everstory 주문 보드 — " + title))
+    try:
+        subprocess.Popen(["osascript", "-e", osa], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
+
+
+def auto_check_loop():
+    """AUTO_CHECK_SEC 마다 주문 목록을 조용히 다시 읽는다. 다른 작업이 돌고 있으면 이번은 건너뛴다.
+
+    조용히 = 로그·안내 줄을 건드리지 않는다 (5분마다 '불러오는 중' 이 깜빡이지 않게). 실패해도 조용히 넘어간다 —
+    네트워크가 잠깐 끊긴 것까지 오류로 띄우면 진짜 오류가 묻힌다. 다음 차례나 '새로고침' 이 다시 본다.
+    """
+    while AUTO_CHECK["on"]:
+        time.sleep(AUTO_CHECK_SEC)
+        if not AUTO_CHECK["on"]:
+            return
+        with _JOB_LOCK:
+            if STATE.busy:
+                continue
+            STATE.busy = True
+        old = sys.stdout
+        sys.stdout = io.StringIO()
+        try:
+            job_refresh()
+        except (SystemExit, Exception):  # noqa: BLE001
+            pass
+        finally:
+            sys.stdout = old
+            STATE.busy = False
 
 
 def find_folder(name):
@@ -501,6 +618,8 @@ def job_fetch(names):
         intake.process_order(o, args, args.projects_dir)
     STATE.emit("")
     STATE.emit("완료.")
+    with STATE.lock:
+        STATE.fresh = [n for n in STATE.fresh if n not in names]     # 받은 주문은 '새 주문' 줄에서 뺀다
     archived = intake.archived_orders(args.projects_dir)
     STATE.archived = archived
     STATE.rows = build_rows(STATE.orders, archived)
@@ -539,6 +658,22 @@ PAGE = """<!doctype html>
   tr.new .state { color:var(--new); font-weight:600; }
   tr.done .state { color:var(--done); }
   tr.lost .state { color:var(--lost); }
+  tr.retry td { background:var(--newbg); }
+  tr.retry .state { color:var(--new); font-weight:600; }
+  tr.closed td { color:var(--mut); }
+  td.ship { white-space:nowrap; font-size:13px; }
+  td.ship.shipped { color:var(--done); }
+  td.ship.partial { color:var(--new); }
+  td.post { white-space:nowrap; }
+  button.chk { padding:2px 8px; font-size:12px; border-radius:7px; color:var(--mut); }
+  button.chk.on { color:var(--done); border-color:var(--done); font-weight:600; }
+  button.chk.next { color:var(--new); border-color:var(--new); font-weight:600; }
+  tr.fold td { text-align:center; padding:6px 10px; }
+  #fresh { margin:0 24px 12px; padding:9px 14px; border-radius:10px; background:var(--newbg); color:var(--new);
+           font-size:13.5px; font-weight:600; display:flex; gap:10px; align-items:center; }
+  #fresh[hidden] { display:none; }
+  #fresh span { flex:1; }
+  #msg { color:var(--new); font-size:13px; font-weight:600; }
   td.num { text-align:right; font-variant-numeric:tabular-nums; }
   /* 진행 칸 — ok 끝남 / wait 다음에 손볼 것 / none 셀 것 없음 */
   td.prog { text-align:right; font-variant-numeric:tabular-nums; font-size:13.5px; }
@@ -560,6 +695,8 @@ PAGE = """<!doctype html>
   <h1>Everstory 주문 보드</h1>
   <div id="note">불러오는 중…<span class="spin"></span></div>
 </header>
+<div id="fresh" hidden><span id="freshText"></span>
+  <button class="mini" id="bFresh" title="이 줄을 지운다 (사진은 '받기' 로 따로 받는다)">확인</button></div>
 <div class="bar">
   <button class="primary" id="bAll">안 받은 주문 전부 받기</button>
   <button id="bSel">선택한 주문 받기</button>
@@ -567,11 +704,14 @@ PAGE = """<!doctype html>
   <button id="bRef">새로고침</button>
   <button id="bOpen">폴더 열기</button>
   <button id="bCmp" title="누끼 페어로 Composed 시트를 미리 보고 Everstory_range.jsx 로 만든다 (주문 폴더는 화면에서 고른다)">구성 미리보기</button>
+  <span id="msg"></span>
 </div>
 <div class="wrap"><table>
   <thead><tr><th></th><th>주문</th><th>고객</th><th>날짜</th><th>사진</th><th>상태</th>
     <th title="02_cutout 의 _clean.psd + _sil.png 페어 / 01_original 사진">누끼</th>
     <th title="03_output 의 .ai 시트 수">시트</th>
+    <th title="인쇄함 · 컷함 — 눌러서 표시한다 (주문 폴더의 _board.json 에 적힌다). 시트가 있어야 누를 수 있다">인쇄·컷</th>
+    <th title="Shopify 의 발송 상태 (읽기만). 발송이 끝난 주문은 아래로 접힌다">발송</th>
     <th title="누끼 = 안 된 사진을 Photoshop 으로 · 합치기 = 누끼(_clean.psd)를 Photoshop 으로 열어 패널의 '일러스트 합치기' 로 · 시트 =Everstory_mixed.jsx 를 폴더까지 골라서 Illustrator 로 · 구성 = Composed 미리보기 후 Everstory_range.jsx 로">작업</th>
     <th>폴더</th></tr></thead>
   <tbody id="rows"></tbody>
@@ -595,14 +735,38 @@ async function api(path, body, extra) {
 function checked() {
   return [...document.querySelectorAll("#rows input:checked")].map(c => c.value);
 }
+// 발송이 끝났거나 취소된 주문은 접는다 (S7) — 맨 아래 한 줄을 누르면 펼친다.
+const closed = r => r.shipKind === "shipped" || r.shipKind === "cancelled";
+let showClosed = false, drawn = "";
+const COLS = 12;
+function say(text) {
+  // 앱 창(WKWebView)은 alert 를 못 띄운다 — 버튼 줄 옆에 적고 잠깐 뒤 지운다.
+  $("#msg").textContent = text;
+  clearTimeout(say.t);
+  say.t = setTimeout(() => { $("#msg").textContent = ""; }, 5000);
+}
+const when = iso => iso ? iso.slice(5, 16).replace("T", " ") : "";
+function chk(r, mark, label, next) {
+  const at = r[mark];
+  return `<button class="chk${at ? " on" : (next ? " next" : "")}" data-mark="${mark}" data-name="${esc(r.name)}" data-on="${at ? 0 : 1}"
+    ${r.sheets ? "" : "disabled"} title="${at ? label + "함 " + esc(when(at)) + " — 다시 누르면 지운다" : label + "했으면 누른다"}">${at ? "✓ " : ""}${label}</button>`;
+}
 function render(rows) {
+  // 달라진 것이 없으면 다시 그리지 않는다 — 0.6초마다 표를 갈아 끼우면 누르는 순간 버튼이 바뀌어 클릭이 빠지고 글자 선택이 풀린다.
+  const sig = JSON.stringify([rows, showClosed]);
+  if (sig === drawn) return;
+  drawn = sig;
   const keep = new Set(checked());
-  $("#rows").innerHTML = rows.map(r => `<tr class="${r.kind}">
+  const hidden = rows.filter(closed).length;
+  const shown = showClosed ? rows : rows.filter(r => !closed(r));
+  $("#rows").innerHTML = shown.map(r => `<tr class="${r.kind}${closed(r) ? " closed" : ""}">
     <td><input type="checkbox" value="${esc(r.name)}" ${keep.has(r.name)?"checked":""}></td>
     <td>${esc(r.name)}</td><td>${esc(r.customer)}</td><td>${r.date}</td>
     <td class="num">${r.photos}</td><td class="state">${r.state}</td>
     <td class="prog ${r.cutKind}">${r.cutText}</td>
     <td class="prog ${r.sheetKind}">${r.sheetText}</td>
+    <td class="post">${r.folderPath ? chk(r, "printed", "인쇄", r.postKind === "print") + " " + chk(r, "cut", "컷", r.postKind === "cut") : ""}</td>
+    <td class="ship ${r.shipKind || ""}">${esc(r.ship || "")}</td>
     <td class="act">${r.folderPath ? `
       <button class="mini" data-act="photoshop" data-name="${esc(r.name)}">누끼</button>
       <button class="mini" data-act="combine" data-name="${esc(r.name)}" ${r.pairs ? "" : "disabled"}
@@ -610,8 +774,11 @@ function render(rows) {
       <button class="mini" data-act="sheet" data-name="${esc(r.name)}">시트</button>
       <button class="mini" data-act="composed" data-folder="${esc(r.folder)}" ${r.pairs ? "" : "disabled"}
         title="Composed 미리보기 — 누끼 페어가 있어야 한다">구성</button>` : ""}</td>
-    <td class="folder">${esc(r.folder)}</td></tr>`).join("");
+    <td class="folder">${esc(r.folder)}</td></tr>`).join("") +
+    (hidden ? `<tr class="fold"><td colspan="${COLS}"><button class="mini" data-fold="1">${showClosed
+      ? "발송 끝난 주문 접기" : "발송 끝난 주문 " + hidden + "건 보기"}</button></td></tr>` : "");
 }
+let lastRows = [];
 // 표는 폴링마다 다시 그려져 버튼 요소가 바뀐다 — tbody 위임이라 핸들러는 한 번이면 된다.
 let leaving = false;
 addEventListener("pageshow", e => { if (e.persisted) leaving = false; });   // 브라우저 뒤로 가기로 돌아온 경우
@@ -623,7 +790,15 @@ function openComposed(folder) {
   if (folder) q.set("folder", folder);
   location.href = "/composed?" + q.toString();   // 같은 창에서 연다 (앱 창은 새 창·alert 를 못 띄운다)
 }
-$("#rows").onclick = e => {
+$("#rows").onclick = async e => {
+  if (e.target.closest("button[data-fold]")) { showClosed = !showClosed; render(lastRows); return; }
+  const m = e.target.closest("button[data-mark]");
+  if (m) {
+    const r = await api("/api/mark", {name: m.dataset.name, mark: m.dataset.mark, on: m.dataset.on === "1"});
+    if (r.error) say(r.error);
+    poll();
+    return;
+  }
   const b = e.target.closest("button[data-act]");
   if (!b) return;
   if (b.dataset.act === "composed") openComposed(b.dataset.folder);
@@ -635,8 +810,11 @@ function setBusy(b) {
 }
 async function poll() {
   const s = await api("/api/state", null, {since: since});
-  if (s.rows) render(s.rows);
-  $("#note").innerHTML = s.note + (s.busy ? '<span class="spin"></span>' : "");
+  if (s.rows) { lastRows = s.rows; render(s.rows); }
+  $("#note").innerHTML = s.note + (s.checkedAt ? " · 주문 확인 " + s.checkedAt : "") + (s.busy ? '<span class="spin"></span>' : "");
+  const fresh = s.fresh || [];
+  $("#fresh").hidden = !fresh.length;
+  $("#freshText").textContent = fresh.length ? "새 주문 " + fresh.length + "건: " + fresh.join(", ") + " — 사진은 '받기' 로 받으세요." : "";
   if (s.log && s.log.length) {
     const el = $("#log");
     const stick = el.scrollTop + el.clientHeight >= el.scrollHeight - 30;
@@ -650,16 +828,17 @@ $("#bRef").onclick = () => api("/api/refresh", {});
 $("#bAll").onclick = () => api("/api/fetch", {all:true});
 $("#bSel").onclick = () => {
   const n = checked();
-  if (!n.length) { alert("표에서 주문을 먼저 선택하세요."); return; }
+  if (!n.length) { say("표에서 주문을 먼저 선택하세요."); return; }
   api("/api/fetch", {names:n});
 };
 $("#bLbl").onclick = () => {
   const n = checked();
-  if (!n.length) { alert("표에서 주문을 먼저 선택하세요. (라벨 칸 순서 = 표 순서)"); return; }
+  if (!n.length) { say("표에서 주문을 먼저 선택하세요. (라벨 칸 순서 = 표 순서)"); return; }
   api("/api/labels", {names:n});
 };
 $("#bOpen").onclick = () => api("/api/open", {names:checked()});
 $("#bCmp").onclick = () => openComposed("");
+$("#bFresh").onclick = async () => { await api("/api/seen", {}); poll(); };
 setInterval(poll, 600); poll();
 </script></body></html>
 """
@@ -841,7 +1020,7 @@ class Handler(BaseHTTPRequestHandler):
             run_job(job_refresh, "주문 목록 불러오는 중…")
         elif route == "/api/fetch":
             if body.get("all"):
-                names = [r["name"] for r in STATE.rows if r["kind"] == "new"]
+                names = [r["name"] for r in STATE.rows if r["kind"] in ("new", "retry")]
             else:
                 names = list(body.get("names") or [])
             run_job(lambda: job_fetch(set(names)), "%d건 받는 중…" % len(names))
@@ -859,6 +1038,11 @@ class Handler(BaseHTTPRequestHandler):
             act_combine(str(body.get("name") or ""))
         elif route == "/api/sheet":
             act_sheet(str(body.get("name") or ""))
+        elif route == "/api/mark":
+            return self._json(*act_mark(str(body.get("name") or ""), str(body.get("mark") or ""), body.get("on")))
+        elif route == "/api/seen":
+            with STATE.lock:
+                STATE.fresh = []
         elif route == "/api/labels":
             names = [str(n) for n in (body.get("names") or [])]
             if names:
@@ -893,6 +1077,7 @@ def main(argv=None):
     ap.add_argument("--projects", default="", help="주문 폴더 위치 — 개발·테스트용 (기본: 포토샵누끼/projects)")
     ap.add_argument("--no-browser", action="store_true", help="브라우저를 열지 않는다")
     ap.add_argument("--no-refresh", action="store_true", help="시작할 때 Shopify 주문을 불러오지 않는다 (네트워크 없음)")
+    ap.add_argument("--no-auto-check", action="store_true", help="켜 둔 동안 5분마다 새 주문을 확인하지 않는다")
     ap.add_argument("--dry-launch", default="", help="개발용 — Illustrator 를 띄우지 않고 실행 인자를 이 폴더에 JSON 으로 남긴다")
     a = ap.parse_args(argv)
     global TOKEN, PROJECTS_DIR, DRY_LAUNCH_DIR
@@ -907,6 +1092,9 @@ def main(argv=None):
     url = "http://127.0.0.1:%d/?t=%s" % (port, TOKEN)
     if not a.no_refresh:
         run_job(job_refresh, "주문 목록 불러오는 중…")
+        if not a.no_auto_check:
+            AUTO_CHECK["on"] = True
+            threading.Thread(target=auto_check_loop, daemon=True).start()
     # 파이프로 넘길 때 버퍼링돼서 URL 이 안 보이는 일이 없게 즉시 내보낸다.
     print("Everstory 주문 받기", flush=True)
     print("  브라우저에서 열림: %s" % url, flush=True)

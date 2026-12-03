@@ -476,6 +476,50 @@ def save_board(projects_dir, body):
     return doc
 
 
+# 인쇄함 · 컷함 — 디스크에 흔적이 안 남는 두 단계만 보드에서 눌러 적는다 (A5).
+BOARD_MARKS = ("printed", "cut")
+
+
+def board_marks(folder):
+    """_board.json 의 인쇄·컷 체크 -> {"printed": 시각 | "", "cut": 시각 | ""}."""
+    marks = board_state(folder).get("marks")
+    marks = marks if isinstance(marks, dict) else {}
+    return dict((m, str(marks.get(m + "At") or "")) for m in BOARD_MARKS)
+
+
+def mark_board(folder, mark, on):
+    """인쇄함·컷함 체크를 적거나 지운다 -> 지금 체크 상태. 다른 키(장별 구성·편집)는 그대로 둔다."""
+    if mark not in BOARD_MARKS:
+        raise ValueError("모르는 체크예요: %s" % mark)
+    if not folder or not os.path.isdir(folder):
+        raise ValueError("주문 폴더를 못 찾았어요.")
+    path = os.path.join(folder, BOARD_FILE)
+    with _BOARD_LOCK:
+        doc = board_state(folder)
+        marks = doc.get("marks") if isinstance(doc.get("marks"), dict) else {}
+        if on:
+            marks[mark + "At"] = datetime.datetime.now().replace(microsecond=0).isoformat()
+        else:
+            marks.pop(mark + "At", None)
+        if marks:
+            doc["marks"] = marks
+        else:
+            doc.pop("marks", None)
+        doc["version"] = 1
+        fd, tmp = tempfile.mkstemp(suffix=".tmp", dir=folder)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(doc, f, ensure_ascii=False, indent=2)
+            os.replace(tmp, path)
+        except OSError:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            raise ValueError("주문 폴더에 상태 파일을 못 적었어요.")
+    return board_marks(folder)
+
+
 def art_index(art_dir=ART_DIR):
     """미리보기 그림 목록 {라이브러리: {이름: 수정 시각(초)}} — 화면은 목록에 있는 그림만 부른다 (시각은 캐시 무효화용)."""
     out = {}

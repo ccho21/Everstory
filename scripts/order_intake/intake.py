@@ -790,6 +790,8 @@ ORDER_FIELDS = """
       id
       name
       createdAt
+      cancelledAt
+      displayFulfillmentStatus
       email
       customer { firstName lastName }
       shippingAddress {
@@ -993,8 +995,46 @@ def run_check(args):
     print("(client credentials 토큰은 24시간마다 만료된다 — 매 실행 새로 교환하므로 갱신 작업은 없다)")
 
 
+# CDN 이 "그 파일은 없다" 고 답한 것 — 다시 받아도 소용없다 (Easify 는 90일 뒤 지운다).
+GONE_HTTP = (403, 404, 410)
+GONE_ERROR_RE = re.compile(r"HTTP Error (%s)\b" % "|".join(str(c) for c in GONE_HTTP))
+
+
+def download_gone(error):
+    """다운로드 예외가 '사라짐' 인가 (True) · 잠깐 못 받은 것인가 (False — 타임아웃·연결 끊김·5xx)."""
+    return isinstance(error, urllib.error.HTTPError) and error.code in GONE_HTTP
+
+
+def photo_state(rec):
+    """매니페스트 사진 한 장 -> "ok" 받음 / "gone" 사라짐 / "failed" 못 받음(다시 받을 것).
+
+    옛 매니페스트는 못 받은 사진을 전부 unavailable 로 적었다 — 오류 글이 403·404·410 이 아니면
+    잠깐 못 받은 것으로 본다 (다시 받아 보면 받거나, 사라졌으면 그때 사라짐으로 바뀐다).
+    """
+    if rec.get("file"):
+        return "ok"
+    if rec.get("failed"):
+        return "failed"
+    if rec.get("unavailable"):
+        return "gone" if GONE_ERROR_RE.search(str(rec.get("error") or "")) else "failed"
+    return "ok"
+
+
+# 발송 상태 (Shopify 가 관리자 화면에 보여 주는 값 — 읽기만 한다).
+def ship_state(order):
+    """주문 -> (kind, 표에 쓸 글). kind = shipped 발송 끝 / partial 일부 / cancelled 취소 / "" 아직."""
+    if order.get("cancelledAt"):
+        return "cancelled", "취소"
+    status = order.get("displayFulfillmentStatus") or ""
+    if status == "FULFILLED":
+        return "shipped", "발송"
+    if status == "PARTIALLY_FULFILLED":
+        return "partial", "일부 발송"
+    return "", ""
+
+
 def archived_orders(projects_dir):
-    """매니페스트가 있는 주문번호 -> {folder, got, lost}."""
+    """매니페스트가 있는 주문번호 -> {folder, got, lost, failed}."""
     found = {}
     try:
         names = os.listdir(projects_dir)
@@ -1016,7 +1056,8 @@ def archived_orders(projects_dir):
         found[nm] = {
             "folder": os.path.join(projects_dir, n),
             "got": sum(1 for r in photos if r.get("file")),
-            "lost": sum(1 for r in photos if r.get("unavailable")),
+            "lost": sum(1 for r in photos if photo_state(r) == "gone"),
+            "failed": sum(1 for r in photos if photo_state(r) == "failed"),
         }
     return found
 
@@ -1338,9 +1379,11 @@ def process_order(order, args, projects_dir):
             print("  %02d  %-4s  ✗ 실패: %s" % (p["seq"], p.get("token") or "-", e))
             # 못 받았어도 매니페스트에 남긴다 — "이 URL 에 사진이 있었고 받기 전에 사라졌다"는
             # 사실 자체가 기록 가치가 있고, 안 남기면 이 주문이 영원히 "미아카이브" 로 뜬다.
+            # 사라진 것(403·404·410)과 잠깐 못 받은 것(타임아웃·와이파이)은 따로 적는다 — 뒤쪽은 다시 받으면 된다.
+            # (unavailable 은 "파일 없음" 표시로 그대로 둔다 — doctor 가 file 과 짝으로 본다. failed 가 붙으면 다시 받을 것.)
             records.append(dict(p, file=None, bytes=0, sha256=None, format=None,
                                 downloaded_at=None, skipped=False,
-                                unavailable=True, error=str(e)))
+                                unavailable=True, failed=not download_gone(e), error=str(e)))
             continue
 
         fmt = sniff_format(blob[:32])
@@ -1500,6 +1543,10 @@ def main():
             if rec is None:
                 mark = "❌ 미아카이브"
                 missing += 1
+            elif rec.get("failed"):
+                # 잠깐 못 받은 사진 (타임아웃 등) — 다시 받으면 된다. 그대로 두면 90일 뒤 진짜 유실.
+                missing += 1
+                mark = "❌ %d장 못 받음" % rec["failed"]
             elif rec["lost"]:
                 # CDN 만료로 사라진 사진. 재시도해도 못 받는다 — 미아카이브와 구분해야
                 # 진짜 놓친 주문이 잡음에 묻히지 않는다.
@@ -1536,7 +1583,8 @@ def main():
     if args.all_new:
         orders = fetch_orders(args, None, args.scan)
         done = archived_orders(projects_dir)
-        todo = [o for o in orders if (o.get("name") or "") not in done]
+        # 아직 안 받은 주문 + 잠깐 못 받은 사진이 남은 주문 (받은 사진은 건너뛴다)
+        todo = [o for o in orders if (o.get("name") or "") not in done or done[o.get("name") or ""].get("failed")]
         print("")
         print("최근 %d건 중 미아카이브 %d건" % (len(orders), len(todo)))
         print("(60일보다 오래된 주문은 %s 스코프가 있어야 보인다 — --check 로 확인)" % SCOPE_ALL_ORDERS)

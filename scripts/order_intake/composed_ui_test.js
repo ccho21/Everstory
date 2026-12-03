@@ -665,7 +665,8 @@ async function main() {
     document: {querySelector: () => boardRows, querySelectorAll: () => [{value: 'EVS-<1> "A" & B'}]}});
   vm.runInContext(boardScript.slice(0, boardScript.indexOf('// 표는 폴링마다')), board);
   board.input = {name: 'EVS-<1> "A" & B', customer: '<img src=x onerror="bad()"> & Test', folder: 'Folder <A> "B" & C',
-    kind: 'ok', date: '2026-09-21', photos: 5, state: '준비', cutKind: 'ok', cutText: '5/5', sheetKind: 'none', sheetText: '—', folderPath: '/synthetic', pairs: 5};
+    kind: 'ok', date: '2026-09-21', photos: 5, state: '준비', cutKind: 'ok', cutText: '5/5', sheetKind: 'none', sheetText: '—', folderPath: '/synthetic', pairs: 5,
+    sheets: 0, printed: '', cut: '', postKind: '', ship: '', shipKind: ''};
   vm.runInContext('render([input])', board);
   const parse = String.raw`
 import json, sys
@@ -685,8 +686,8 @@ p=Rows(); p.feed(sys.stdin.read()); print(json.dumps({'tags':p.tags,'cells':p.ce
 `;
   const parsed = JSON.parse(execFileSync('python3', ['-B', '-c', parse], {input: boardRows.innerHTML, encoding: 'utf8'}));
   const tags = name => parsed.tags.filter(t => t[0] === name).map(t => t[1]);
-  check('보드 텍스트 셀에 <·따옴표·&를 그대로 표시', parsed.cells[1] === board.input.name && parsed.cells[2] === board.input.customer && parsed.cells[9] === board.input.folder);
-  check('보드 고객 문자열은 HTML 요소로 실행되지 않음', tags('img').length === 0 && tags('td').length === 10);
+  check('보드 텍스트 셀에 <·따옴표·&를 그대로 표시', parsed.cells[1] === board.input.name && parsed.cells[2] === board.input.customer && parsed.cells[11] === board.input.folder);
+  check('보드 고객 문자열은 HTML 요소로 실행되지 않음', tags('img').length === 0 && tags('td').length === 12);
   check('주문 체크박스 value·선택 상태 보존', tags('input')[0].value === board.input.name && 'checked' in tags('input')[0]);
   const button = act => tags('button').find(b => b['data-act'] === act) || {};
   check('누끼·합치기·시트 data-name과 구성 data-folder 원값 보존', button('photoshop')['data-name'] === board.input.name &&
@@ -696,6 +697,33 @@ p=Rows(); p.feed(sys.stdin.read()); print(json.dumps({'tags':p.tags,'cells':p.ce
   vm.runInContext('render([input])', board);
   check('누끼 페어가 없으면 합치기·구성 버튼 꺼짐', /data-act="combine"[^>]*disabled/.test(boardRows.innerHTML) &&
     /data-act="composed"[^>]*disabled/.test(boardRows.innerHTML));
+  // 보드 표 (마스터 보드 P4) — 인쇄·컷 체크 · 발송 표시와 접기 · 달라진 것이 없으면 다시 안 그림
+  const row = over => ({...board.input, name: 'EVS-1', folder: 'F1', pairs: 5, sheets: 2, sheetKind: 'ok', sheetText: '2', ...over});
+  const draw = rows => { board.rowsIn = rows; vm.runInContext('render(rowsIn)', board); return boardRows.innerHTML; };
+  const mark = (html, m) => (html.match(new RegExp('<button class="chk([^"]*)" data-mark="' + m + '"[^>]*?data-on="(\\d)"\\s*([^>]*?)title', 's')) || []);
+  let page = draw([row({postKind: 'print'})]);
+  check('시트가 있고 아직 안 찍었으면 인쇄가 다음 할 일 · 둘 다 누를 수 있다',
+    mark(page, 'printed')[1] === ' next' && mark(page, 'printed')[2] === '1' && mark(page, 'cut')[1] === '' && !/disabled/.test(mark(page, 'printed')[3]));
+  page = draw([row({printed: '2026-12-03T10:20:30', postKind: 'cut'})]);
+  check('인쇄함 = ✓ 표시(다시 누르면 지움) · 컷이 다음 할 일',
+    mark(page, 'printed')[1] === ' on' && mark(page, 'printed')[2] === '0' && page.includes('✓ 인쇄') && page.includes('12-03 10:20') && mark(page, 'cut')[1] === ' next');
+  page = draw([row({sheets: 0, sheetKind: 'wait', sheetText: '—'})]);
+  check('시트가 없으면 인쇄·컷 체크를 못 누른다', /disabled/.test(mark(page, 'printed')[3]) && /disabled/.test(mark(page, 'cut')[3]));
+  page = draw([row({name: 'EVS-1'}), row({name: 'EVS-2', shipKind: 'shipped', ship: '발송'}), row({name: 'EVS-3', shipKind: 'cancelled', ship: '취소'}),
+               row({name: 'EVS-4', shipKind: 'partial', ship: '일부 발송'})]);
+  check('발송 끝난 주문·취소 주문은 접힌다 (일부 발송은 그대로) + 펼치는 줄',
+    page.includes('value="EVS-1"') && page.includes('value="EVS-4"') && !page.includes('value="EVS-2"') && !page.includes('value="EVS-3"') &&
+    page.includes('발송 끝난 주문 2건 보기') && page.includes('<td class="ship partial">일부 발송</td>'));
+  vm.runInContext('showClosed = true', board);
+  page = draw(board.rowsIn);
+  check('펼치면 다 보이고 발송 표시가 있다', page.includes('value="EVS-2"') && page.includes('<td class="ship shipped">발송</td>') && page.includes('발송 끝난 주문 접기'));
+  boardRows.innerHTML = 'UNTOUCHED';
+  vm.runInContext('render(rowsIn)', board);
+  check('달라진 것이 없으면 표를 다시 그리지 않는다 (누르는 순간 버튼이 바뀌지 않게)', boardRows.innerHTML === 'UNTOUCHED');
+  board.rowsIn = [row({cutText: '4/5', cutKind: 'wait'})];
+  vm.runInContext('render(rowsIn)', board);
+  check('값이 바뀌면 다시 그린다', boardRows.innerHTML.includes('4/5'));
+  check('보드 화면은 alert 를 쓰지 않는다 (앱 창은 못 띄운다)', !/\balert\(/.test(boardScript));
   console.log('\n' + passed + '/' + passed + ' 통과 ✅');
 }
 main().catch(error => {console.error(error); process.exitCode = 1;}).finally(() => fs.rmSync(temp, {recursive: true, force: true}));
