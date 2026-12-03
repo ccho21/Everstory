@@ -728,6 +728,83 @@ async function main() {
     read('S.busy = false');
   }
 
+  // 작업대 화면 (2026-12-03, 시안 ROUND 2) — 새 방식을 켠 Composed 에서만. 오른쪽 칸 = 사진별 장수 · 만들기 전에 · 만들기.
+  // 여기서는 칸에 들어가는 내용만 본다 (자리·모양은 화면에서 확인).
+  {
+    const ALL = ['layouts', 'sizes', 'nameStyles', 'counts', 'smallName', 'ribbon', 'manual', 'units'];
+    const shapes = [[36, 60, 'BIG'], [44, 58, 'BIG'], [40, 60, 'BIG'], [50, 58, 'BIG'], [46, 58, 'MED'], [40, 44, 'SML'], [38, 60, 'BIG'], [42, 60, 'BIG']];
+    const fixtureW = (n, prefill = {}) => ({features: ALL, today: '2026-12-03', sheets: 0, board: {},
+      prefill: {nameText: 'SYNTHETIC', stickerName: 'MIA', orderNumber: 'TEST', ...prefill},
+      pairs: shapes.slice(0, n).map((q, i) => ({base: 'WB_' + (i + 1) + '_' + q[2], label: 'WB_' + (i + 1) + '_' + q[2], canvas: [q[0], q[1]], v: 'test',
+        cut: {bad: false, srcOk: true, sig: engine._traceSignature(), rel: [0, 0, 1, 1]}}))});
+    const open = async (n, prefill) => { payload = fixtureW(n, prefill); await read('loadFolder("WB ORDER", true)'); };
+    const rowsOf = html => (html.match(/class="wrow"/g) || []).length;
+    saved.clear();
+    read('S.manual = false; S.balance = true; S.choice = []');
+    await open(6);
+    const oldSig = read('S.results[0].r.sig');
+    check('새 방식이 꺼져 있으면 작업대 화면이 아니다 — 오른쪽 칸 숨김',
+      read('S.wb') === false && read('wbOn()') === false && element('#wbRight').hidden === true);
+
+    read('S.manual = true; paintBalance(); compute()');
+    check('새 방식을 켜면 작업대 화면 — 오른쪽 칸이 보인다',
+      read('S.wb') === true && element('#wbRight').hidden === false && element('#wbNamePos').hidden === false);
+    const counts = element('#wbCounts').innerHTML, R = read('shown(S.results[0])');
+    check('사진별 장수: 고른 사진마다 한 줄 · 숫자는 넘길 판의 장수 · 파일명 표시 색',
+      rowsOf(counts) === 6 && R.counts.every(v => counts.includes('">' + v + '</span></span>')) &&
+      counts.includes('class="bar BIG"') && counts.includes('class="bar MED"') && counts.includes('class="bar SML"'));
+    check('장수 맞추기를 켠 판은 "1장 차이 안" 표시', read('S.countGap') === 0 && element('#wbBal').innerHTML.includes('wchip ok'));
+    check('만들기 전에: 막는 것이 없으면 그렇게 적고 · 참고는 접어 둔다 · 예전 안내 줄(#notes)도 그대로 채운다',
+      element('#wbChecks').innerHTML.includes('막는 것 없음') && /<details><summary>참고 \d+개<\/summary>/.test(element('#wbChecks').innerHTML) &&
+      element('#notes').innerHTML.includes('새 방식:') && read('S.blockers.length') === 0);
+    check('만들기 버튼: 머리 버튼과 같은 상태', element('#wbMake').disabled === false && element('#wbMake').textContent === 'Illustrator 에서 만들기');
+
+    // 확인할 것 = 경고 줄 (NAME 주문에 6장)
+    await open(6, {pack: 'NAME', photosOrdered: 5, sheets: 1, quantity: 1, extraSheets: 0});
+    check('확인할 것은 경고 줄로 — 막지는 않는다',
+      element('#wbChecks').innerHTML.includes('class="row warn"') && element('#wbChecks').innerHTML.includes('선택 6장') &&
+      element('#wbChecks').innerHTML.includes('막는 것 없음') && element('#wbMake').disabled === false);
+
+    // 막는 것 = 버튼이 꺼지고 개수가 적힌다
+    element('#fName').value = '';
+    read('compute()');
+    check('막는 것이 있으면 버튼이 꺼지고 이유 개수가 적힌다 · 이유는 바로 위 칸',
+      element('#wbMake').disabled === true && element('#wbMake').textContent === '만들 수 없어요 · 막는 것 1' &&
+      element('#wbChecks').innerHTML.includes('class="row err"') && element('#wbChecks').innerHTML.includes('고객 이름을 적어 주세요') &&
+      !element('#wbChecks').innerHTML.includes('막는 것 없음'));
+    element('#fName').value = 'SYNTHETIC';
+
+    // 장수가 벌어진 판 — 장수 맞추기를 끄고 한 사진에 상한을 걸지 않은 채로 차이를 만든다 (판을 직접 바꿔 표시만 본다)
+    read('compute(); S.results[0].sent.counts[1] = S.results[0].sent.counts[0] + 3; renderCounts()');
+    check('같은 종류 안에서 2장 넘게 벌어지면 표시가 바뀐다 (가장 적은 사진 이름)',
+      read('S.countGap') >= 2 && element('#wbBal').innerHTML.includes('wchip warn') && element('#wbCounts').innerHTML.includes('class="v low"'));
+    read('S.pairs.filter(p => p.selected && typeOf(p) === typeOf(S.pairs[0])).forEach(p => { p.maxCopies = 3; }); renderCounts()');
+    check('장수 상한을 건 사진은 벌어진 것으로 치지 않는다', read('S.countGap') === 0 && element('#wbBal').innerHTML.includes('wchip ok'));
+    read('S.pairs.forEach(p => { p.maxCopies = 0; }); compute()');
+
+    // 시트 여러 장 — 장수 줄에 시트 머리, 지금 보는 시트 번호는 범위 안
+    await open(8);
+    read('S.pairs.forEach(p => { p.selected = true; }); S.cur = 5; compute()');
+    check('시트 2장: 장수는 시트별로 묶어 모두 보인다', read('S.results.length') === 2 && rowsOf(element('#wbCounts').innerHTML) === 8 &&
+      (element('#wbCounts').innerHTML.match(/class="sh"/g) || []).length === 2);
+    check('시트 탭: 막힌 시트 표시 없이 두 장 · 고른 탭 표시', (() => { read('S.cur = 1'); const h = read('sheetTabsHtml()');
+      return (h.match(/data-cur=/g) || []).length === 2 && h.includes('data-cur="1" class="on"') && !h.includes('⛔'); })());
+    await open(6);
+    check('주문을 새로 열면 첫 시트부터', read('S.cur') === 0);
+
+    // 다른 스크립트로 가면 작업대 화면이 아니다 (머리의 만들기 버튼을 그 화면이 쓴다)
+    read('A.script = "xmas"; paintWb()');
+    check('Christmas·Special Day 화면에서는 작업대 화면을 끈다', read('S.wb') === false && element('#wbRight').hidden === true);
+    read('A.script = "composed"; paintWb()');
+    check('Composed 로 돌아오면 다시 켠다', read('S.wb') === true && element('#wbRight').hidden === false);
+
+    // 끄면 예전 화면 · 예전 판
+    read('S.manual = false; S.balance = false; S.choice = []; paintBalance(); compute()');
+    check('새 방식을 끄면 작업대 화면도 꺼지고 처음 판 그대로', read('S.wb') === false && element('#wbRight').hidden === true && read('S.results[0].r.sig') === oldSig);
+    saved.clear();
+    read('S.busy = false');
+  }
+
   const boardSource = fs.readFileSync(path.join(__dirname, 'webui.py'), 'utf8');
   const boardScript = boardSource.match(/<script>([\s\S]*?)<\/script>/)[1];
   const boardRows = {innerHTML: ''};

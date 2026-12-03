@@ -201,6 +201,50 @@
   .mini .cap { font-size:10.5px; line-height:1.3; margin-top:2px; text-align:center; white-space:nowrap; }
   .mini .cap b { font-weight:650; }
   .mini .cap span { color:var(--mut); }
+  /* 작업대 화면 (2026-12-03, 시안 ROUND 2 — docs/mockups/composed_ui_rounds.html) — 새 방식을 켠 Composed 에서만 (body.wb).
+     오른쪽 칸 = 사진별 장수 · 배치 후보 · 이름 위치 · 만들기 전에 · 만들기. 끄면 이 칸이 숨고 예전 화면 그대로. */
+  #wbRight { width:304px; flex:none; overflow:auto; border-right:0; border-left:1px solid var(--line); padding:12px;
+             display:flex; flex-direction:column; gap:14px; }
+  #wbRight[hidden] { display:none; }
+  .wh { font-size:12px; color:var(--mut); font-weight:600; margin:0 0 7px; display:flex; align-items:center; gap:6px; }
+  .wh .sp { flex:1; }
+  .wchip { font-size:11.5px; font-weight:650; border-radius:999px; padding:2px 9px; white-space:nowrap; }
+  .wchip.ok { color:var(--ok); background:var(--okbg); }
+  .wchip.warn { color:var(--warn); background:var(--warnbg); }
+  .wbox { border:1px solid var(--line); border-radius:10px; padding:9px 10px; }
+  .wbars { display:grid; grid-template-columns:auto 1fr auto; gap:5px 8px; align-items:center; font-size:12px; }
+  .wbars:empty::before { content:"사진을 고르면 여기에 장수가 보여요."; color:var(--mut); grid-column:1 / -1; }
+  .wbars .wrow { display:contents; cursor:default; }
+  .wbars .sh { grid-column:1 / -1; font-size:11px; color:var(--mut); font-weight:600; }
+  .wbars .n { color:var(--mut); font-variant-numeric:tabular-nums; max-width:84px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .wbars .bar { height:12px; border-radius:4px; min-width:3px; background:var(--none); }
+  .wbars .bar.BIG { background:var(--big); } .wbars .bar.MED { background:var(--med); } .wbars .bar.SML { background:var(--sml); }
+  .wbars .bar.old { background:var(--old); }
+  .wbars .v { font-weight:700; font-variant-numeric:tabular-nums; text-align:right; }
+  .wbars .v.low { color:var(--warn); }
+  #wbPicks .picks { width:auto; }
+  #wbPicks .pgrid { grid-template-columns:repeat(4, max-content); }
+  #wbPicks .pnote { margin:-6px 0 8px; }
+  #wbPicks .mini .cap { white-space:normal; font-size:10px; overflow:hidden; }
+  #wbPicks .mini .cap b { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #wbPicks .mini { width:65px; }
+  #wbNamePos .form { grid-template-columns:auto 1fr; margin-top:2px; }
+  .wfoot { margin-top:auto; display:flex; flex-direction:column; gap:6px; }
+  .wfoot .wh { margin:0; }
+  .wchk { display:flex; flex-direction:column; gap:5px; }
+  .wchk .row { display:grid; grid-template-columns:16px 1fr; gap:6px; font-size:12.5px; line-height:1.4; padding:6px 8px; border-radius:8px; }
+  .wchk .row > b { font-weight:800; }
+  .wchk .row.err { background:var(--errbg); } .wchk .row.err > b { color:var(--err); }
+  .wchk .row.warn { background:var(--warnbg); } .wchk .row.warn > b { color:var(--warn); }
+  .wchk .row.none { background:var(--okbg); } .wchk .row.none > b { color:var(--ok); }
+  .wchk details > summary { font-size:12px; color:var(--mut); cursor:pointer; padding:2px 8px; }
+  .wchk .row.info { color:var(--mut); padding:3px 8px; font-size:12px; }
+  #wbMake { width:100%; padding:11px 0; font-size:14px; }
+  body.wb #notes, body.wb #make, body.wb #layoutSec { display:none; }
+  body.wb #sheets { justify-content:center; }
+  .stabs { width:100%; display:flex; gap:5px; justify-content:center; }
+  .stabs button { padding:3px 12px; font-size:12.5px; }
+  .stabs button.on { background:var(--fg); color:var(--bg); border-color:var(--fg); }
 </style></head><body>
 <header>
   <a class="back" id="back" href="#">← 주문 보드</a>
@@ -247,7 +291,7 @@
     </div>
     <div class="sec" id="layoutSec" hidden>
       <h2>배치</h2>
-      <div class="form">
+      <div class="form" id="namePosForm">
         <label>이름 위치</label><div class="seg" id="fNamePos"></div>
       </div>
       <p class="hint">시트 오른쪽의 작은 그림을 누르면 그 배치로 바뀌어요 — <b>스타일</b>(큰 사진을 어디에 둘지)과
@@ -274,6 +318,21 @@
     <ul id="notes"></ul>
     <div id="sheets"><div class="empty">불러오는 중…</div></div>
   </section>
+  <aside id="wbRight" hidden>
+    <div>
+      <h2 class="wh">사진별 장수 <span class="sp"></span><span id="wbBal"></span></h2>
+      <div class="wbox"><div class="wbars" id="wbCounts"></div></div>
+    </div>
+    <div>
+      <div id="wbPicks"></div>
+      <div id="wbNamePos"></div>
+    </div>
+    <div class="wfoot">
+      <h2 class="wh">만들기 전에</h2>
+      <div class="wchk" id="wbChecks"></div>
+      <button type="button" class="primary" id="wbMake" disabled>Illustrator 에서 만들기</button>
+    </div>
+  </aside>
 </main>
 <main id="amain" hidden>
   <aside id="aaside">
@@ -384,7 +443,8 @@ const S = { folder: "", data: null, pairs: [], main: "", rim: 1, sel: [], result
             blockers: [], busy: false, timer: 0, hot: -1,
             features: [], namePos: "auto", choice: [], geo: null, gen: 0, nameStyle: "", smallName: true, ribbon: "", art: {},
             manual: false, balance: true, unit: 0, unitState: [], saveTimer: 0,
-            edits: {}, undo: {}, pick: null, lastEdit: -1, k: 1, baseBlockers: [], baseNotes: [], openedAt: "" };
+            edits: {}, undo: {}, pick: null, lastEdit: -1, k: 1, baseBlockers: [], baseNotes: [], openedAt: "",
+            wb: false, cur: 0, infoOpen: false };
 // 배치 고르기는 서버가 그 값을 받을 때만 (예전 서버는 배치 선택을 버린다 — 그러면 미리보기와 다른 시트가 나온다).
 const hasLayouts = () => S.features.indexOf("layouts") >= 0;
 const hasSizes = () => S.features.indexOf("sizes") >= 0;
@@ -434,7 +494,24 @@ function artUrl(lib, name) {
 }
 const NAME_POS_CHOICES = [["auto", "자동"], ["left", "왼쪽"], ["center", "가운데"], ["right", "오른쪽"]];
 const MINI_W = 66;            // 배치 고르기 작은 그림 폭 (px)
+const MINI_W_WB = 56;         // 작업대 화면 — 오른쪽 칸에 한 줄 4개
 const PICKS_W = 2 * (MINI_W + 9) + 6;
+
+// 작업대 화면 (2026-12-03, 시안 ROUND 2) — 새 방식을 켠 Composed 에서만. 끄면 예전 화면 그대로 (오른쪽 칸 숨김).
+// 이름 위치 칸은 화면에 하나뿐이라 오른쪽 칸(후보 아래)과 왼쪽 '배치' 칸 사이를 옮겨 다닌다.
+const wbOn = () => manualOn() && A.script === "composed";
+function paintWb() {
+  const on = wbOn();
+  S.wb = on;
+  $("body").classList.toggle("wb", on);
+  $("#wbRight").hidden = !on;
+  $("#wbNamePos").hidden = !hasLayouts();
+  const f = $("#namePosForm"), to = on ? $("#wbNamePos") : $("#layoutSec");
+  if (f && to && typeof to.appendChild === "function" && f.parentNode !== to) {
+    if (on) to.appendChild(f);
+    else to.insertBefore(f, to.querySelector(".hint"));
+  }
+}
 
 function say(text, kind) { const m = $("#msg"); m.textContent = text || ""; m.className = text ? (kind || "") : ""; }
 
@@ -595,6 +672,8 @@ async function loadFolder(name, fresh) {
   $("#fRibbon").hidden = $("#fRibbonLab").hidden = !hasRibbon();
   $("#fManual").hidden = $("#fManualLab").hidden = !hasManual();
   paintBalance();
+  paintWb();
+  if (fresh) S.cur = 0;
   $("#folder").value = name;
   history.replaceState(null, "", url("/composed", { folder: name }));
   S.pairs = d.pairs.map(raw => preparePair(raw, keep));
@@ -848,8 +927,10 @@ function compute() {
   });
   S.baseBlockers = blockers;
   S.baseNotes = notes;
+  paintWb();
   paintNotes();
   updateList();
+  renderCounts();
   renderSheets();
   renderSummary();
   scheduleStyles();
@@ -1069,8 +1150,8 @@ function scaleFor(n) {
   const v = $("#view");
   const bodyW = E.COMPOSED_PREVIEW_BODY_MM[0], bodyH = E.COMPOSED_PREVIEW_BODY_MM[1];
   const pw = bodyW + 2 * PAPER.pad, ph = bodyH + PAPER.head + 2 * PAPER.pad;
-  const side = hasLayouts() ? PICKS_W + 14 : 0;        // 시트 오른쪽 배치 고르기 칸
-  const W = v.clientWidth - 32, H = v.clientHeight - ($("#notes").offsetHeight || 0) - 60;
+  const side = hasLayouts() && !S.wb ? PICKS_W + 14 : 0;        // 시트 오른쪽 배치 고르기 칸 (작업대 화면은 오른쪽 칸에 따로)
+  const W = v.clientWidth - 32, H = v.clientHeight - ($("#notes").offsetHeight || 0) - 60 - (S.wb && S.results.length > 1 ? 38 : 0);
   const per = n > 1 && W >= 2 * (pw * 2.1 + side) + 16 ? 2 : 1;
   const k = Math.min((W - (per - 1) * 16 - per * side) / per / pw, H / ph);
   return Math.max(1.8, Math.min(k, 4.5));
@@ -1079,7 +1160,8 @@ function scaleFor(n) {
 // 배치 고르기 작은 그림 한 칸. r = _packComposed 결과 (없으면 계산 중·안 됨).
 function miniHtml(x, r, attrs, label, title, on, err) {
   const M = E.MM_TO_PT, bodyW = E.COMPOSED_PREVIEW_BODY_MM[0], bodyH = E.COMPOSED_PREVIEW_BODY_MM[1];
-  const k = MINI_W / bodyW, px = mm => (mm * k).toFixed(2) + "px";
+  const mw = S.wb ? MINI_W_WB : MINI_W;
+  const k = mw / bodyW, px = mm => (mm * k).toFixed(2) + "px";
   const padX = E.BODY_PADDING_X_MM, padY = E.BODY_PADDING_Y_MM;
   const items = [];
   if (r) {
@@ -1100,7 +1182,7 @@ function miniHtml(x, r, attrs, label, title, on, err) {
   }
   const count = r ? `${r.placed.length}장` + (r.missing.length ? " ⚠" : "") : (err ? "안 됨" : "…");
   return `<div class="mini${on ? " on" : ""}${r ? "" : " wait"}" ${attrs} title="${esc(title + (err ? " — " + err : ""))}">` +
-    `<div class="mb" style="width:${MINI_W}px;height:${(MINI_W * bodyH / bodyW).toFixed(1)}px">${items.join("")}</div>` +
+    `<div class="mb" style="width:${mw}px;height:${(mw * bodyH / bodyW).toFixed(1)}px">${items.join("")}</div>` +
     `<div class="cap"><b>${esc(label)}</b> <span>${esc(count)}</span></div></div>`;
 }
 
@@ -1226,14 +1308,19 @@ function renderSheets() {
   const box = $("#sheets");
   if (!S.results.length) {
     box.innerHTML = `<div class="empty">${S.pairs.length ? "왼쪽에서 사진을 고르면 시트가 여기에 보여요." : ""}</div>`;
+    $("#wbPicks").innerHTML = "";
     return;
   }
-  const f = form(), M = E.MM_TO_PT, k = scaleFor(S.results.length);
+  // 작업대 화면 — 시트는 한 번에 한 장 (여러 장이면 위에 탭), 배치 고르기는 오른쪽 칸에.
+  const wb = S.wb;
+  if (S.cur >= S.results.length) S.cur = S.results.length - 1;
+  const f = form(), M = E.MM_TO_PT, k = scaleFor(wb ? 1 : S.results.length);
   S.k = k;
   const bodyW = E.COMPOSED_PREVIEW_BODY_MM[0], bodyH = E.COMPOSED_PREVIEW_BODY_MM[1];
   const padX = E.BODY_PADDING_X_MM, padY = E.BODY_PADDING_Y_MM;
   const px = mm => (mm * k).toFixed(2) + "px";
   const html = S.results.map((x, s) => {
+    if (wb && s !== S.cur) return "";
     const parts = [];
     const bx = PAPER.pad, by = PAPER.pad + PAPER.head;
     parts.push(`<div class="hdr" style="left:${px(bx)};top:${px(PAPER.pad)};width:${px(bodyW)};height:${px(PAPER.head - 2)}">` +
@@ -1290,10 +1377,69 @@ function renderSheets() {
       stats = `<b>시트 ${s + 1}</b> · <span class="miss">${esc(x.error)}</span>`;
     }
     const main = `<div style="width:${px(bodyW + 2 * PAPER.pad)}">${paper}<div class="stats">${stats}</div>${edit ? editBarHtml(x, s) : ""}</div>`;
-    return `<article class="sheet"><div class="sheetrow">${main}${picksHtml(x, s)}</div></article>`;
+    return `<article class="sheet"><div class="sheetrow">${main}${wb ? "" : picksHtml(x, s)}</div></article>`;
   }).join("");
-  box.innerHTML = html;
+  box.innerHTML = (wb && S.results.length > 1 ? sheetTabsHtml() : "") + html;
+  $("#wbPicks").innerHTML = wb ? picksHtml(S.results[S.cur], S.cur) : "";
   if (S.hot >= 0) highlight(S.hot, true);
+}
+
+// 작업대 화면 — 시트가 여러 장일 때 위 탭. 막힌 시트(계산 실패 · 간격 위반)는 표시한다.
+function sheetTabsHtml() {
+  return `<div class="stabs">` + S.results.map((x, s) => {
+    const R = shown(x), bad = !!x.error || !!x.boardError || (manualOn() && x.sent && badSet(x).size > 0);
+    return `<button type="button" data-cur="${s}" class="${s === S.cur ? "on" : ""}">시트 ${s + 1}` +
+      (R ? ` · ${R.placed.length}장` : "") + (bad ? " ⛔" : "") + `</button>`;
+  }).join("") + `</div>`;
+}
+
+// 작업대 화면 — 사진별 장수 막대. 손으로 고친 판이면 고친 뒤 장수. 막대 색 = 파일명 표시(BIG·MED·SML).
+// 표시 = 같은 시트 · 같은 종류 안에서 가장 많은 사진과 가장 적은 사진의 차이 (장수 상한을 건 사진은 빼고 본다).
+// 얼굴처럼 작은 종류가 더 많은 것은 벌어진 것으로 치지 않는다 (사용자 2026-12-03 "작은 건 훨씬 많을 수 있지만").
+function renderCounts() {
+  const rows = [];
+  S.results.forEach((x, s) => {
+    const R = shown(x);
+    x.pairs.forEach((p, k) => rows.push({ p, s, n: R ? R.counts[k] : 0, key: typeOf(p), capped: cappedCount(p) }));
+  });
+  const groups = new Map();
+  rows.filter(r => !r.capped).forEach(r => {
+    const g = r.s + "|" + r.key;
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g).push(r);
+  });
+  let worst = null;
+  groups.forEach(g => {
+    const hi = Math.max.apply(null, g.map(r => r.n));
+    g.forEach(r => {
+      r.low = hi - r.n > 1;
+      if (r.low && (!worst || hi - r.n > worst.gap)) worst = { r, gap: hi - r.n };
+    });
+  });
+  S.countGap = worst ? worst.gap : 0;
+  const max = Math.max.apply(null, [1].concat(rows.map(r => r.n)));
+  const multi = S.results.length > 1;
+  $("#wbCounts").innerHTML = rows.map((r, i) => {
+    const tok = r.p.nameType ? r.p.nameType.token : "", cls = tok ? (OLD_TOKENS[tok] ? "old" : tok) : "";
+    const head = multi && (i === 0 || rows[i - 1].s !== r.s) ? `<span class="sh">시트 ${r.s + 1}</span>` : "";
+    return head + `<span class="wrow" data-i="${S.pairs.indexOf(r.p)}" title="${esc(r.p.nn + " · " + kindLabel(r.key) + (r.capped ? " · " + r.p.maxCopies + "장까지" : ""))}">` +
+      `<span class="n">${esc(r.p.nn)}${S.main === r.p.base ? " ★" : ""}</span>` +
+      `<span class="bar ${cls}" style="width:${(r.n / max * 100).toFixed(1)}%"></span>` +
+      `<span class="v${r.low ? " low" : ""}">${r.n}</span></span>`;
+  }).join("");
+  $("#wbBal").innerHTML = !rows.length ? "" : (worst
+    ? `<span class="wchip warn" title="같은 종류 안에서 장수가 2장 넘게 벌어졌어요">! ${esc(worst.r.p.nn)} · ${worst.gap}장 적음</span>`
+    : `<span class="wchip ok" title="같은 종류끼리 1장 차이 안이에요">✓ 1장 차이 안</span>`);
+}
+
+// 작업대 화면 — 만들기 전에. 막는 것(만들기 버튼이 꺼짐) → 확인할 것 → 참고(접어 둠) 순서.
+function checksHtml(blockers, notes) {
+  const row = (cls, ic, t) => `<div class="row ${cls}"><b>${ic}</b><span>${esc(t)}</span></div>`;
+  const warns = notes.filter(n => n[0] !== "info"), infos = notes.filter(n => n[0] === "info");
+  return (blockers.length ? blockers.map(t => row("err", "✕", t)).join("") : row("none", "✓", "막는 것 없음")) +
+    warns.map(n => row("warn", "!", n[1])).join("") +
+    (infos.length ? `<details${S.infoOpen ? " open" : ""}><summary>참고 ${infos.length}개</summary>` +
+      infos.map(n => row("info", "", n[1])).join("") + `</details>` : "");
 }
 
 // 리본 띠 — 칼선 박스(aw × ah mm) 안 자리는 엔진(_composedRibbonBox)이 정한다 = Illustrator 와 같은 자리.
@@ -1319,6 +1465,10 @@ function renderSummary() {
   $("#make").disabled = S.busy || S.blockers.length > 0;
   $("#make").title = S.blockers.length ? S.blockers.join("\n")
     : "Everstory_range.jsx 가 이 미리보기 그대로" + (manualOn() ? " (보이는 자리 그대로)" : (hasLayouts() ? " (고른 배치까지)" : "")) + " 시트를 만든다 (대화창 없음)";
+  // 작업대 화면의 만들기 버튼 — 머리 버튼과 같은 상태. 막히면 이유 개수를 버튼에 적는다 (이유는 바로 위 칸).
+  $("#wbMake").disabled = $("#make").disabled;
+  $("#wbMake").title = $("#make").title;
+  $("#wbMake").textContent = S.blockers.length ? `만들 수 없어요 · 막는 것 ${S.blockers.length}` : "Illustrator 에서 만들기";
 }
 
 function highlight(i, on) {
@@ -1397,11 +1547,13 @@ function paintNotes() {
   S.blockers = blockers;
   $("#notes").innerHTML = blockers.map(t => `<li class="err">⛔ ${esc(t)}</li>`).join("") +
     notes.map(([k, t]) => `<li class="${k}">${k === "info" ? "ℹ︎" : "⚠︎"} ${esc(t)}</li>`).join("");
+  $("#wbChecks").innerHTML = checksHtml(blockers, notes);
 }
 
 function refreshEdits() {
   S.results.forEach((x, s) => applyBoard(x, s));
   paintNotes();
+  renderCounts();
   renderSheets();
   renderSummary();
   renderOrder();
@@ -1869,9 +2021,16 @@ function wire() {
     highlight(st ? +st.dataset.b : -1, !!st);
   });
   $("#sheets").addEventListener("mouseleave", () => highlight(-1, false));
-  $("#sheets").addEventListener("click", e => {
+  const sheetsClick = e => {
     const bar = e.target.closest(".ebar");
     if (bar) { editBarClick(e.target, +bar.dataset.s); return; }
+    const tab = e.target.closest("[data-cur]");
+    if (tab) {
+      S.cur = +tab.dataset.cur;
+      S.pick = null;
+      renderSheets();
+      return;
+    }
     const all = e.target.closest("[data-allstyle]");
     if (all) {
       const style = S.results[+all.dataset.allstyle].style;
@@ -1901,9 +2060,20 @@ function wire() {
       S.choice[s] = { style: x.style, kind: m.dataset.kind, seed: +m.dataset.seed || 0 };
     }
     compute();
-  });
+  };
+  $("#sheets").addEventListener("click", sheetsClick);
+  $("#wbPicks").addEventListener("click", sheetsClick);
   // 접어 둔 스타일·변형 줄 — 열어 둔 상태를 다시 그릴 때도 지킨다 (toggle 은 위로 안 올라와서 capture).
-  $("#sheets").addEventListener("toggle", e => { if (e.target.classList && e.target.classList.contains("pmore")) S.picksOpen = e.target.open; }, true);
+  const picksToggle = e => { if (e.target.classList && e.target.classList.contains("pmore")) S.picksOpen = e.target.open; };
+  $("#sheets").addEventListener("toggle", picksToggle, true);
+  $("#wbPicks").addEventListener("toggle", picksToggle, true);
+  $("#wbChecks").addEventListener("toggle", e => { if (e.target.tagName === "DETAILS") S.infoOpen = e.target.open; }, true);
+  $("#wbCounts").addEventListener("mouseover", e => {
+    const r = e.target.closest("[data-i]");
+    highlight(r ? +r.dataset.i : -1, !!r);
+  });
+  $("#wbCounts").addEventListener("mouseleave", () => highlight(-1, false));
+  $("#wbMake").addEventListener("click", make);
   $("#sheets").addEventListener("pointerdown", editDown);
   document.addEventListener("pointermove", editMove);
   document.addEventListener("pointerup", editUp);
@@ -3972,6 +4142,7 @@ async function altMake() {
 
 async function setScript(v) {
   A.script = v;
+  paintWb();
   const alt = v !== "composed";
   $("#cmain").hidden = alt;
   $("#amain").hidden = !alt;
