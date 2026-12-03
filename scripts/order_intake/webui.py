@@ -71,6 +71,9 @@ def photoshop_app():
     return None
 
 
+DRY_LAUNCH_DIR = ""     # --dry-launch (개발용): 비어 있지 않으면 Illustrator 를 띄우지 않는다
+
+
 def launch_illustrator(script_path, launch, extra=None):
     """Illustrator 에서 .jsx 를 실행한다. 인자(대상 폴더 등)는 `$.global` 로 넘긴다.
 
@@ -82,6 +85,12 @@ def launch_illustrator(script_path, launch, extra=None):
     다이얼로그가 떠 있는 동안 osascript 가 블록되므로 기다리지 않는다(Popen).
     extra = 스크립트별 전역 {"__EVERSTORY_RING_OPTS__": {...}} — 같은 방식으로 넘기고 .jsx 가 읽자마자 지운다.
     """
+    if DRY_LAUNCH_DIR:
+        # 개발용 (--dry-launch) — Illustrator 를 건드리지 않고 넘길 값만 남긴다. 운영 보드는 이 값을 켜지 않는다.
+        os.makedirs(DRY_LAUNCH_DIR, exist_ok=True)
+        with open(os.path.join(DRY_LAUNCH_DIR, "launch_%d.json" % int(time.time() * 1000)), "w", encoding="utf-8") as f:
+            json.dump({"script": script_path, "launch": launch, "extra": extra or {}}, f, ensure_ascii=False, indent=1)
+        return
     pre = "".join("$.global.%s = %s; " % (k, json.dumps(v)) for k, v in (extra or {}).items())
     js = "%s$.global.__EVERSTORY_LAUNCH__ = %s; $.evalFile(new File(%s));" % (
         pre, json.dumps(launch), json.dumps(script_path))
@@ -709,10 +718,13 @@ class Handler(BaseHTTPRequestHandler):
             except LookupError as e:
                 self._json(404, {"error": str(e)})
             return True
-        if route in ("/api/composed/thumb", "/api/composed/sil"):
+        if route in ("/api/composed/thumb", "/api/composed/sil", "/api/composed/orig"):
             folder = composed.resolve_folder(PROJECTS_DIR, self._q1("folder"))
-            path = composed.pair_file(folder, self._q1("base"), "psd" if route.endswith("thumb") else "sil")
-            if path and route.endswith("thumb"):
+            if route.endswith("orig"):       # 받은 원본 사진 (01_original) 썸네일 — 구성 화면 '이 장의 주문 사진'
+                path = composed.orig_file(folder, self._q1("file"))
+            else:
+                path = composed.pair_file(folder, self._q1("base"), "psd" if route.endswith("thumb") else "sil")
+            if path and not route.endswith("sil"):
                 path = composed.thumbnail(path)
             data = None
             if path:
@@ -853,6 +865,11 @@ class Handler(BaseHTTPRequestHandler):
                 run_job(lambda: job_labels(names), "라벨 %d건 만드는 중…" % len(names))
         elif route == "/api/composed/make":
             return self._json(*act_composed_make(body))
+        elif route == "/api/composed/board":
+            try:
+                return self._json(200, {"ok": True, "board": composed.save_board(PROJECTS_DIR, body)})
+            except ValueError as e:
+                return self._json(400, {"error": str(e)})
         elif route == "/api/composed/script":
             return self._json(*act_script_make(body))
         else:
@@ -876,8 +893,11 @@ def main(argv=None):
     ap.add_argument("--projects", default="", help="주문 폴더 위치 — 개발·테스트용 (기본: 포토샵누끼/projects)")
     ap.add_argument("--no-browser", action="store_true", help="브라우저를 열지 않는다")
     ap.add_argument("--no-refresh", action="store_true", help="시작할 때 Shopify 주문을 불러오지 않는다 (네트워크 없음)")
+    ap.add_argument("--dry-launch", default="", help="개발용 — Illustrator 를 띄우지 않고 실행 인자를 이 폴더에 JSON 으로 남긴다")
     a = ap.parse_args(argv)
-    global TOKEN, PROJECTS_DIR
+    global TOKEN, PROJECTS_DIR, DRY_LAUNCH_DIR
+    if a.dry_launch:
+        DRY_LAUNCH_DIR = os.path.abspath(a.dry_launch)
     if a.token:
         TOKEN = a.token
     if a.projects:

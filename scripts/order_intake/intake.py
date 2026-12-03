@@ -446,6 +446,46 @@ def build_job(manifest):
     return job
 
 
+# 요청 사항 칸 (Easify `special_instruction` · 옛 `Special instructions`) — 원문 그대로 보여 주기만 한다.
+INSTRUCTION_OPTION_KEYS = ("special_instruction", "special instruction", "special instructions", "instructions", "note", "notes")
+
+
+def job_units(manifest):
+    """line item 마다 잡티켓 하나 — 한 주문에 시트를 여러 장 시키면 장마다 재질·이름·스타일·사진이 다르다 (2026-12-03).
+
+    build_job 은 주문 전체를 한 값으로 줄여서, 장마다 다른 값은 비우거나(재질) 첫 장 값만 남긴다(이름 스타일).
+    여기서는 **그 line item 의 옵션·사진만 남긴 매니페스트**로 build_job 을 다시 부른다 — 해석 규칙은 한 벌 그대로.
+    매니페스트에 저장하지 않는다 (읽을 때마다 계산 — 옛 매니페스트도 고치지 않고 그대로 된다).
+    반환 [job + { line_item, title, sku, files (받은 원본 파일 이름), instructions (요청 사항 원문), options }].
+    """
+    out = []
+    options = manifest.get("options") or []
+    photos = manifest.get("photos") or []
+    items = manifest.get("line_items") or []
+    for it in items:
+        idx = it.get("index")
+        # 한 장짜리 주문은 주문 전체가 그 장이다 (옛 매니페스트는 사진에 line_item 이 없다).
+        own_options = options if len(items) == 1 else [o for o in options if o.get("line_item") == idx]
+        own_photos = photos if len(items) == 1 else [p for p in photos if p.get("line_item") == idx]
+        job = build_job(dict(manifest, line_items=[it], options=own_options, photos=own_photos))
+        job["line_item"] = idx
+        job["title"] = it.get("title") or ""
+        job["sku"] = it.get("sku") or ""
+        job["files"] = [p.get("file") for p in own_photos if p.get("file")]
+        job["instructions"] = []
+        job["options"] = []
+        for o in own_options:
+            value = str(o.get("value") if o.get("value") is not None else "").strip()
+            if not value:
+                continue
+            key = str(o.get("key") or "")
+            job["options"].append({"key": key, "value": value})
+            if split_key(key)[0] in INSTRUCTION_OPTION_KEYS:
+                job["instructions"].append(value)
+        out.append(job)
+    return out
+
+
 def print_count(job):
     """같은 시트 인쇄 장수 = 수량 × (1 + Extra sheets). 수량을 모르면 1, 추가 장수가 엇갈리면(None) 0 으로 본다."""
     return max(job.get("quantity") or 0, 1) * (1 + (job.get("extra_sheets") or 0))

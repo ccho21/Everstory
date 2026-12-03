@@ -419,7 +419,8 @@ console.log(JSON.stringify({ same: JSON.stringify(a) === JSON.stringify(b), shee
         "material": "Gold", "stickerName": "LUCKY", "nameStyle": "bubble", "noName": False, "notes": ["재질: SKU 에서 못 읽음"], "orderFrom": "job",
         "pack": "NAME", "photosOrdered": 5, "sheets": 1, "quantity": 2, "extraSheets": 3, "options": [
             {"key": "Extra sheets", "value": "Add 3 extra print"},
-            {"key": "Special instructions", "value": " <keep & show> "}], "specialDay": None, "xmas": None}, pre)
+            {"key": "Special instructions", "value": " <keep & show> "}], "specialDay": None, "xmas": None,
+        "product": "", "photosReceived": None, "units": []}, pre)
     cases = [("Sanvi EVS-0000", ("EVS-0000", "Sanvi")), ("Jennifer Lee EVS-1008 (test)", ("EVS-1008", "Jennifer Lee (test)")),
              ("#evs-12 Kim", ("EVS-12", "Kim")), ("하린", ("", "하린")), ("Mary-Jane Park", ("", "Mary-Jane Park")),
              (NFD_HARIN + " EVS-2001", ("EVS-2001", "하린")), ("EVS-1 EVS-1100", ("EVS-1100", "EVS-1"))]
@@ -492,7 +493,7 @@ console.log(JSON.stringify({ same: JSON.stringify(a) === JSON.stringify(b), shee
         p1["cut"]["srcOk"] and p1["face"] is None and re.match(r"^\d+,\d+;\d+,\d+$", p1["v"]) and
         pay["prefill"]["stickerName"] == "LUCKY" and pay["prefill"]["nameStyle"] == "bubble" and pay["sheets"] == 0, p1)
     chk("화면 데이터: 서버가 받는 기능 (배치 선택 · 크기 직접 · 이름 스타일) + 그림 목록",
-        pay["features"] == ["layouts", "sizes", "nameStyles", "counts", "smallName", "ribbon", "manual"] and "alphabet_art_v2" in pay.get("art", {}), pay["features"])
+        pay["features"] == ["layouts", "sizes", "nameStyles", "counts", "smallName", "ribbon", "manual", "units"] and "alphabet_art_v2" in pay.get("art", {}), pay["features"])
     try:
         cp.pairs_payload(projects, "../outside")
         chk("화면 데이터: 이상한 폴더는 LookupError", False)
@@ -691,6 +692,7 @@ console.log(JSON.stringify({ same: JSON.stringify(a) === JSON.stringify(b), shee
     launches = []
     webui.PROJECTS_DIR = projects
     webui.TOKEN = "tok-test"
+    webui_launch_real = webui.launch_illustrator       # --dry-launch 검사용 (아래에서 가짜로 바꾸기 전의 진짜 함수)
     webui.launch_illustrator = lambda script, launch: launches.append((script, launch))
     webui.STATE.emit = lambda text: None
     srv = webui.HTTPServer(("127.0.0.1", 0), webui.Handler)   # 보드·앱 브리지와 같은 서버 (연결마다 스레드)
@@ -777,6 +779,123 @@ console.log(JSON.stringify({ same: JSON.stringify(a) === JSON.stringify(b), shee
     chk("잘못된 요청은 400 + 이유 · 안 넘김", st == 400 and "재질" in res.get("error", "") and len(launches) == 2, res)
     chk("만들기도 토큰 없으면 403", post("/api/composed/make", good, token=False)[0] == 403 and len(launches) == 2)
     chk("Args 의 주문 폴더는 PROJECTS_DIR 을 따른다 (--projects)", webui.Args().projects_dir == projects)
+
+    print("\n══ 주문 칸 — 장(line item)마다 손님이 고른 값 · _board.json (2026-12-03, 마스터 보드 P0.5) ══")
+    order_u = os.path.join(projects, "Order U EVS-9")
+    cut_u = os.path.join(order_u, "02_cutout")
+    for b in ("Order U EVS-9_01_BIG", "Order U EVS-9_02_SML", "Order U EVS-9_03_MED"):
+        make_pair(cut_u, b)
+    write(os.path.join(order_u, "01_original", "01_a.jpg"), png_bytes(8, 8, (0, 0, 8, 8)))
+    write(os.path.join(order_u, "01_original", "note.txt"), b"x")
+    unit_doc = {
+        "order": {"name": "EVS-9", "customer": "Order U"},
+        "line_items": [{"index": 0, "title": "Name & Photo Sticker Sheet", "sku": "EVS-NAME-5-TR", "quantity": 1},
+                       {"index": 1, "title": "Name & Photo Sticker Sheet", "sku": "EVS-NAME-5-SV", "quantity": 2}],
+        "options": [{"line_item": 0, "key": "Name", "value": "MIA"}, {"line_item": 0, "key": "Name style", "value": "Retro"},
+                    {"line_item": 0, "key": "special_instruction", "value": " no parents please "},
+                    {"line_item": 0, "key": "Extra sheets", "value": ""},
+                    {"line_item": 1, "key": "Name style", "value": "No name"},
+                    {"line_item": 1, "key": "Extra sheets", "value": "Add 1 extra print"}],
+        "photos": [{"line_item": 0, "seq": 1, "file": "01_a.jpg", "bucket": None},
+                   {"line_item": 0, "seq": 2, "file": "02_b.jpg", "bucket": None},
+                   {"line_item": 1, "seq": 3, "file": "03_c.jpg", "bucket": None}],
+    }
+    unit_doc["job"] = cp._intake().build_job(unit_doc)
+    before_doc = json.dumps(unit_doc, sort_keys=True)
+    units = cp.order_units(unit_doc)
+    chk("장 2개: 재질·이름·스타일·사진이 장마다 따로 (job 은 주문 전체라 재질이 비어 있다)",
+        len(units) == 2 and unit_doc["job"]["material"] in ("", None) and
+        (units[0]["lineItem"], units[0]["material"], units[0]["stickerName"], units[0]["nameStyle"], units[0]["noName"],
+         units[0]["files"], units[0]["photos"], units[0]["sku"], units[0]["quantity"]) ==
+        (0, "Translucent", "MIA", "retro", False, ["01_a.jpg", "02_b.jpg"], 2, "EVS-NAME-5-TR", 1) and
+        (units[1]["lineItem"], units[1]["material"], units[1]["stickerName"], units[1]["nameStyle"], units[1]["noName"],
+         units[1]["files"], units[1]["quantity"], units[1]["extraSheets"]) ==
+        (1, "Silver", "", "", True, ["03_c.jpg"], 2, 1), units)
+    chk("요청 사항 = 원문 그대로 (앞뒤 공백만 뺌) · 빈 옵션은 뺌 · 다른 장에는 없음",
+        units[0]["instructions"] == ["no parents please"] and units[1]["instructions"] == [] and
+        [o["key"] for o in units[0]["options"]] == ["Name", "Name style", "special_instruction"], units[0])
+    chk("장 계산은 매니페스트를 바꾸지 않는다 · 매니페스트가 없거나 line item 이 없으면 []",
+        json.dumps(unit_doc, sort_keys=True) == before_doc and cp.order_units(None) == [] and cp.order_units({"job": {}}) == []
+        and cp.order_units({"line_items": "x"}) == [])
+    write(os.path.join(order_u, "_order.json"), json.dumps(unit_doc))
+    pre_u = cp.order_prefill(order_u)
+    chk("주문 정보에 장 목록 · 상품 · 받은 사진 수", len(pre_u["units"]) == 2 and pre_u["photosReceived"] == 3 and
+        pre_u["product"] == unit_doc["job"].get("product", ""), (pre_u["product"], pre_u["photosReceived"]))
+    chk("원본 사진 = 01_original 에 실제로 있는 사진만",
+        cp.orig_file(order_u, "01_a.jpg") == os.path.join(order_u, "01_original", "01_a.jpg") and
+        cp.orig_file(order_u, "02_b.jpg") is None and cp.orig_file(order_u, "note.txt") is None and
+        cp.orig_file(order_u, "../_order.json") is None and cp.orig_file(None, "01_a.jpg") is None and cp.orig_file(order_u, "") is None)
+    chk("상태 파일이 없으면 {} · 화면 데이터에 board", cp.board_state(order_u) == {} and
+        cp.pairs_payload(projects, "Order U EVS-9")["board"] == {} and not os.path.exists(os.path.join(order_u, "_board.json")))
+    doc1 = cp.save_board(projects, {"folder": "Order U EVS-9", "units": {"0": {
+        "bases": ["Order U EVS-9_02_SML", "Order U EVS-9_01_BIG", "Order U EVS-9_02_SML", "없는 사진", 7], "main": "Order U EVS-9_01_BIG"}}})
+    chk("저장: 폴더에 있는 누끼만 · 순서 그대로 · 중복 뺌 · 큰 사진 · 보냄 기록 없음",
+        doc1 == {"version": 1, "units": {"0": {"bases": ["Order U EVS-9_02_SML", "Order U EVS-9_01_BIG"], "main": "Order U EVS-9_01_BIG"}}}
+        and cp.board_state(order_u) == doc1, doc1)
+    doc2 = cp.save_board(projects, {"folder": "Order U EVS-9", "units": {"1": {"bases": ["Order U EVS-9_03_MED"], "main": "Order U EVS-9_01_BIG", "sent": True}}})
+    chk("저장: 다른 장은 그대로 · 고르지 않은 큰 사진은 비움 · 보냄 = 시각",
+        doc2["units"]["0"] == doc1["units"]["0"] and doc2["units"]["1"]["bases"] == ["Order U EVS-9_03_MED"] and
+        doc2["units"]["1"]["main"] == "" and re.match(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$", doc2["units"]["1"].get("sentAt", "")), doc2)
+    sent_at = doc2["units"]["1"]["sentAt"]
+    doc3 = cp.save_board(projects, {"folder": "Order U EVS-9", "units": {"1": {"bases": [], "main": ""}}})
+    chk("저장: 사진만 바꾼 저장은 보냄 기록을 지우지 않는다 · 남는 임시 파일 없음",
+        doc3["units"]["1"] == {"bases": [], "main": "", "sentAt": sent_at} and
+        sorted(n for n in os.listdir(order_u) if not n.startswith("0")) == ["_board.json", "_order.json"], os.listdir(order_u))
+    write(os.path.join(order_u, "_board.json"), json.dumps({"version": 1, "keep": {"x": 1}, "units": {"0": {"bases": [], "main": ""}}}))
+    doc4 = cp.save_board(projects, {"folder": "Order U EVS-9", "units": {"0": {"bases": ["Order U EVS-9_03_MED"]}}})
+    chk("저장: 모르는 키는 그대로 둔다 (다음 단계가 쓸 자리)", doc4.get("keep") == {"x": 1} and doc4["units"]["0"]["bases"] == ["Order U EVS-9_03_MED"], doc4)
+    board_bad = [("폴더 없음", {"folder": "없는 폴더", "units": {"0": {"bases": []}}}),
+                 ("폴더 밖", {"folder": "../outside", "units": {"0": {"bases": []}}}),
+                 ("units 없음", {"folder": "Order U EVS-9"}), ("units 빈 값", {"folder": "Order U EVS-9", "units": {}}),
+                 ("장 번호 글자", {"folder": "Order U EVS-9", "units": {"a": {"bases": []}}}),
+                 ("장 번호 음수", {"folder": "Order U EVS-9", "units": {"-1": {"bases": []}}}),
+                 ("장 값이 목록", {"folder": "Order U EVS-9", "units": {"0": []}}),
+                 ("bases 가 글자", {"folder": "Order U EVS-9", "units": {"0": {"bases": "x"}}}),
+                 ("bases 너무 많음", {"folder": "Order U EVS-9", "units": {"0": {"bases": ["x"] * (cp.BOARD_BASES_MAX + 1)}}}),
+                 ("요청이 목록", [])]
+    wrong = []
+    before_board = cp.board_state(order_u)
+    for label, body_bad in board_bad:
+        try:
+            cp.save_board(projects, body_bad)
+            wrong.append(label + " (통과됨)")
+        except ValueError:
+            pass
+    chk("이상한 저장 요청 %d가지는 거부 · 파일 그대로" % len(board_bad), not wrong and cp.board_state(order_u) == before_board, "; ".join(wrong))
+    write(os.path.join(order_u, "_board.json"), "{ 깨진 파일")
+    chk("깨진 상태 파일은 {} 로 읽고 다음 저장이 새로 쓴다", cp.board_state(order_u) == {} and
+        cp.save_board(projects, {"folder": "Order U EVS-9", "units": {"0": {"bases": []}}}) == {"version": 1, "units": {"0": {"bases": [], "main": ""}}})
+    st, res = post("/api/composed/board", {"folder": "Order U EVS-9", "units": {"0": {"bases": ["Order U EVS-9_01_BIG"], "main": ""}}})
+    chk("저장 API: 200 + 적힌 상태", st == 200 and res.get("ok") and res["board"]["units"]["0"]["bases"] == ["Order U EVS-9_01_BIG"], res)
+    st, res = post("/api/composed/board", {"folder": "Order U EVS-9", "units": {"x": {}}})
+    chk("저장 API: 이상한 값은 400 + 이유 · 토큰 없으면 403", st == 400 and "장 번호" in res.get("error", "") and
+        post("/api/composed/board", {"folder": "Order U EVS-9", "units": {"0": {"bases": []}}}, token=False)[0] == 403, res)
+    st, hd, body = get("/api/composed/pairs?" + q(folder="Order U EVS-9"))
+    pay_u = json.loads(body)
+    chk("화면 데이터 API: board + 장 목록", st == 200 and pay_u["board"]["units"]["0"]["bases"] == ["Order U EVS-9_01_BIG"]
+        and [u["material"] for u in pay_u["prefill"]["units"]] == ["Translucent", "Silver"], pay_u.get("board"))
+    st, hd, body = get("/api/composed/orig?" + q(folder="Order U EVS-9", file="01_a.jpg"))
+    st2 = get("/api/composed/orig?" + q(folder="Order U EVS-9", file="02_b.jpg"))[0]
+    st3 = get("/api/composed/orig?" + q(folder="Order U EVS-9", file="../_order.json"))[0]
+    chk("원본 썸네일 API: 있는 사진 200 그림 · 없는 사진·폴더 밖 404 · 토큰 없으면 403",
+        st == 200 and hd["Content-Type"].startswith("image/") and len(body) > 20 and st2 == 404 and st3 == 404 and
+        get("/api/composed/orig?" + q(folder="Order U EVS-9", file="01_a.jpg"), token=False)[0] == 403, (st, hd.get("Content-Type"), st2, st3))
+    launches_before = len(launches)
+    dry_dir = os.path.join(root, "dry")
+    real_launch = webui_launch_real
+    popen_real, popen_calls = webui.subprocess.Popen, []
+    webui.DRY_LAUNCH_DIR = dry_dir
+    webui.subprocess.Popen = lambda *a, **k: popen_calls.append(a)   # 검사가 깨져도 진짜 Illustrator 는 안 건드린다
+    try:
+        real_launch("/x/Everstory_range.jsx", {"inputFolder": "/x", "composed": {"bases": ["a"]}}, {"K": 1})
+    finally:
+        webui.DRY_LAUNCH_DIR = ""
+        webui.subprocess.Popen = popen_real
+    dry_files = os.listdir(dry_dir) if os.path.isdir(dry_dir) else []
+    dry_doc = json.load(open(os.path.join(dry_dir, dry_files[0]), encoding="utf-8")) if dry_files else {}
+    chk("--dry-launch: Illustrator 를 띄우지 않고 넘길 값만 파일로 (개발용 · 기본은 꺼짐)",
+        len(dry_files) == 1 and dry_doc == {"script": "/x/Everstory_range.jsx", "launch": {"inputFolder": "/x", "composed": {"bases": ["a"]}}, "extra": {"K": 1}}
+        and len(launches) == launches_before and not popen_calls, dry_files)
 
     print("\n══ 스크립트 드롭다운 — Christmas · Special Day (Label 은 2026-10-13 뺐다 · Ring 은 Special Day 안으로) ══")
     with open(os.path.join(HERE, "composed_preview.html"), encoding="utf-8") as f:

@@ -195,6 +195,41 @@ try:
     chk("같은 이름은 공백을 빼고 비교", not has_note(same_values, "이름: line item 마다 다름"), same_values["notes"])
     chk("같은 스타일의 영문·한글은 충돌 아님", not has_note(same_values, "이름 스타일: line item 마다 다름"), same_values["notes"])
 
+    print("\n══ 장(line item)마다 잡티켓 — job_units (2026-12-03) ══")
+    um = contract_manifest(sku="EVS-NAME-5-TR")
+    for i, ph in enumerate(um["photos"]):
+        ph["line_item"] = 0 if i < 3 else 1
+    um["line_items"].append({"index": 1, "title": "Second Sheet", "sku": "EVS-NAME-5-SV", "quantity": 2})
+    um["options"].extend([{"line_item": 1, "key": "Name", "value": "LEO"},
+                          {"line_item": 1, "key": "Name style", "value": "Bubble"},
+                          {"line_item": 1, "key": "special_instruction", "value": "  keep the hat  "},
+                          {"line_item": 1, "key": "Extra sheets", "value": ""},
+                          {"line_item": 0, "key": "Special instructions", "value": "no parents"}])
+    before_um = json.dumps(um, sort_keys=True)
+    whole = intake.build_job(um)
+    ju = intake.job_units(um)
+    chk("장마다 재질·이름·스타일·수량 (주문 전체 job 은 재질을 못 좁힌다)",
+        len(ju) == 2 and not whole["material"] and
+        [(j["line_item"], j["material"], j["sticker_name"], j["name_style"], j["quantity"], j["sku"], j["title"]) for j in ju] ==
+        [(0, "Translucent", "MIA", "retro", 1, "EVS-NAME-5-TR", "Fixture Product"),
+         (1, "Silver", "LEO", "bubble", 2, "EVS-NAME-5-SV", "Second Sheet")],
+        [(j["line_item"], j["material"], j["sticker_name"], j["name_style"], j["quantity"]) for j in ju])
+    chk("장마다 그 장의 사진만 · 받은 파일 이름",
+        [(j["photos"], j["files"]) for j in ju] ==
+        [(3, ["01_fixture.jpg", "02_fixture.jpg", "03_fixture.jpg"]), (2, ["04_fixture.jpg", "05_fixture.jpg"])],
+        [(j["photos"], j["files"]) for j in ju])
+    chk("요청 사항 = 그 장의 원문 (옛 키 포함 · 빈 옵션은 뺌)",
+        ju[0]["instructions"] == ["no parents"] and ju[1]["instructions"] == ["keep the hat"] and
+        [o["key"] for o in ju[1]["options"]] == ["Name", "Name style", "special_instruction"], ju[1]["options"])
+    chk("장별 job 에는 'line item 마다 다름' 노트가 없다 (한 장만 보므로)",
+        not any("line item 마다 다름" in n for j in ju for n in j["notes"]), [j["notes"] for j in ju])
+    chk("job_units 는 매니페스트를 바꾸지 않는다 · line item 이 하나면 한 장 · 없으면 []",
+        json.dumps(um, sort_keys=True) == before_um and len(intake.job_units(contract_manifest())) == 1 and
+        intake.job_units({"order": {}}) == [])
+    one = intake.job_units(contract_manifest())[0]
+    chk("한 장짜리 주문 = 주문 전체 (사진에 line_item 이 없는 옛 매니페스트도 5장)",
+        one["photos"] == 5 and len(one["files"]) == 5 and one["sticker_name"] == "MIA" and one["material"] == "White Matte", one["photos"])
+
     for name in ("Chloé", "MIA2", "O'BRIEN", "하린"):
         j = intake.build_job(contract_manifest(name=name))
         chk("NAME 비지원 문자 확인: %s" % name,

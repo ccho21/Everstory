@@ -19,6 +19,7 @@
 import datetime
 import glob
 import hashlib
+import importlib.util
 import json
 import math
 import os
@@ -49,7 +50,10 @@ MANUAL_PHOTOS_MAX = 80                                             # COMPOSED_MA
 MANUAL_DECOS_MAX = 24                                              # COMPOSED_MANUAL_DECOS_MAX
 MANUAL_MM_MAX = 400.0                                              # 시트(142×175mm)보다 넉넉한 좌표 상한
 BUBBLE_SIZES_MM = (22, 19)                                         # COMPOSED_BUBBLE_SIZES_MM
-FEATURES = ("layouts", "sizes", "nameStyles", "counts", "smallName", "ribbon", "manual")
+FEATURES = ("layouts", "sizes", "nameStyles", "counts", "smallName", "ribbon", "manual", "units")
+BOARD_FILE = "_board.json"                                         # 주문 폴더 안, 보드가 적는 작은 상태 파일 (2026-12-03)
+BOARD_BASES_MAX = 120
+ORIG_EXTS = (".jpg", ".jpeg", ".png", ".heic", ".heif", ".tif", ".tiff", ".webp", ".psd")
 
 # 이름 글자·데코 미리보기 그림 (라이브러리 그룹을 투명 PNG 로 뽑은 것 — templates/art_preview/README.md).
 ART_DIR = os.path.normpath(os.path.join(HERE, "..", "..", "templates", "art_preview"))
@@ -290,6 +294,9 @@ def order_prefill(folder):
     xm = job.get("xmas")
     if isinstance(xm, dict) and xm.get("style") in ("PLAIN", "MERRY", "CARD"):
         out["xmas"] = {"style": str(xm["style"]).lower()}
+    out["product"] = str(job.get("product") or "")
+    out["photosReceived"] = job.get("photos") if isinstance(job.get("photos"), int) else None
+    out["units"] = order_units(doc)
     num, rest = order_from_folder(os.path.basename(folder))
     if not out["orderNumber"] and num:
         out["orderNumber"] = num
@@ -297,6 +304,145 @@ def order_prefill(folder):
     if not out["nameText"]:
         out["nameText"] = rest
     return out
+
+
+_INTAKE = {"mod": None}
+
+
+def _intake():
+    """intake.py (SKU·옵션 해석) — 처음 쓸 때 한 번 불러온다. 해석 규칙을 여기 또 두지 않는다."""
+    if _INTAKE["mod"] is None:
+        spec = importlib.util.spec_from_file_location("intake", os.path.join(HERE, "intake.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        _INTAKE["mod"] = mod
+    return _INTAKE["mod"]
+
+
+def order_units(doc):
+    """주문 매니페스트 → 장(line item)마다 손님이 고른 값 (2026-12-03, 마스터 보드 R6). 매니페스트가 없으면 [].
+
+    한 주문에 시트를 여러 장 시키면 장마다 재질·이름·스타일·사진이 다르다 — job 은 주문 전체를 한 값으로 줄이므로
+    (EVS-1012: 재질 비움 · 이름 스타일은 1장째 것만) intake.job_units 로 장마다 다시 읽는다. 화면이 `1장째 / 2장째` 로 고른다.
+    값 모양은 order_prefill 과 같다 (material 은 MATERIALS 안의 값만, nameStyle 은 아는 키만).
+    """
+    if not isinstance(doc, dict) or not doc.get("line_items"):
+        return []
+    try:
+        jobs = _intake().job_units(doc)
+    except Exception:           # 옛 매니페스트 모양이 달라 해석이 안 되면 장 정보 없이 연다 (화면은 예전처럼 동작)
+        return []
+    units = []
+    for job in jobs:
+        sd, xm = job.get("special_day"), job.get("xmas")
+        units.append({
+            "lineItem": job.get("line_item") if isinstance(job.get("line_item"), int) else len(units),
+            "title": str(job.get("title") or ""),
+            "sku": str(job.get("sku") or ""),
+            "quantity": job.get("quantity") or 0,
+            "material": job["material"] if job.get("material") in MATERIALS else "",
+            "stickerName": str(job.get("sticker_name") or "").strip(),
+            "nameStyle": job["name_style"] if job.get("name_style") in NAME_STYLE_KEYS else "",
+            "noName": job.get("name_style") == "none",
+            "extraSheets": job.get("extra_sheets"),
+            "pack": job.get("pack"),
+            "photosOrdered": job.get("photos_ordered"),
+            "photos": job.get("photos") or 0,
+            "files": [nfc(str(f)) for f in (job.get("files") or [])],
+            "instructions": [str(t) for t in (job.get("instructions") or [])],
+            "options": [{"key": str(o.get("key") or ""), "value": str(o.get("value") or "")} for o in (job.get("options") or [])],
+            "notes": [str(n) for n in (job.get("notes") or [])],
+            "xmas": {"style": str(xm["style"]).lower()} if isinstance(xm, dict) and xm.get("style") in ("PLAIN", "MERRY", "CARD") else None,
+            "specialDay": bool(isinstance(sd, dict) and sd.get("design")),
+        })
+    return units
+
+
+def orig_file(folder, name):
+    """01_original 안의 받은 원본 사진 경로 (화면의 '이 장의 주문 사진' 썸네일). 폴더에 실제로 있는 이름만 — 없으면 None."""
+    if not folder or not name:
+        return None
+    root = os.path.join(folder, "01_original")
+    want = nfc(str(name))
+    for n in _listdir(root):
+        if nfc(n) == want and not n.startswith(".") and n.lower().endswith(ORIG_EXTS):
+            path = os.path.join(root, n)
+            return path if os.path.isfile(path) else None
+    return None
+
+
+def board_state(folder):
+    """주문 폴더의 _board.json — 보드가 적어 둔 작은 상태 (장마다 고른 사진 등). 없거나 깨졌으면 {}.
+
+    진행 표시(받음·누끼·시트)는 여전히 폴더만 보고 정한다. 여기에는 **폴더에서 읽을 수 없는 것**만 둔다:
+    어느 누끼가 몇 장째 것인지(누끼 번호는 원본 번호가 아니다), 손으로 고친 배치, 인쇄·컷 체크.
+    """
+    try:
+        with open(os.path.join(folder, BOARD_FILE), "r", encoding="utf-8") as f:
+            doc = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return doc if isinstance(doc, dict) else {}
+
+
+_BOARD_LOCK = threading.Lock()
+
+
+def save_board(projects_dir, body):
+    """화면이 보낸 상태 조각을 _board.json 에 합쳐 적는다 → 적힌 전체 상태. 값이 이상하면 ValueError.
+
+    body = { folder, units: { "<line item 번호>": { bases: [누끼 이름…], main: 누끼 이름 | "", sent: bool } } }.
+    units 는 장 단위로 통째 바꾼다 (다른 장·다른 키는 그대로). 누끼 이름은 그 폴더에 실제로 있는 페어만 남긴다.
+    """
+    if not isinstance(body, dict):
+        raise ValueError("요청 형식이 이상해요.")
+    folder = resolve_folder(projects_dir, str(body.get("folder") or ""))
+    if not folder:
+        raise ValueError("주문 폴더를 못 찾았어요.")
+    units = body.get("units")
+    if not isinstance(units, dict) or not units:
+        raise ValueError("저장할 값이 없어요.")
+    have = set(nfc(b) for b, _, _ in list_pairs(os.path.join(folder, "02_cutout")))
+    clean = {}
+    for key, u in units.items():
+        if not re.fullmatch(r"\d{1,3}", str(key)) or not isinstance(u, dict):
+            raise ValueError("장 번호가 이상해요: %s" % key)
+        bases = u.get("bases")
+        if not isinstance(bases, list) or len(bases) > BOARD_BASES_MAX:
+            raise ValueError("사진 목록이 이상해요 (%s장째)." % (int(key) + 1))
+        picked = []
+        for b in bases:
+            b = nfc(str(b))
+            if b in have and b not in picked:
+                picked.append(b)
+        main = nfc(str(u.get("main") or ""))
+        entry = {"bases": picked, "main": main if main in picked else ""}
+        if u.get("sent") is True:
+            entry["sentAt"] = datetime.datetime.now().replace(microsecond=0).isoformat()
+        clean[str(int(key))] = entry
+    path = os.path.join(folder, BOARD_FILE)
+    with _BOARD_LOCK:
+        doc = board_state(folder)
+        saved = doc.get("units") if isinstance(doc.get("units"), dict) else {}
+        for key, entry in clean.items():
+            old = saved.get(key) if isinstance(saved.get(key), dict) else {}
+            if "sentAt" not in entry and old.get("sentAt"):
+                entry["sentAt"] = old["sentAt"]          # 사진만 바꾼 저장은 '보냄' 기록을 지우지 않는다
+            saved[key] = entry
+        doc["units"] = saved
+        doc["version"] = 1
+        fd, tmp = tempfile.mkstemp(suffix=".tmp", dir=folder)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(doc, f, ensure_ascii=False, indent=2)
+            os.replace(tmp, path)
+        except OSError:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            raise ValueError("주문 폴더에 상태 파일을 못 적었어요.")
+    return doc
 
 
 def art_index(art_dir=ART_DIR):
@@ -360,6 +506,7 @@ def pairs_payload(projects_dir, name):
         "folder": name,
         "label": nfc(name),
         "prefill": order_prefill(folder),
+        "board": board_state(folder),
         "pairs": items,
         "sheets": len(sheets),
         "today": datetime.date.today().isoformat(),

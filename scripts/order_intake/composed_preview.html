@@ -87,6 +87,25 @@
   .ph select.need { border-color:var(--warn); color:var(--warn); }
   .ph .flag { font-size:10.5px; color:var(--warn); }
   .ph .flag.err { color:var(--err); }
+  /* 주문 칸 · 여러 장 주문 (마스터 보드 R6, 2026-12-03 — 새 방식 스위치를 켰을 때만) */
+  .ph.taken:not(.sel) .thumb { opacity:.55; }
+  .ph.taken:not(.sel) .where { color:var(--warn); }
+  #orderSec .utabs { display:flex; gap:5px; margin-bottom:8px; }
+  #orderSec .utabs button { flex:1; text-align:left; padding:5px 9px; line-height:1.3; white-space:normal; }
+  #orderSec .utabs button b { display:block; font-size:13px; }
+  #orderSec .utabs button span { font-size:11px; color:var(--mut); }
+  #orderSec .utabs button.on { border-color:var(--sel); box-shadow:inset 0 0 0 1px var(--sel); }
+  #orderSec .utabs button .sent { color:var(--ok); }
+  .oinfo { display:grid; grid-template-columns:74px 1fr; gap:3px 10px; font-size:12.5px; }
+  .oinfo dt { color:var(--mut); margin:0; } .oinfo dd { margin:0; min-width:0; overflow-wrap:anywhere; }
+  .oinfo dd.ask { background:var(--warnbg, #fff6d6); color:var(--fg); border-radius:6px; padding:3px 7px; white-space:pre-wrap; font-weight:600; }
+  .oinfo .diff { color:var(--warn); font-size:11.5px; margin-left:4px; white-space:nowrap; }
+  .oinfo .sku { color:var(--mut); font-size:11.5px; margin-left:4px; white-space:nowrap; }
+  .oinfo dd.sub { color:var(--mut); font-size:11.5px; }
+  #orderSec .back2 { margin-top:6px; padding:2px 9px; font-size:12px; }
+  .origs { display:flex; flex-wrap:wrap; gap:4px; margin-top:8px; }
+  .origs i { width:44px; height:44px; border-radius:6px; background:var(--soft) center/cover no-repeat; border:1px solid var(--line); }
+  .origs span { font-size:11.5px; color:var(--mut); width:100%; }
   .ph .size { display:flex; align-items:center; gap:2px; margin-top:3px; }
   /* 카드가 좁아 기본 화살표를 빼야 "1.25" 가 다 보인다 */
   .ph .size select { -webkit-appearance:none; appearance:none; width:auto; flex:1; min-width:0; margin:0; padding:2px 0;
@@ -174,6 +193,13 @@
 <div id="msg"></div>
 <main id="cmain">
   <aside>
+    <div class="sec" id="orderSec" hidden>
+      <h2>주문 <span id="orderTitle"></span></h2>
+      <div class="utabs" id="unitTabs" hidden></div>
+      <dl class="oinfo" id="orderInfo"></dl>
+      <button type="button" class="back2" id="orderBack" hidden title="재질·이름·이름 스타일을 손님이 고른 값으로 되돌려요">주문대로 되돌리기</button>
+      <div class="origs" id="unitOrig" hidden></div>
+    </div>
     <div class="sec">
       <h2>시트 정보</h2>
       <div class="form">
@@ -207,6 +233,7 @@
       <h2>사진 <span id="pcount"></span>
         <span class="tools">
           <button type="button" data-pick="first" id="pickFirst">앞 6장</button>
+          <button type="button" data-pick="rest" id="pickRest" hidden title="다른 장에 넣지 않은 사진 전부">남은 사진</button>
           <button type="button" data-pick="all">전체</button>
           <button type="button" data-pick="none">해제</button>
         </span></h2>
@@ -332,7 +359,7 @@ let leaving = false;
 const S = { folder: "", data: null, pairs: [], main: "", rim: 1, sel: [], results: [], hero: null,
             blockers: [], busy: false, timer: 0, hot: -1,
             features: [], namePos: "auto", choice: [], geo: null, gen: 0, nameStyle: "", smallName: true, ribbon: "", art: {},
-            manual: false };
+            manual: false, unit: 0, unitState: [], saveTimer: 0 };
 // 배치 고르기는 서버가 그 값을 받을 때만 (예전 서버는 배치 선택을 버린다 — 그러면 미리보기와 다른 시트가 나온다).
 const hasLayouts = () => S.features.indexOf("layouts") >= 0;
 const hasSizes = () => S.features.indexOf("sizes") >= 0;
@@ -350,6 +377,17 @@ const hasManual = () => S.features.indexOf("manual") >= 0 && !!E && typeof E._co
   typeof E._composedManualSheet === "function";
 const manualOn = () => hasManual() && S.manual;
 function savedManual() { try { return localStorage.getItem(MANUAL_KEY) === "1"; } catch (e) { return false; } }
+// 주문 칸 · 여러 장 주문 (마스터 보드 R6) — 한 주문의 장(line item)마다 손님이 고른 값. 새 방식을 켰고 서버가 장 정보를 줄 때만.
+const unitList = () => (manualOn() && S.features.indexOf("units") >= 0 && S.data && S.data.prefill &&
+  Array.isArray(S.data.prefill.units)) ? S.data.prefill.units : [];
+const curUnit = () => unitList()[S.unit] || null;
+const multiUnit = () => unitList().length > 1;
+// 이 장의 계약(사진 수·수량·추가 인쇄·No name) — 장 정보가 없으면 주문 전체 값 (예전 그대로).
+function contractOf() {
+  const pre = (S.data && S.data.prefill) || {}, u = curUnit();
+  if (!u) return pre;
+  return Object.assign({}, pre, { pack: u.pack, photosOrdered: u.photosOrdered, quantity: u.quantity, extraSheets: u.extraSheets, noName: u.noName });
+}
 const NAME_STYLE_KEY = "everstory.composed.nameStyle";   // 이 화면에서 마지막으로 고른 이름 스타일 (보는 사람 브라우저에만)
 function savedNameStyle() {
   const keys = (E.COMPOSED_NAME_STYLES || []).map(st => st.key);
@@ -555,6 +593,8 @@ async function loadFolder(name, fresh) {
   } else if (S.main && !S.pairs.some(p => p.base === S.main)) {
     S.main = "";
   }
+  if (fresh) initUnits();
+  paintOrderLines();
   buildList();
   compute();
   // 칼선 캐시를 못 쓰는 사진은 실루엣으로 어림한 뒤 다시 계산한다.
@@ -619,7 +659,9 @@ function updateList() {
     const p = S.pairs[+el.dataset.i];
     el.classList.toggle("sel", p.selected);
     el.querySelector(".star").classList.toggle("on", S.main === p.base || (!S.main && sel && S.sel[0] === p));
-    el.querySelector(".where").innerHTML = p.selected ? (where.get(p.base) || "") : "빠짐";
+    const others = multiUnit() ? S.unitState.map((st, k) => (k !== S.unit && st.sel.indexOf(p.base) >= 0) ? (k + 1) + "장째" : "").filter(Boolean) : [];
+    el.classList.toggle("taken", others.length > 0);
+    el.querySelector(".where").innerHTML = p.selected ? (where.get(p.base) || "") : (others.length ? others.join("·") + "에 넣음" : "빠짐");
     const dd = el.querySelector("select[data-i]");
     if (dd) dd.classList.toggle("need", p.selected && !p.userType && !customSize(p));
     const sz = el.querySelector(".size");
@@ -714,7 +756,7 @@ function compute() {
   const noCanvas = sel.filter(p => !p.canvasAspect);
   if (noCanvas.length) blockers.push("실루엣(_sil.png)을 못 읽은 사진: " + noCanvas.map(p => p.nn).join(", "));
   // 알리기만 하는 것
-  const contract = (S.data && S.data.prefill) || {};
+  const contract = contractOf();
   if (contract.pack === "NAME") {
     if (contract.photosOrdered != null && sel.length !== contract.photosOrdered) notes.push(["warn",
       `Name & Photo: 선택 ${sel.length}장 — 주문의 최종 ${contract.photosOrdered}디자인과 달라요. 제작할 사진을 확인하세요.`]);
@@ -760,6 +802,8 @@ function compute() {
   renderSheets();
   renderSummary();
   scheduleStyles();
+  renderOrder();
+  queueSaveUnit();
 }
 
 // 시트 s 의 배치 — 고른 스타일의 변형 줄(기본·좌우 바꿈·섞기)을 계산하고 고른 판을 큰 미리보기로 쓴다.
@@ -1102,8 +1146,11 @@ async function make() {
     const r = await fetch(url("/api/composed/make"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.ok) throw new Error(j.error || ("HTTP " + r.status));
+    const nextUnit = multiUnit() ? S.unitState.findIndex((st, k) => k !== S.unit && !st.sentAt) : -1;
     say(j.duplicate ? "방금 같은 내용을 보냈어요 — 다시 보내지 않았어요."
-      : `Illustrator 로 넘겼어요 (${j.summary}). 다 되면 Illustrator 에 완료 창이 뜨고, 미리보기와 다르면 거기에 적혀요.`, "ok");
+      : `Illustrator 로 넘겼어요 (${multiUnit() ? (S.unit + 1) + "장째 · " : ""}${j.summary}). 다 되면 Illustrator 에 완료 창이 뜨고, 미리보기와 다르면 거기에 적혀요.` +
+        (nextUnit >= 0 ? ` 다음은 ${nextUnit + 1}장째예요.` : ""), "ok");
+    if (curUnit()) saveUnit(true);
   } catch (e) {
     say("Illustrator 로 못 넘겼어요: " + e.message, "err");
   }
@@ -1215,12 +1262,7 @@ function wire() {
     try { localStorage.setItem(NAME_STYLE_KEY, S.nameStyle); } catch (err) { /* 저장 못 해도 이번 화면에서는 쓴다 */ }
     compute();
   });
-  document.querySelectorAll("[data-pick]").forEach(b => b.addEventListener("click", () => {
-    const how = b.dataset.pick;
-    S.pairs.forEach((p, i) => { p.selected = how === "all" || (how === "first" && i < E.COMPOSED_DEFAULT_SELECT); });
-    if (S.main && !S.pairs.some(p => p.selected && p.base === S.main)) S.main = "";
-    compute();
-  }));
+  document.querySelectorAll("[data-pick]").forEach(b => b.addEventListener("click", () => pickPhotos(b.dataset.pick)));
   ["#fName", "#fSticker", "#fOrder", "#fDate"].forEach(id => $(id).addEventListener("input", schedule));
   $("#fMat").addEventListener("change", compute);
   $("#fSmall").addEventListener("click", e => {
@@ -1243,8 +1285,15 @@ function wire() {
     S.manual = b.dataset.manual === "1";
     try { localStorage.setItem(MANUAL_KEY, S.manual ? "1" : "0"); } catch (err) {}
     paintManual();
+    initUnits();          // 켜면 장마다 값·고른 사진을 채우고, 끄면 장 나눔을 치운다 (지금 화면 값은 그대로)
+    paintOrderLines();
     compute();
   });
+  $("#unitTabs").addEventListener("click", e => {
+    const b = e.target.closest("[data-unit]");
+    if (b) switchUnit(+b.dataset.unit);
+  });
+  $("#orderBack").addEventListener("click", unitBackToOrder);
   $("#fRim").addEventListener("click", e => {
     const b = e.target.closest("[data-rim]");
     if (!b) return;
@@ -1268,6 +1317,185 @@ function paintSmall() {
 
 function paintRibbon() {
   document.querySelectorAll("#fRibbon [data-ribbon]").forEach(b => b.classList.toggle("on", b.dataset.ribbon === S.ribbon));
+}
+
+// ── 주문 칸 · 여러 장 주문 ─────────────────────────────────────
+// 장마다 화면 값을 따로 들고 있다가 (S.unitState) 장을 바꿀 때 갈아 끼운다. 고른 사진은 주문 폴더의 _board.json 에 남긴다 —
+// 누끼 번호는 원본 번호가 아니라서 어느 누끼가 몇 장째 것인지는 파일만으로 알 수 없다 (운영자가 한 번 골라 두면 다음에도 그대로).
+// 사진 고르기 버튼 — 앞 6장 · 남은 사진(다른 장에 넣지 않은 것 전부) · 전체 · 해제.
+function pickPhotos(how) {
+  const taken = new Set(S.unitState.flatMap((st, k) => k === S.unit ? [] : st.sel));
+  S.pairs.forEach((p, i) => { p.selected = how === "all" || (how === "first" && i < E.COMPOSED_DEFAULT_SELECT) ||
+                                             (how === "rest" && !taken.has(p.base)); });
+  if (S.main && !S.pairs.some(p => p.selected && p.base === S.main)) S.main = "";
+  compute();
+}
+
+// 다른 장으로 — 지금 장의 값·고른 사진을 넣어 두고 그 장의 것을 꺼낸다.
+function switchUnit(k) {
+  if (k === S.unit || !S.unitState[k]) return;
+  stashUnit();
+  applyUnit(k);
+  compute();
+}
+
+// 주문대로 되돌리기 — 이 장의 재질·이름·이름 스타일·리본 띠만 (고른 사진·배치는 그대로).
+function unitBackToOrder() {
+  const u = curUnit();
+  if (!u) return;
+  Object.assign(S.unitState[S.unit], unitDefaults(u));
+  applyUnit(S.unit);
+  compute();
+}
+
+function unitDefaults(u) {
+  const keys = (E.COMPOSED_NAME_STYLES || []).map(st => st.key);
+  return { sticker: u.noName ? "" : (u.stickerName || ""), material: u.material || E.MATERIAL_OPTIONS[0],
+           nameStyle: keys.indexOf(u.nameStyle) >= 0 ? u.nameStyle : savedNameStyle(),
+           ribbon: (u.xmas && u.xmas.style === "merry" && hasRibbon() && E._composedRibbon("merry")) ? "merry" : "" };
+}
+
+function initUnits() {
+  const us = unitList(), saved = (S.data && S.data.board && S.data.board.units) || {};
+  S.unit = 0;
+  S.unitState = [];
+  if (!us.length) return;
+  const have = new Set(S.pairs.map(p => p.base));
+  us.forEach(u => {
+    const sv = saved[String(u.lineItem)];
+    // 저장해 둔 사진이 있으면 그대로. 없으면 한 장짜리 주문 = 지금 고른 것(앞 6장), 여러 장 주문 = 비워 두고 고르게 한다.
+    const sel = (sv && Array.isArray(sv.bases)) ? sv.bases.filter(b => have.has(b))
+      : (us.length > 1 ? [] : S.pairs.filter(p => p.selected).map(p => p.base));
+    const st = Object.assign({ sel, main: (sv && sel.indexOf(sv.main) >= 0) ? sv.main : "", smallName: true, rim: E.COMPOSED_RIM_MM,
+                               namePos: "auto", choice: [], sentAt: (sv && sv.sentAt) || "", savedKey: "" }, unitDefaults(u));
+    st.savedKey = unitKey(st);
+    S.unitState.push(st);
+  });
+  applyUnit(0);
+}
+
+const unitKey = st => st.sel.join("|") + "#" + st.main;
+
+function stashUnit() {
+  const st = S.unitState[S.unit];
+  if (!st) return;
+  st.sel = S.pairs.filter(p => p.selected).map(p => p.base);
+  st.main = S.main;
+  Object.assign(st, { sticker: $("#fSticker").value, material: $("#fMat").value, nameStyle: S.nameStyle, smallName: S.smallName,
+                      ribbon: S.ribbon, rim: S.rim, namePos: S.namePos, choice: S.choice });
+}
+
+function applyUnit(k) {
+  const st = S.unitState[k];
+  if (!st) return;
+  S.unit = k;
+  const set = new Set(st.sel);
+  S.pairs.forEach(p => { p.selected = set.has(p.base); });
+  S.main = st.main;
+  $("#fSticker").value = st.sticker;
+  $("#fMat").value = st.material;
+  Object.assign(S, { nameStyle: st.nameStyle, smallName: st.smallName, ribbon: st.ribbon, rim: st.rim, namePos: st.namePos, choice: st.choice });
+  paintRim();
+  paintNamePos();
+  paintSmall();
+  paintRibbon();
+}
+
+// 예전 주문 줄(계약·옵션·메모)은 주문 칸이 대신한다 — 주문 칸이 보일 때만 숨긴다.
+function paintOrderLines() {
+  const on = unitList().length > 0;
+  $("#orderSec").hidden = !on;
+  $("#pickRest").hidden = !multiUnit();
+  if (on) $("#orderContract").hidden = $("#orderOptions").hidden = true;
+  else {
+    $("#orderContract").hidden = !$("#orderContract").textContent;
+    $("#orderOptions").hidden = !$("#orderOptions").textContent;
+  }
+}
+
+function renderOrder() {
+  const us = unitList(), u = curUnit();
+  if (!u) return;
+  stashUnit();
+  const pre = S.data.prefill || {}, st = S.unitState[S.unit], M = { "White Matte": "화이트 매트", Translucent: "투명", Silver: "실버", Gold: "골드" };
+  const styleLabel = k => { const s = k && E._nameStyle(k); return s ? s.label : ""; };
+  $("#orderTitle").textContent = [pre.orderNumber, pre.nameText].filter(Boolean).join(" · ") + (us.length > 1 ? ` · 시트 ${us.length}장 주문` : "");
+  $("#unitTabs").hidden = us.length < 2;
+  $("#unitTabs").innerHTML = us.length < 2 ? "" : us.map((x, k) => {
+    const s = S.unitState[k];
+    return `<button type="button" data-unit="${k}" class="${k === S.unit ? "on" : ""}"><b>${k + 1}장째${s.sentAt ? ' <span class="sent">✓ 보냄</span>' : ""}</b>` +
+      `<span>${esc([M[x.material] || x.material || "재질 ?", x.noName ? "이름 없음" : [styleLabel(x.nameStyle), x.stickerName].filter(Boolean).join(" "),
+                    "사진 " + s.sel.length + "장"].filter(Boolean).join(" · "))}</span></button>`;
+  }).join("");
+  const rows = [], diffs = [];
+  const row = (k, v, cls) => { if (v) rows.push(`<dt>${esc(k)}</dt><dd class="${cls || ""}">${v}</dd>`); };
+  const diff = (label, now) => { diffs.push(label); return ` <span class="diff">≠ 주문과 다름 (지금 ${esc(now)})</span>`; };
+  row("상품", esc(u.title || pre.product || "") + (u.sku ? ` <span class="sku">${esc(u.sku)}</span>` : ""));
+  row("재질", u.material ? esc((M[u.material] ? M[u.material] + " · " : "") + u.material) + (st.material !== u.material ? diff("재질", st.material) : "")
+                         : "주문에서 못 읽음 — 직접 고르세요");
+  const wantName = u.noName ? "" : (u.stickerName || ""), nowName = $("#fSticker").value.trim();
+  row("이름", (u.noName ? "이름 없음 (No name)" : (esc(wantName) || "(비어 있음)")) + (nowName !== wantName ? diff("이름", nowName || "없음") : ""));
+  if (!u.noName && (u.nameStyle || wantName)) {
+    row("이름 스타일", (esc(styleLabel(u.nameStyle)) || "주문에 없음 — 직접 고르세요") +
+      (u.nameStyle && nowName && st.nameStyle !== u.nameStyle ? diff("이름 스타일", styleLabel(st.nameStyle)) : ""));
+  }
+  if (u.xmas) row("스타일", esc(XM_LABEL[u.xmas.style] || u.xmas.style) + ((u.xmas.style === "merry") !== (st.ribbon === "merry") ? diff("리본 띠", st.ribbon ? "리본 있음" : "리본 없음") : ""));
+  const prints = printCount(u);
+  row("인쇄", `같은 시트 <b>${prints}장</b>` + (prints > 1 ? esc(" (" + [u.quantity > 1 ? "수량 " + u.quantity : "", u.extraSheets ? "추가 인쇄 +" + u.extraSheets : ""].filter(Boolean).join(" · ") + ")") : "") +
+    (u.extraSheets == null ? ' <span class="diff">추가 인쇄 값을 못 읽음 — 주문 확인</span>' : ""));
+  row("사진", esc((u.photosOrdered != null ? "최종 " + u.photosOrdered + "디자인 · " : "") + "받은 사진 " + u.photos + "장 · 지금 고른 누끼 " + st.sel.length + "장"));
+  u.instructions.forEach(t => row("요청 사항", esc(t), "ask"));
+  const askKeys = new Set(u.options.filter(o => u.instructions.indexOf(o.value) >= 0).map(o => o.key));
+  const rest = u.options.filter(o => !askKeys.has(o.key));
+  row("주문 옵션", esc(rest.map(o => o.key + " = " + o.value).join(" · ")), "sub");
+  const gift = (pre.notes || []).filter(n => /^선물/.test(n));
+  gift.forEach(n => row("선물", esc(n.replace(/^선물\s*—\s*/, ""))));
+  const memo = u.notes.filter(n => !/^선물/.test(n));
+  row("메모", esc(memo.join(" / ")), "sub");
+  $("#orderInfo").innerHTML = rows.join("");
+  $("#orderBack").hidden = diffs.length === 0;
+  const box = $("#unitOrig");
+  box.hidden = !u.files.length;
+  const key = S.folder + "|" + S.unit + "|" + u.files.join("|");
+  if (box.dataset.key !== key) {      // 썸네일은 장이 바뀔 때만 다시 그린다
+    box.dataset.key = key;
+    box.innerHTML = `<span>이 장의 주문 사진 (원본 ${u.files.length}장) — 누끼를 고를 때 참고</span>` +
+      u.files.map(f => `<i title="${esc(f)}" style="background-image:url('${url("/api/composed/orig", { folder: S.folder, file: f })}')"></i>`).join("");
+  }
+}
+
+// 고른 사진을 주문 폴더에 남긴다 (바뀌었을 때만, 잠깐 모아서). sent = 방금 Illustrator 로 보냄.
+function queueSaveUnit() {
+  if (!curUnit() || !S.unitState.some(st => unitKey(st) !== st.savedKey)) return;
+  clearTimeout(S.saveTimer);
+  S.saveTimer = setTimeout(() => saveUnit(false), 700);
+}
+// 바뀐 장을 모두 적는다 (장을 빨리 넘겨도 앞 장에서 고른 것이 남게). sent = 지금 장을 방금 Illustrator 로 넘겼다.
+async function saveUnit(sent) {
+  const us = unitList(), folder = S.folder, body = { folder, units: {} }, keys = {};
+  us.forEach((u, k) => {
+    const st = S.unitState[k], mark = !!sent && k === S.unit;
+    if (!st || (!mark && unitKey(st) === st.savedKey)) return;
+    keys[k] = unitKey(st);
+    body.units[String(u.lineItem)] = { bases: st.sel, main: st.main, sent: mark };
+  });
+  if (!Object.keys(keys).length) return;
+  try {
+    const r = await fetch(url("/api/composed/board"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error(j.error || ("HTTP " + r.status));
+    if (S.folder !== folder) return;
+    const got = (j.board && j.board.units) || {};
+    us.forEach((u, k) => {
+      if (!(k in keys) || !S.unitState[k]) return;
+      S.unitState[k].savedKey = keys[k];
+      if (got[String(u.lineItem)] && got[String(u.lineItem)].sentAt) S.unitState[k].sentAt = got[String(u.lineItem)].sentAt;
+    });
+    if (S.data && j.board) S.data.board = j.board;
+    if (sent) renderOrder();
+  } catch (e) {
+    say("고른 사진을 주문 폴더에 못 남겼어요: " + e.message, "err");
+  }
 }
 
 function paintManual() {

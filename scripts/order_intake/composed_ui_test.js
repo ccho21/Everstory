@@ -27,6 +27,7 @@ async function main() {
     return elements.get(key);
   }
   let payload, submitted;
+  const posts = [];     // POST 순서대로 (만들기 뒤의 상태 저장까지 본다)
   const routes = {};   // GET 경로별 응답 (Special Day 선택지 등) — 없으면 payload
   const context = vm.createContext({
     engine, console, URLSearchParams, location: {search: ''}, history: {replaceState() {}},
@@ -34,7 +35,7 @@ async function main() {
     localStorage: {getItem: k => saved.get(k) || null, setItem: (k, v) => saved.set(k, v)},
     setTimeout: () => 0, clearTimeout() {},
     fetch: async (_url, options) => {
-      if (options) submitted = JSON.parse(options.body);
+      if (options) { submitted = JSON.parse(options.body); posts.push({url: String(_url), body: submitted}); }
       const route = Object.keys(routes).find(p => String(_url).startsWith(p + '?'));
       return {ok: true, json: async () => options ? {ok: true, summary: 'synthetic'} : (route ? routes[route] : payload)};
     }
@@ -293,6 +294,88 @@ async function main() {
     check('새로 연 주문에서도 켠 상태가 남는다 (브라우저에 저장)', read('savedManual()') === true && read('S.manual') === true);
     read('S.manual = false; localStorage.setItem("' + MKEY + '", "0"); compute()');
     check('끄면 다시 예전 요청', !('manual' in await send()) && !element('#notes').innerHTML.includes('새 방식'));
+    saved.clear();
+    read('S.busy = false');
+  }
+
+  // 주문 칸 · 여러 장 주문 (마스터 보드 P0.5, 2026-12-03) — 새 방식을 켰고 서버가 장 정보를 줄 때만. 장마다 값·고른 사진이 따로.
+  {
+    const ALL = ['layouts', 'sizes', 'nameStyles', 'counts', 'smallName', 'ribbon', 'manual'];
+    const MKEY = 'everstory.composed.manual';
+    const unit = (i, over) => ({lineItem: i, title: 'Fixture Sheet', sku: 'EVS-NAME-5-XX', quantity: 1, material: 'Translucent', stickerName: 'MIA',
+      nameStyle: 'retro', noName: false, extraSheets: 0, pack: 'NAME', photosOrdered: 5, photos: 5, files: [], instructions: [], options: [],
+      notes: [], xmas: null, specialDay: false, ...over});
+    const two = [unit(0, {instructions: ['<b>no parents</b>']}), unit(1, {material: 'Silver', stickerName: 'LEO', nameStyle: 'bubble', quantity: 2})];
+    const open = async (features, units, n = 8, board) => {
+      payload = {...fixture(n, {units}), features, board: board || {}};
+      await read('loadFolder("SYNTHETIC", true)');
+    };
+    const base = i => 'SYNTHETIC_' + i + '_SML';
+    saved.clear();
+    saved.set(MKEY, '1');
+    read('S.manual = savedManual()');
+    await open([...ALL, 'units'], two);
+    check('두 장 주문: 주문 칸이 보이고 장 2개 · 처음에는 사진을 비워 둔다 (어느 누끼가 몇 장째인지 파일 이름으로는 모른다)',
+      read('unitList().length') === 2 && read('multiUnit()') === true && element('#orderSec').hidden === false &&
+      element('#pickRest').hidden === false && read('S.sel.length') === 0 && read('S.blockers.join()').includes('한 장 이상'));
+    check('1장째 값 = 그 장의 주문 값 · 요청 사항은 원문을 글자 그대로(HTML 로 읽히지 않게)',
+      element('#fMat').value === 'Translucent' && element('#fSticker').value === 'MIA' && read('S.nameStyle') === 'retro' &&
+      element('#orderInfo').innerHTML.includes('&lt;b&gt;no parents&lt;/b&gt;') && !element('#orderInfo').innerHTML.includes('<b>no parents</b>') &&
+      element('#orderContract').hidden === true);
+    read('S.pairs.slice(0, 3).forEach(p => p.selected = true); compute()');
+    check('고른 사진은 그 장에만', read('S.unitState[0].sel.length') === 3 && read('S.unitState[1].sel.length') === 0 && read('S.blockers.length') === 0);
+    read('switchUnit(1)');
+    check('2장째로 넘기면 재질·이름·스타일이 그 장 것으로 · 사진은 비어 있음',
+      read('S.unit') === 1 && element('#fMat').value === 'Silver' && element('#fSticker').value === 'LEO' && read('S.nameStyle') === 'bubble' &&
+      read('S.sel.length') === 0 && element('#unitTabs').innerHTML.includes('2장째'));
+    read('pickPhotos("rest")');
+    check('남은 사진 = 다른 장에 넣지 않은 것 전부', read('S.sel.map(p => p.base).join()') === [4, 5, 6, 7, 8].map(base).join());
+    element('#fMat').value = 'Gold';
+    read('compute()');
+    check('주문과 다르게 바꾸면 표시 + 되돌리기 버튼', element('#orderInfo').innerHTML.includes('주문과 다름') && element('#orderBack').hidden === false);
+    read('unitBackToOrder()');
+    check('주문대로 되돌리기 = 값만 (고른 사진은 그대로)', element('#fMat').value === 'Silver' && element('#orderBack').hidden === true &&
+      read('S.sel.length') === 5 && !element('#orderInfo').innerHTML.includes('주문과 다름'));
+    posts.length = 0;
+    await read('saveUnit(false)');
+    check('저장 = 바뀐 장 전부 (장을 빨리 넘겨도 앞 장이 남는다) · 보냄 표시 없음',
+      posts.length === 1 && posts[0].url.startsWith('/api/composed/board') && posts[0].body.folder === 'SYNTHETIC' &&
+      posts[0].body.units['0'].bases.join() === [1, 2, 3].map(base).join() && posts[0].body.units['0'].sent === false &&
+      posts[0].body.units['1'].bases.length === 5);
+    posts.length = 0;
+    await read('saveUnit(false)');
+    check('바뀐 것이 없으면 다시 적지 않는다', posts.length === 0);
+    read('S.busy = false');
+    await read('make()');
+    await read('Promise.resolve()');
+    const made = posts.find(x => x.url.startsWith('/api/composed/make')), mark = posts.find(x => x.url.startsWith('/api/composed/board'));
+    check('만들기 = 그 장의 사진·재질·이름으로 · 만든 뒤 그 장에 보냄 표시를 남긴다',
+      made && made.body.material === 'Silver' && made.body.stickerName === 'LEO' && made.body.nameStyle === 'bubble' &&
+      made.body.bases.join() === [4, 5, 6, 7, 8].map(base).join() && made.body.manual.length === 1 &&
+      mark && Object.keys(mark.body.units).join() === '1' && mark.body.units['1'].sent === true);
+    read('switchUnit(0)');
+    check('1장째로 돌아오면 고른 사진·값이 그대로', read('S.sel.map(p => p.base).join()') === [1, 2, 3].map(base).join() && element('#fMat').value === 'Translucent');
+    await open([...ALL, 'units'], two, 8, {version: 1, units: {'0': {bases: [base(2), base(1), 'GONE'], main: base(1)},
+      '1': {bases: [base(7)], main: '', sentAt: '2026-12-03T10:00:00'}}});
+    check('다시 열면 저장해 둔 사진·큰 사진·보냄 표시가 돌아온다 (없어진 누끼는 뺌)',
+      read('S.unitState[0].sel.join()') === [base(1), base(2)].join() && read('S.main') === base(1) && read('S.sel.length') === 2 &&
+      read('S.unitState[1].sel.join()') === base(7) && read('S.unitState[1].sentAt') === '2026-12-03T10:00:00' &&
+      element('#unitTabs').innerHTML.includes('보냄'));
+    await open([...ALL, 'units'], [unit(0, {noName: true, nameStyle: '', stickerName: ''})]);
+    check('한 장짜리 주문: 탭 없음 · 사진은 예전처럼 앞 6장 · No name 은 이름 비움',
+      read('multiUnit()') === false && element('#unitTabs').hidden === true && element('#pickRest').hidden === true &&
+      element('#orderSec').hidden === false && read('S.sel.length') === 6 && element('#fSticker').value === '');
+    await open(ALL, two);
+    check('예전 서버(units 기능 없음)면 장 나눔 없이 예전 화면', read('unitList().length') === 0 && element('#orderSec').hidden === true && read('S.sel.length') === 6);
+    saved.set(MKEY, '0');
+    read('S.manual = savedManual()');
+    posts.length = 0;
+    await open([...ALL, 'units'], two);
+    read('compute()');
+    await read('saveUnit(false)');
+    check('새 방식을 끄면 장 나눔도 꺼진다 — 주문 칸 숨김 · 앞 6장 · 상태 파일을 적지 않는다',
+      read('unitList().length') === 0 && element('#orderSec').hidden === true && element('#pickRest').hidden === true &&
+      read('S.sel.length') === 6 && posts.length === 0);
     saved.clear();
     read('S.busy = false');
   }
