@@ -31,6 +31,7 @@ async function main() {
   const routes = {};   // GET 경로별 응답 (Special Day 선택지 등) — 없으면 payload
   const context = vm.createContext({
     engine, console, URLSearchParams, location: {search: ''}, history: {replaceState() {}},
+    JSON,     // 엔진과 같은 realm 의 배열을 만들게 (엔진은 `instanceof Array` 로 본다 — 브라우저에서는 한 realm 이라 문제없다)
     document: {querySelector: element, querySelectorAll: () => []},
     localStorage: {getItem: k => saved.get(k) || null, setItem: (k, v) => saved.set(k, v)},
     setTimeout: () => 0, clearTimeout() {},
@@ -376,6 +377,160 @@ async function main() {
     check('새 방식을 끄면 장 나눔도 꺼진다 — 주문 칸 숨김 · 앞 6장 · 상태 파일을 적지 않는다',
       read('unitList().length') === 0 && element('#orderSec').hidden === true && element('#pickRest').hidden === true &&
       read('S.sel.length') === 6 && posts.length === 0);
+    saved.clear();
+    read('S.busy = false');
+  }
+
+  // 손 편집 (마스터 보드 P1, 2026-12-03) — 새 방식을 켰을 때만. 엔진 판을 손으로 고친 사본이 그대로 Illustrator 로 간다.
+  {
+    const ALL = ['layouts', 'sizes', 'nameStyles', 'counts', 'smallName', 'ribbon', 'manual', 'units'];
+    const MKEY = 'everstory.composed.manual';
+    const unit = {lineItem: 0, title: 'Fixture Sheet', sku: 'EVS-NAME-5-WM', quantity: 1, material: 'White Matte', stickerName: 'MIA',
+      nameStyle: 'retro', noName: false, extraSheets: 0, pack: 'NAME', photosOrdered: 5, photos: 5, files: [], instructions: [], options: [],
+      notes: [], xmas: null, specialDay: false};
+    const open = async board => { payload = {...fixture(5, {units: [unit]}), features: ALL, board: board || {}}; await read('loadFolder("SYNTHETIC", true)'); };
+    const X = () => read('S.results[0]'), B = () => read('S.results[0].board'), msg = () => element('#msg').textContent;
+    const near = (a, b) => Math.abs(a - b) < 2e-4;
+    const center = b => [b.x + b.w / 2, b.y + b.h / 2];
+    saved.clear();
+    saved.set(MKEY, '1');
+    read('S.manual = savedManual()');
+    await open();
+    const W = read('S.geo.binW') / engine.MM_TO_PT, H = read('S.geo.binH') / engine.MM_TO_PT;
+    const base0 = JSON.parse(JSON.stringify(B()));
+    check('처음에는 엔진 판 그대로 — 고친 것 없음 · 위반 없음 · 판 지문 있음',
+      X().edited === false && X().board === X().manual && X().sent.issues.length === 0 && /^[0-9a-z]+$/.test(X().key) && read('S.blockers.length') === 0);
+
+    // 옮기기 — 0.5mm 는 간격(1.5mm) 안이라 위반이 생긴다 → 빨간 표시 + 만들기 막힘
+    const p0 = base0.photos[0], dx = p0.x + p0.w + 0.5 <= W ? 0.5 : -0.5;
+    read(`moveItem(0, {s: 0, kind: 'photo', index: 0}, ${dx}, 0, false)`);
+    check('옮기면 고친 판이 된다 (엔진 판은 그대로) · 고른 조각 유지',
+      X().edited === true && near(B().photos[0].x, p0.x + dx) && near(X().manual.photos[0].x, p0.x) && read('S.pick.kind') === 'photo' && read('S.pick.index') === 0);
+    const tight = X().sent.issues.length;
+    if (tight) {
+      posts.length = 0;
+      read('S.busy = false');
+      await read('make()');
+      check('간격이 모자라면 막는 것에 뜨고 만들기가 안 나간다 (밀어내지 않는다)',
+        read('S.blockers.join()').includes('빨간 표시') && element('#make').disabled === true && !posts.some(q => q.url.startsWith('/api/composed/make')) &&
+        read('badSet(S.results[0]).has("photo:0")'));
+    }
+    check('되돌리기 → 엔진 판 · 막힘 풀림', read('undoEdit(0)') === true && X().edited === false && read('S.blockers.length') === 0 && read('undoEdit(0)') === false);
+
+    // 자리 바꾸기 — 다른 스티커 위에 놓으면 가운데를 맞바꾼다
+    const j = base0.photos.findIndex((q, i) => i > 0 && near(q.w, p0.w) && near(q.h, p0.h)) > 0
+      ? base0.photos.findIndex((q, i) => i > 0 && near(q.w, p0.w) && near(q.h, p0.h)) : 1;
+    const c0 = center(p0), cj = center(base0.photos[j]);
+    read(`moveItem(0, {s: 0, kind: 'photo', index: 0}, ${cj[0] - c0[0]}, ${cj[1] - c0[1]}, true)`);
+    const after = B(), a0 = center(after.photos[0]), aj = center(after.photos[j]);
+    const fits = b => b.x >= -1e-6 && b.y >= -1e-6 && b.x + b.w <= W + 1e-6 && b.y + b.h <= H + 1e-6;
+    check('다른 스티커 위에 놓으면 자리 바꿈 (크기는 각자 그대로 · 시트 안으로)',
+      near(after.photos[0].w, p0.w) && near(after.photos[j].w, base0.photos[j].w) && fits(after.photos[0]) && fits(after.photos[j]) &&
+      Math.abs(a0[0] - cj[0]) < p0.w && Math.abs(aj[0] - c0[0]) < base0.photos[j].w && after.photos[0].x !== p0.x);
+    read('resetEdit(0)');
+    check('처음 배치로 = 엔진 판 · 되돌리기로 다시 살아난다', X().edited === false && read('undoEdit(0)') === true && X().edited === true);
+    read('resetEdit(0)');
+
+    // 크기 — 사다리 한 칸, 가운데 그대로 (받는 쪽과 같은 칸 크기)
+    const lad = engine.COMPOSED_GRADES_IN.slice().sort((a, b) => a - b);
+    const small = base0.photos.findIndex(q => q.inch < lad[lad.length - 1] && q.x > 12 && q.y > 12 && q.x + q.w < W - 12 && q.y + q.h < H - 12);
+    const si = small >= 0 ? small : base0.photos.findIndex(q => q.inch < lad[lad.length - 1]);
+    const before = base0.photos[si], up = lad[lad.indexOf(before.inch) + 1];
+    read(`resizeItem(0, {s: 0, kind: 'photo', index: ${si}}, 1)`);
+    const eng = X().eng[before.p], cell = engine._composedCell(eng.cutAspect > 0 ? eng.cutAspect : eng.aspect, up, read('S.rim'));
+    check('크게 = 사다리 다음 칸 · 칸 크기는 엔진 식 그대로', B().photos[si].inch === up && near(B().photos[si].w, cell.w) && near(B().photos[si].h, cell.h) &&
+      (small < 0 || (near(center(B().photos[si])[0], center(before)[0]) && near(center(B().photos[si])[1], center(before)[1]))));
+    read(`resizeItem(0, {s: 0, kind: 'photo', index: ${si}}, -1)`);
+    check('작게 = 다시 원래 칸', B().photos[si].inch === before.inch && near(B().photos[si].w, before.w));
+    const big = base0.photos.findIndex(q => q.inch === lad[lad.length - 1]);
+    if (big >= 0) {
+      read(`resizeItem(0, {s: 0, kind: 'photo', index: ${big}}, 1)`);
+      check('가장 큰 크기에서 더 키우면 알리고 그대로', msg().includes('가장 큰') && B().photos[big].inch === lad[lad.length - 1]);
+    }
+    read('resetEdit(0)');
+    read('S.undo = {}');
+
+    // 빼기 · 더 넣기
+    const countOf = p => B().photos.filter(q => q.p === p).length;
+    const multi = base0.photos.findIndex(q => base0.photos.filter(z => z.p === q.p).length > 1);
+    const single = base0.photos.findIndex(q => base0.photos.filter(z => z.p === q.p).length === 1);
+    read(`removeItem(0, {s: 0, kind: 'photo', index: ${multi}})`);
+    check('빼기 = 그 스티커만 · 고른 것 풀림', B().photos.length === base0.photos.length - 1 && countOf(base0.photos[multi].p) === base0.photos.filter(q => q.p === base0.photos[multi].p).length - 1 &&
+      read('S.pick') === null && X().sent.issues.length === 0);
+    if (single >= 0) {
+      const at = B().photos.findIndex(q => q.p === base0.photos[single].p);
+      read(`removeItem(0, {s: 0, kind: 'photo', index: ${at}})`);
+      check('사진의 마지막 한 장은 여기서 못 뺀다 (왼쪽 목록에서 끄라고 알림)', B().photos.length === base0.photos.length - 1 && msg().includes('마지막 한 장'));
+    }
+    // 고친 판 그대로 나간다 — 받는 쪽이 같은 값으로 엄격하게 다시 만들어도 같은 지문
+    posts.length = 0;
+    read('S.busy = false');
+    await read('make()');
+    await read('Promise.resolve()');
+    const sent = posts.find(q => q.url.startsWith('/api/composed/make')).body;
+    const geo = read('S.geo'), again = engine._composedManualRes(JSON.parse(JSON.stringify(sent.manual[0])), X().eng, sent.manual[0].main, geo.binW, geo.binH, geo.gapPt,
+      engine._composedPackExtras(geo.hero, geo.rimPt, sent.layouts[0], 0));
+    check('만들기 = 고친 판 · 예상 스티커 수·지문도 고친 판의 것 · Illustrator 쪽이 엄격하게 다시 만들어도 같다',
+      sent.manual[0].photos.length === base0.photos.length - 1 && sent.expect.stickers[0] === base0.photos.length - 1 &&
+      sent.expect.sigs[0] === X().sent.sig && sent.expect.sigs[0] !== read('S.results[0].r.sig') && again.sig === sent.expect.sigs[0] &&
+      again.placed.length === sent.expect.stickers[0]);
+    const mark = posts.find(q => q.url.startsWith('/api/composed/board')).body.units['0'];
+    check('저장 = 화면 값 + 손 편집 판 (판 지문으로) + 연 시각',
+      mark.form.material === 'White Matte' && mark.form.nameStyle === 'retro' && mark.form.sticker === 'MIA' && Array.isArray(mark.form.choice) &&
+      Object.keys(mark.edits).join() === X().key && mark.edits[X().key].photos.length === base0.photos.length - 1 &&
+      /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(mark.openedAt) && mark.sent === true);
+    read(`addPhoto(0, ${base0.photos[multi].p})`);
+    const added = B().photos[B().photos.length - 1];
+    check('사진 한 장 더 = 빈 곳에 (간격 지킴) · 새 스티커가 골라진다',
+      B().photos.length === base0.photos.length && added.p === base0.photos[multi].p && read('S.pick.index') === B().photos.length - 1 &&
+      (X().sent.issues.length === 0 || msg().includes('빈 자리가 없어')));
+
+    // 데코 — 그 이름 스타일 세트 안에서만 바꾸고 넣는다
+    const style = engine._nameStyle('retro'), d0 = B().decos.findIndex(d => !d.bubble);
+    const other = style.decoOrder.find(n => !B().decos.some(d => d.deco === n));
+    read(`changeDeco(0, {s: 0, kind: 'deco', index: ${d0}}, '${other}', false)`);
+    check('데코 그림 바꾸기 = 자리·크기 그대로', B().decos[d0].deco === other && near(B().decos[d0].x, base0.decos[d0].x) && near(B().decos[d0].w, base0.decos[d0].w) && X().sent.issues.length <= 1);
+    const sizes = read(`decoSizes(S.results[0], false)`), cur = read(`decoSizeOf(S.results[0], S.results[0].board.decos[${d0}])`);
+    read(`resizeItem(0, {s: 0, kind: 'deco', index: ${d0}}, ${cur === sizes[0] ? 1 : -1})`);
+    check('데코 크기 = 스타일 표의 크기만', sizes.includes(B().decos[d0].w) && B().decos[d0].w !== base0.decos[d0].w && near(center(B().decos[d0])[0], center(base0.decos[d0])[0]));
+    const nDeco = B().decos.length, bub = style.bubbleOrder[0];
+    read(`addDeco(0, '${bub}', true)`);
+    const nb = B().decos[B().decos.length - 1], minB = Math.min(...engine.COMPOSED_BUBBLE_SIZES_MM);
+    const wantB = read(`decoBox(S.results[0], '${bub}', true, ${minB})`);
+    check('말풍선 넣기 = 표의 가장 작은 크기 · 그림 비율대로 (받는 쪽이 받는 박스 크기)',
+      B().decos.length === nDeco + 1 && nb.bubble === true && nb.sizeMm === minB && near(nb.w, wantB.w) && near(nb.h, wantB.h) &&
+      !X().sent.issues.some(q => q.why === 'out'));
+    read(`changeDeco(0, {s: 0, kind: 'deco', index: ${nDeco}}, '${style.decoOrder[0]}', false)`);
+    check('말풍선 → 데코로 바꾸면 정사각 표 크기 · sizeMm 없음', B().decos[nDeco].bubble === false && !('sizeMm' in B().decos[nDeco]) && near(B().decos[nDeco].w, B().decos[nDeco].h) && sizes.includes(B().decos[nDeco].w));
+    read(`removeItem(0, {s: 0, kind: 'deco', index: ${nDeco}})`);
+    check('데코 빼기', B().decos.length === nDeco);
+    read(`resizeItem(0, {s: 0, kind: 'name', index: 0}, 1)`);
+    const nameMsg = msg();
+    read(`removeItem(0, {s: 0, kind: 'name', index: 0})`);
+    check('이름은 옮기기만 (크기·빼기는 알리고 그대로)', nameMsg.includes('옮기기만') && msg().includes('못 빼요') && !!B().name);
+    read(`moveItem(0, {s: 0, kind: 'name', index: 0}, 0, 1, true)`);
+    check('이름 옮기기', near(B().name.y, Math.min(base0.name.y + 1, H - base0.name.h)));
+    check('되돌리기는 한 단계씩 쌓인다', read('S.undo[S.results[0].key].length') >= 6 && element('#notes').innerHTML.includes('손으로 고친 배치'));
+
+    // 배치를 바꾸면 엔진 판으로, 돌아오면 고친 판이 다시
+    const keyA = X().key, editA = JSON.stringify(B());
+    read('S.choice[0] = {style: "grid", kind: "base", seed: 0}; compute()');
+    check('배치 선택을 바꾸면 그 편집은 숨는다 (새 엔진 판)', X().key !== keyA && X().edited === false && read('S.pick') === null);
+    read('S.choice[0] = {style: E.COMPOSED_STYLES[0].key, kind: "base", seed: 0}; compute()');
+    check('같은 설정으로 돌아오면 고친 판이 다시 보인다', X().key === keyA && X().edited === true && JSON.stringify(B()) === editA);
+
+    // 다시 열기 — 저장해 둔 화면 값·손 편집이 돌아온다 (위반이 있어도 그대로 보여 주고 막는다)
+    posts.length = 0;
+    await read('saveUnit(false)');
+    const stored = posts[posts.length - 1].body.units['0'];
+    await open({version: 1, units: {'0': {bases: stored.bases, main: '', form: stored.form, edits: stored.edits}}});
+    check('다시 열면 고친 판이 돌아온다 (같은 판 지문)', X().key === keyA && X().edited === true && JSON.stringify(B()) === editA);
+    await open({version: 1, units: {'0': {bases: stored.bases, main: '', form: {...stored.form, material: 'Gold', rim: 99, nameStyle: 'nope'}, edits: {zz: {photos: 'x'}, [keyA]: {photos: [{p: 9, inch: 1, x: 0, y: 0, w: 5, h: 5}], decos: []}}}}});
+    check('저장 값이 이상하면: 아는 값만 받고(재질), 못 쓰는 편집은 지우고 엔진 판으로 + 알림',
+      element('#fMat').value === 'Gold' && read('S.rim') === engine.COMPOSED_RIM_MM && read('S.nameStyle') === 'retro' &&
+      X().edited === false && X().sent.issues.length === 0 && element('#notes').innerHTML.includes('손 편집을 지금 배치에 쓸 수 없어'));
+    read('S.manual = false; localStorage.setItem("' + MKEY + '", "0"); initUnits(); compute()');
+    check('새 방식을 끄면 편집 표시·판이 없다 (예전 그대로)', X().board === null && X().sent === null && X().edited === false && read('shown(S.results[0]) === S.results[0].r'));
     saved.clear();
     read('S.busy = false');
   }

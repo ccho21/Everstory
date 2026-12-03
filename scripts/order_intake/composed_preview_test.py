@@ -865,6 +865,46 @@ console.log(JSON.stringify({ same: JSON.stringify(a) === JSON.stringify(b), shee
     write(os.path.join(order_u, "_board.json"), "{ 깨진 파일")
     chk("깨진 상태 파일은 {} 로 읽고 다음 저장이 새로 쓴다", cp.board_state(order_u) == {} and
         cp.save_board(projects, {"folder": "Order U EVS-9", "units": {"0": {"bases": []}}}) == {"version": 1, "units": {"0": {"bases": [], "main": ""}}})
+    # 화면 값·손 편집 판·연 시각 (P1) — 보낸 장만 바꾸고, 판은 만들기 요청과 같은 모양 검사
+    good_sheet = {"photos": [{"p": 0, "inch": 1.5, "x": 1.25, "y": 2, "w": 30.1, "h": 40.1, "junk": 1}],
+                  "decos": [{"deco": "HEART", "bubble": False, "x": 50, "y": 2, "w": 12.7, "h": 12.7},
+                            {"deco": "XOXO", "bubble": True, "sizeMm": 22, "x": 70, "y": 2, "w": 22, "h": 15}],
+                  "name": {"x": 0, "y": 60, "w": 60, "h": 16}, "name2": None, "extra": "x"}
+    form = {"material": "Gold", "sticker": "MIA", "choice": [{"style": "grid", "kind": "base", "seed": 0}], "photo": {}}
+    doc5 = cp.save_board(projects, {"folder": "Order U EVS-9", "units": {"0": {"bases": ["Order U EVS-9_01_BIG"], "main": "",
+        "form": form, "edits": {"1gvxwqvo67x": good_sheet}, "openedAt": "2026-12-03T09:00:00"}}})
+    u5 = doc5["units"]["0"]
+    chk("저장: 화면 값은 그대로 · 손 편집 판은 아는 키만 (박스·사진 번호·인치·데코) · 연 시각 + 처음 연 시각",
+        u5["form"] == form and list(u5["edits"]) == ["1gvxwqvo67x"] and
+        u5["edits"]["1gvxwqvo67x"]["photos"] == [{"x": 1.25, "y": 2, "w": 30.1, "h": 40.1, "p": 0, "inch": 1.5}] and
+        u5["edits"]["1gvxwqvo67x"]["decos"][1] == {"x": 70, "y": 2, "w": 22, "h": 15, "deco": "XOXO", "bubble": True, "sizeMm": 22} and
+        u5["edits"]["1gvxwqvo67x"]["name"] == {"x": 0, "y": 60, "w": 60, "h": 16} and u5["edits"]["1gvxwqvo67x"]["name2"] is None and
+        "extra" not in u5["edits"]["1gvxwqvo67x"] and u5["openedAt"] == u5["firstOpenedAt"] == "2026-12-03T09:00:00", u5)
+    doc6 = cp.save_board(projects, {"folder": "Order U EVS-9", "units": {"0": {"bases": [], "openedAt": "2026-12-04T10:00:00"}}})
+    u6 = doc6["units"]["0"]
+    chk("저장: 안 보낸 화면 값·편집은 그대로 · 연 시각은 새로, 처음 연 시각은 그대로",
+        u6["form"] == form and list(u6["edits"]) == ["1gvxwqvo67x"] and u6["openedAt"] == "2026-12-04T10:00:00" and
+        u6["firstOpenedAt"] == "2026-12-03T09:00:00" and u6["bases"] == [], u6)
+    doc7 = cp.save_board(projects, {"folder": "Order U EVS-9", "units": {"0": {"bases": [], "edits": {}, "form": {}}}})
+    chk("저장: 빈 편집을 보내면 지워진다 (처음 배치로)", "edits" not in doc7["units"]["0"] or doc7["units"]["0"]["edits"] == {}, doc7["units"]["0"])
+    edit_bad = [("편집이 목록", {"edits": []}), ("편집이 너무 많음", {"edits": {("k%d" % i): good_sheet for i in range(cp.BOARD_EDITS_MAX + 1)}}),
+                ("판 지문에 이상한 글자", {"edits": {"../x": good_sheet}}), ("판이 글자", {"edits": {"abc": "x"}}),
+                ("판에 스티커 없음", {"edits": {"abc": dict(good_sheet, photos=[])}}),
+                ("사진 번호가 시트 밖", {"edits": {"abc": dict(good_sheet, photos=[dict(good_sheet["photos"][0], p=cp.PER_SHEET)])}}),
+                ("사다리 밖 인치", {"edits": {"abc": dict(good_sheet, photos=[dict(good_sheet["photos"][0], inch=1.1)])}}),
+                ("자리 값이 글자", {"edits": {"abc": dict(good_sheet, photos=[dict(good_sheet["photos"][0], x="1")])}}),
+                ("데코 이름 이상", {"edits": {"abc": dict(good_sheet, decos=[dict(good_sheet["decos"][0], deco="../x")])}}),
+                ("기울인 자리", {"edits": {"abc": dict(good_sheet, photos=[dict(good_sheet["photos"][0], rot=5)])}}),
+                ("화면 값이 목록", {"form": []}), ("화면 값이 너무 큼", {"form": {"sticker": "x" * (cp.BOARD_FORM_MAX + 1)}}),
+                ("시각 모양 이상", {"openedAt": "어제"}), ("시각이 숫자", {"openedAt": 5})]
+    wrong, before_board = [], cp.board_state(order_u)
+    for label, extra in edit_bad:
+        try:
+            cp.save_board(projects, {"folder": "Order U EVS-9", "units": {"0": dict({"bases": []}, **extra)}})
+            wrong.append(label + " (통과됨)")
+        except ValueError:
+            pass
+    chk("이상한 화면 값·손 편집 %d가지는 거부 · 파일 그대로" % len(edit_bad), not wrong and cp.board_state(order_u) == before_board, "; ".join(wrong))
     st, res = post("/api/composed/board", {"folder": "Order U EVS-9", "units": {"0": {"bases": ["Order U EVS-9_01_BIG"], "main": ""}}})
     chk("저장 API: 200 + 적힌 상태", st == 200 and res.get("ok") and res["board"]["units"]["0"]["bases"] == ["Order U EVS-9_01_BIG"], res)
     st, res = post("/api/composed/board", {"folder": "Order U EVS-9", "units": {"x": {}}})

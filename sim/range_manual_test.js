@@ -228,6 +228,58 @@ console.log('\n══ 실행 인자 · 시트 나눔 ══');
   chk('폴더에 없는 사진', bad([{ bases: ['없는_99'], photos: ph }], '고른 사진 안에 없습니다'));
 }
 
+console.log('\n══ 손 편집 화면용 — 위반을 던지지 않고 조각별로 알려 준다 (lenient · _composedManualIssues, P1) ══');
+{
+  const e = engine([0.38, 0.78, 0.66, 0.85, 0.79, 0.89], { types: ['full', 'upper', 'face', 'face', 'upper', 'face'] });
+  const sheet = wire(P._composedManualSheet(e.res));
+  const strict = s => P._composedManualRes(wire(s), e.pairs, 0, W, H, G, e.extras());
+  const loose = s => P._composedManualRes(wire(s), e.pairs, 0, W, H, G, e.extras(), true);
+  const ok = loose(sheet);
+  chk('엔진 판: 위반 없음 · 지문은 엄격한 쪽과 같다', ok.issues.length === 0 && ok.sig === strict(sheet).sig && strict(sheet).issues === undefined);
+  // 스티커 하나를 옆 스티커 위로
+  const over = wire(sheet);
+  over.photos[1].x = over.photos[0].x + 1;
+  over.photos[1].y = over.photos[0].y + 1;
+  const r1 = loose(over);
+  const hit = r1.issues.filter(q => q.why === 'gap' && ((q.a.kind === 'photo' && q.a.index === 1) || (q.b.kind === 'photo' && q.b.index === 1)));
+  chk('겹친 스티커: 던지지 않고 걸린 짝을 알려 준다 (조각 종류·번호·이름)', r1.issues.length > 0 && hit.length > 0 &&
+      hit.some(q => [q.a, q.b].some(z => z.kind === 'photo' && z.index === 0)) && typeof hit[0].a.name === 'string' && r1.placed.length === sheet.photos.length,
+      JSON.stringify(r1.issues.slice(0, 2)));
+  chk('같은 판을 엄격하게 받으면 만들지 않는다 (Illustrator 쪽)', throwsWith(() => strict(over), '간격') === '');
+  // 시트 밖
+  const out = wire(sheet);
+  out.photos[0].x = -3;
+  const r2 = loose(out);
+  chk('시트 밖: why = out · 짝 없음', r2.issues.some(q => q.why === 'out' && q.a.kind === 'photo' && q.a.index === 0 && q.b === null));
+  chk('시트 밖도 엄격하게는 막는다', throwsWith(() => strict(out), '벗어남') === '');
+  // 데코·이름도 조각으로 잡힌다
+  const dn = wire(sheet);
+  if (dn.decos.length && dn.name) {
+    dn.decos[0].x = dn.name.x + 1;
+    dn.decos[0].y = dn.name.y + 1;
+    const r3 = loose(dn);
+    chk('데코를 이름 위로: 데코 0 과 이름이 짝', r3.issues.some(q => q.why === 'gap' &&
+      [q.a, q.b].some(z => z.kind === 'deco' && z.index === 0) && [q.a, q.b].some(z => z.kind === 'name')), JSON.stringify(r3.issues.slice(0, 2)));
+  } else chk('데코·이름 있는 판', false);
+  const all = P._composedManualIssues(r1, W, H, G), first = P._composedManualValidate(r1, W, H, G);
+  chk('위반 목록이 비어 있지 않으면 한 줄 검사도 이유를 준다 (같은 규칙)', all.length > 0 && first !== '' && P._composedManualValidate(ok, W, H, G) === '');
+  chk('모양이 틀린 값은 lenient 여도 던진다 (사다리 밖 인치)', throwsWith(() => { const b = wire(sheet); b.photos[0].inch = 1.1; loose(b); }, '사다리') === '');
+  // 손 편집으로 나올 수 있는 판 — 한 장 빼기 · 한 장 더(빈 곳) · 데코 그림 바꾸기 · 같은 데코 두 번
+  const ed = wire(sheet);
+  const dropAt = ed.photos.findIndex((x, i) => ed.photos.filter(y => y.p === x.p).length > 1);
+  const gone = ed.photos.splice(dropAt, 1)[0];
+  const style = P._nameStyle('retro');
+  ed.decos[0].deco = style.decoOrder.find(n => !ed.decos.some(d => d.deco === n) || true);
+  if (ed.decos[0].bubble) { ed.decos[0].bubble = false; delete ed.decos[0].sizeMm; const sz = P._composedDecoSizes(style, e.extras().decoPad / M)[0];
+    ed.decos[0].x += (ed.decos[0].w - sz) / 2; ed.decos[0].y += (ed.decos[0].h - sz) / 2; ed.decos[0].w = ed.decos[0].h = sz; }
+  if (ed.decos.length > 1 && !ed.decos[1].bubble) ed.decos[1].deco = ed.decos[0].deco;
+  const r4 = strict(ed);
+  chk('한 장 빼고 데코를 바꾼 판: 엄격하게도 통과 · 장수가 줄었다', r4.placed.length === sheet.photos.length - 1 &&
+      r4.counts[gone.p] === e.res.counts[gone.p] - 1 && r4.decos[0].payload.deco === ed.decos[0].deco && r4.sig !== ok.sig);
+  ed.photos.push(gone);
+  chk('뺀 자리에 다시 넣으면 원래 장수', strict(ed).placed.length === sheet.photos.length);
+}
+
 fs.rmSync(dir, { recursive: true, force: true });
 assert(before.equals(fs.readFileSync(SOURCE)), '소스가 바뀌었다');
 console.log(`\n${checks} 검사 통과 ✅  (소스 무변경 확인)`);

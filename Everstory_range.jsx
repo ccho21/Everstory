@@ -3231,7 +3231,9 @@
   // 셀 크기가 실제 칼선과 COMPOSED_MANUAL_SIZE_TOL_MM 안에서 다르면(칼선 캐시 없이 실루엣으로 어림한 미리보기) 받은 셀을
   // 그대로 쓰고 칼선을 그 안에 맞춘다 (res.approx). 더 다르면 가운데는 그대로 두고 실제 크기로 (res.resized — 간격 검사는 그대로).
   // extras = _composedPackExtras 결과 (hero · name2 · rimPt · nameStyle · decoPad · layout).
-  function _composedManualRes(sheet, pairsArg, mainIndex, binW, binH, gap, extras) {
+  // lenient = 주문 보드의 손 편집 화면용 — 간격·시트 밖 위반이 있어도 던지지 않고 res.issues 에 담아 돌려준다
+  // (화면이 빨갛게 표시하고 만들기를 막는다). Illustrator 는 lenient 없이 부른다 = 위반이면 만들지 않는다.
+  function _composedManualRes(sheet, pairsArg, mainIndex, binW, binH, gap, extras, lenient) {
     if (!pairsArg || pairsArg.length < 1 || pairsArg.length > COMPOSED_PER_SHEET) {
       throw new Error("Composed 시트 한 장의 사진은 1~" + COMPOSED_PER_SHEET + "장입니다 (지금 " + (pairsArg ? pairsArg.length : 0) + "장).");
     }
@@ -3360,10 +3362,55 @@
                 name2Missing: !!(name2 && !name2Box),
                 mainIndex: mainIndex, method: "manual", manual: true, resized: resized, approx: approx,
                 ms: new Date().getTime() - start };
-    var error = _composedManualValidate(res, binW, binH, gap);
-    if (error) throw new Error("넘겨받은 자리 검증 실패: " + error);
+    if (lenient) {
+      res.issues = _composedManualIssues(res, binW, binH, gap);
+    } else {
+      var error = _composedManualValidate(res, binW, binH, gap);
+      if (error) throw new Error("넘겨받은 자리 검증 실패: " + error);
+    }
     res.sig = _composedLayoutSig(res);
     return res;
+  }
+
+  // 받은 판의 박스 목록 — 사진(placed 순서) → 데코 → 이름 → 작은 이름. kind·index 로 화면이 어느 조각인지 안다.
+  function _composedManualBoxes(res) {
+    var boxes = [], i, a;
+    for (i = 0; i < res.placed.length; i++) {
+      a = res.placed[i];
+      boxes.push({ kind: "photo", index: i, x: a.x, y: a.y, w: a.w, h: a.h, name: a.payload.base + " " + a.inch + "\"" });
+    }
+    for (i = 0; i < res.decos.length; i++) {
+      a = res.decos[i];
+      boxes.push({ kind: "deco", index: i, x: a.x, y: a.y, w: a.w, h: a.h, name: "데코 " + a.payload.deco });
+    }
+    if (res.nameBox) boxes.push({ kind: "name", index: 0, x: res.nameBox.x, y: res.nameBox.y, w: res.nameBox.w, h: res.nameBox.h, name: "이름" });
+    if (res.name2Box) boxes.push({ kind: "name2", index: 0, x: res.name2Box.x, y: res.name2Box.y, w: res.name2Box.w, h: res.name2Box.h, name: "작은 이름" });
+    return boxes;
+  }
+
+  // 받은 판의 위반 전부 (_composedManualValidate 와 같은 규칙·같은 허용 오차 — 첫 위반에서 멈추지 않을 뿐).
+  // [{ why: "out" | "gap", a: { kind, index, name }, b: { kind, index, name } | null }].  비어 있으면 통과.
+  function _composedManualIssues(res, binW, binH, gap) {
+    var eps = 0.001 * MM_TO_PT, boxes = _composedManualBoxes(res), out = [], i, j, ba, bb, sepX, sepY;
+    for (i = 0; i < boxes.length; i++) {
+      ba = boxes[i];
+      if (!isFinite(ba.x) || !isFinite(ba.y) || !(ba.w > 0) || !(ba.h > 0) ||
+          ba.x < -eps || ba.y < -eps || ba.x + ba.w > binW + eps || ba.y + ba.h > binH + eps) {
+        out.push({ why: "out", a: { kind: ba.kind, index: ba.index, name: ba.name }, b: null });
+      }
+    }
+    for (i = 0; i < boxes.length; i++) {
+      for (j = 0; j < i; j++) {
+        ba = boxes[i];
+        bb = boxes[j];
+        sepX = ba.x + ba.w + gap <= bb.x + eps || bb.x + bb.w + gap <= ba.x + eps;
+        sepY = ba.y + ba.h + gap <= bb.y + eps || bb.y + bb.h + gap <= ba.y + eps;
+        if (!sepX && !sepY) {
+          out.push({ why: "gap", a: { kind: ba.kind, index: ba.index, name: ba.name }, b: { kind: bb.kind, index: bb.index, name: bb.name } });
+        }
+      }
+    }
+    return out;
   }
 
   // 받은 판 검사 — 시트 안 · 박스끼리 간격 (엔진 판의 _composedValidate 와 같은 간격 규칙, 계획 대조는 없다).

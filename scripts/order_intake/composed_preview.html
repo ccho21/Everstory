@@ -149,6 +149,24 @@
   .deco { position:absolute; display:flex; align-items:center; justify-content:center; line-height:1; }
   .deco img { width:100%; height:100%; object-fit:contain; display:block;
               filter:drop-shadow(0 0 .5px #d6336c) drop-shadow(0 0 .5px #d6336c); }
+  /* 손 편집 (새 방식, 2026-12-03) — 스티커·데코·이름을 끌어 옮긴다. 빨강 = 간격이 모자라거나 시트 밖 */
+  .body.edit [data-e] { cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none; }
+  .body.edit [data-e] img, .body.edit [data-e] i, .body.edit [data-e] b { -webkit-user-drag:none; pointer-events:none; }
+  .body.edit [data-e].pick { outline:2.5px solid #f08c00; outline-offset:2px; border-radius:2px; z-index:5; }
+  .body.edit [data-e].bad { outline:2px solid var(--err); outline-offset:1px; background:rgba(214,40,40,.14); border-radius:2px; }
+  .body.edit [data-e].bad.pick { outline-style:dashed; }
+  .body.edit [data-e].drag { cursor:grabbing; z-index:9; opacity:.88; }
+  .body.edit [data-e].swapto { outline:2px dashed var(--sel); outline-offset:2px; border-radius:2px; }
+  .ebar { margin-top:8px; font-size:12px; }
+  .erow { display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-top:5px; }
+  .erow .elab { color:var(--mut); min-width:62px; }
+  .erow .esel { color:var(--mut); }
+  .erow .esel.on { color:var(--fg); font-weight:600; }
+  .erow .sp { flex:1; }
+  .erow button { padding:2px 8px; font-size:12px; }
+  .epal button { padding:2px; width:30px; height:30px; background:#fff; display:flex; align-items:center; justify-content:center; }
+  .epal button img { max-width:24px; max-height:24px; display:block; pointer-events:none; }
+  .epal button.ph2 { background-size:contain; background-repeat:no-repeat; background-position:center; }
   /* 이름 스타일 고르기 — 버튼마다 그 스타일 글자 그림 */
   .nsty { display:flex; gap:5px; flex-wrap:wrap; }
   .nsty button { display:flex; align-items:center; gap:6px; padding:3px 9px 3px 5px; font-size:12.5px; }
@@ -359,7 +377,8 @@ let leaving = false;
 const S = { folder: "", data: null, pairs: [], main: "", rim: 1, sel: [], results: [], hero: null,
             blockers: [], busy: false, timer: 0, hot: -1,
             features: [], namePos: "auto", choice: [], geo: null, gen: 0, nameStyle: "", smallName: true, ribbon: "", art: {},
-            manual: false, unit: 0, unitState: [], saveTimer: 0 };
+            manual: false, unit: 0, unitState: [], saveTimer: 0,
+            edits: {}, undo: {}, pick: null, lastEdit: -1, k: 1, baseBlockers: [], baseNotes: [], openedAt: "" };
 // 배치 고르기는 서버가 그 값을 받을 때만 (예전 서버는 배치 선택을 버린다 — 그러면 미리보기와 다른 시트가 나온다).
 const hasLayouts = () => S.features.indexOf("layouts") >= 0;
 const hasSizes = () => S.features.indexOf("sizes") >= 0;
@@ -593,7 +612,13 @@ async function loadFolder(name, fresh) {
   } else if (S.main && !S.pairs.some(p => p.base === S.main)) {
     S.main = "";
   }
-  if (fresh) initUnits();
+  if (fresh) {
+    S.edits = {};
+    S.undo = {};
+    S.pick = null;
+    S.openedAt = stamp(new Date());
+    initUnits();
+  }
   paintOrderLines();
   buildList();
   compute();
@@ -703,6 +728,7 @@ function compute() {
   S.sel = sel;
   S.results = [];
   S.hero = null;
+  S.pick = null;            // 다시 계산하면 스티커 번호가 바뀐다
   const notes = [], blockers = [];
   if (sel.length) {
     let mainIdx = S.main ? sel.findIndex(p => p.base === S.main) : 0;
@@ -730,14 +756,8 @@ function compute() {
           item.layout = item.r.layout;
         } catch (e) { item.error = e.message; blockers.push("시트 " + (s + 1) + " 계산 실패: " + e.message); }
       }
-      // 새 방식 — 넘길 판(mm)과, Illustrator 가 그 판을 받아 만들 결과(같은 함수)를 미리 계산한다. 지문은 이 결과의 것을 보낸다.
-      if (item.r && manualOn()) {
-        try {
-          item.manual = E._composedManualSheet(item.r);
-          item.sent = E._composedManualRes(item.manual, item.eng, item.main, binW, binH, gapPt,
-                                           E._composedPackExtras(S.hero.spec, S.rim * M, item.layout, s));
-        } catch (e) { item.manual = item.sent = null; blockers.push("시트 " + (s + 1) + " 넘길 자리 확인 실패: " + e.message); }
-      }
+      // 새 방식 — 넘길 판(mm · 엔진 판 또는 손으로 고친 판)과, Illustrator 가 그 판을 받아 만들 결과(같은 함수)를 미리 계산한다.
+      applyBoard(item, s);
       S.results.push(item);
     });
     if (S.hero.skipped) notes.push(["warn", "스티커 이름: " + S.hero.skipped]);
@@ -795,9 +815,9 @@ function compute() {
   S.results.forEach((x, s) => {
     if (x.r && x.r.missing.length) notes.push(["warn", `시트 ${s + 1}: 자리가 없어 못 넣은 조각 ${x.r.missing.join(", ")} (크기를 줄여 넣지 않아요)`]);
   });
-  S.blockers = blockers;
-  $("#notes").innerHTML = blockers.map(t => `<li class="err">⛔ ${esc(t)}</li>`).join("") +
-    notes.map(([k, t]) => `<li class="${k}">${k === "info" ? "ℹ︎" : "⚠︎"} ${esc(t)}</li>`).join("");
+  S.baseBlockers = blockers;
+  S.baseNotes = notes;
+  paintNotes();
   updateList();
   renderSheets();
   renderSummary();
@@ -933,7 +953,7 @@ function picksHtml(x, s) {
 // 그림 이름 = 엔진이 고른 라이브러리 그룹(버블은 자리마다 색이 돈다 — 'LTR A PINK' → LTR_A_PINK) + 옆 장식(_L/_R).
 // 붙인 글자(_nameJoined — 작은 이름, 두 스타일 모두)는 이름 전체 칼선(분홍)을 SVG 필터로, 떨어진 글자는 글자마다 칼선.
 // 그림이 없으면 색 타일. nb = 이름 박스 (pt), padPt = 박스 안쪽 여백 (pt), id = 필터 id, k = px/mm, px = mm → "Npx".
-function nameBlockHtml(spec, nb, padPt, id, k, px, label) {
+function nameBlockHtml(spec, nb, padPt, id, k, px, label, mk) {
   const M = E.MM_TO_PT, st = E._nameStyle(spec.nameStyle), lib = libStem(st.letterLib), joined = E._nameJoined(spec);
   const pad = (padPt || 0) / M;
   const left = E.BODY_PADDING_X_MM + nb.x / M + pad, top = E.BODY_PADDING_Y_MM + nb.y / M + pad;
@@ -954,8 +974,8 @@ function nameBlockHtml(spec, nb, padPt, id, k, px, label) {
     (joined ? (spec.halo > 0 ? " (이름 통짜 · 흰 테두리 포함 · 칼선 1개)" : " (붙인 글자 · 칼선 = 글자 윤곽)") : " (떨어진 글자 · 글자마다 칼선)") +
     (tiles ? " — 그림이 없어 모양은 대략" : "");
   return (joined ? haloFilter(id, (spec.halo || 0) / M * k) : "") +
-    `<div class="nameblk ${joined ? "whole" : "cut"}" style="left:${px(left)};top:${px(top)};width:${px(spec.cellW / M)};` +
-    `height:${px(spec.cellH / M)}${joined ? `;filter:url(#${id})` : ""}" title="${esc(title)}">${body}</div>`;
+    `<div class="nameblk ${joined ? "whole" : "cut"}${mk ? mk.cls : ""}"${mk ? mk.attr : ""} style="left:${px(left)};top:${px(top)};width:${px(spec.cellW / M)};` +
+    `height:${px(spec.cellH / M)}${joined ? `;filter:url(#${id})` : ""}" title="${esc(title + (mk ? mk.tip : ""))}">${body}</div>`;
 }
 
 // 라이브러리 그룹 이름 → 미리보기 그림 이름 ('LTR A PINK' → LTR_A_PINK, templates/art_preview README).
@@ -977,13 +997,14 @@ function haloFilter(id, r) {
 }
 
 // 데코·말풍선 — 박스 안쪽 여백(pad, 버블)만큼 줄여 가운데에 맞춘다 (range.jsx _drawDecoSticker 와 같은 규칙).
-function decoHtml(d, px) {
+function decoHtml(d, px, mk) {
   const M = E.MM_TO_PT, st = E._nameStyle(d.payload.style), pad = (d.payload.pad || 0) / M;
   const src = st ? artUrl(libStem(st.decoLib), "DECO_" + d.payload.deco) : "";
   const w = d.w / M - 2 * pad, h = d.h / M - 2 * pad;
   const at = `left:${px(E.BODY_PADDING_X_MM + d.x / M + pad)};top:${px(E.BODY_PADDING_Y_MM + d.y / M + pad)};width:${px(w)};height:${px(h)}`;
-  if (src) return `<div class="deco" style="${at}" title="데코 ${esc(d.payload.deco)}"><img src="${src}" alt=""></div>`;
-  return `<div class="deco" style="${at};font-size:${px(Math.min(w, h) * 0.78)}" title="데코 ${esc(d.payload.deco)} (모양은 대략)">` +
+  const cls = mk ? mk.cls : "", attr = mk ? mk.attr : "", tip = mk ? esc(mk.tip) : "";
+  if (src) return `<div class="deco${cls}"${attr} style="${at}" title="데코 ${esc(d.payload.deco)}${tip}"><img src="${src}" alt=""></div>`;
+  return `<div class="deco${cls}"${attr} style="${at};font-size:${px(Math.min(w, h) * 0.78)}" title="데코 ${esc(d.payload.deco)} (모양은 대략)${tip}">` +
     `${DECO_EMOJI[d.payload.deco] || (d.payload.bubble ? "💬" : "✨")}</div>`;
 }
 
@@ -1018,6 +1039,7 @@ function renderSheets() {
     return;
   }
   const f = form(), M = E.MM_TO_PT, k = scaleFor(S.results.length);
+  S.k = k;
   const bodyW = E.COMPOSED_PREVIEW_BODY_MM[0], bodyH = E.COMPOSED_PREVIEW_BODY_MM[1];
   const padX = E.BODY_PADDING_X_MM, padY = E.BODY_PADDING_Y_MM;
   const px = mm => (mm * k).toFixed(2) + "px";
@@ -1030,44 +1052,54 @@ function renderSheets() {
       `${x.pairs.length} design(s)${S.results.length > 1 ? ` • sheet ${s + 1}/${S.results.length}` : ""}\n` +
       `Order: ${esc(f.order || "—")} | date: ${esc(f.date)}</span></div>`);
     const items = [];
-    if (x.r) {
-      for (const a of x.r.placed) {
-        const p = x.pairs[a.photo], rel = relOf(p), rim = (a.w - a.artW) / 2 / M;
+    // 새 방식이면 넘길 판(손으로 고친 것 포함)을 그린다 — 끄면 x.r 그대로.
+    const R = shown(x), edit = manualOn() && !!x.sent, bad = edit ? badSet(x) : null;
+    // 손 편집용 표시 — 조각 번호(data-e) · 고른 조각 · 간격 위반(빨강 + 누구와 걸렸는지)
+    const mark = (kind, i) => {
+      if (!edit) return { cls: "", attr: "", tip: "" };
+      const id = kind + ":" + i, pk = S.pick && S.pick.s === s && S.pick.kind === kind && S.pick.index === i;
+      return { cls: (pk ? " pick" : "") + (bad.has(id) ? " bad" : ""), attr: ` data-e="${id}"`,
+               tip: bad.has(id) ? " — ⛔ 간격 부족: " + bad.get(id).join(", ") : "" };
+    };
+    if (R) {
+      R.placed.forEach((a, i) => {
+        const p = x.pairs[a.photo], rel = relOf(p), rim = (a.w - a.artW) / 2 / M, mk = mark("photo", i);
         const ax = padX + a.x / M + rim, ay = padY + a.y / M + rim, aw = a.artW / M, ah = a.artH / M;
         const iw = aw / rel.relW, ih = ah / rel.relH;
-        items.push(`<div class="st${p.cutInfo ? "" : " approx"}" data-b="${S.pairs.indexOf(p)}" ` +
-          `style="left:${px(ax)};top:${px(ay)};width:${px(aw)};height:${px(ah)}" title="${esc(p.nn)} · ${a.inch}″${a.extra ? " · 빈틈 추가" : ""}">` +
+        items.push(`<div class="st${p.cutInfo ? "" : " approx"}${mk.cls}" data-b="${S.pairs.indexOf(p)}"${mk.attr} ` +
+          `style="left:${px(ax)};top:${px(ay)};width:${px(aw)};height:${px(ah)}" title="${esc(p.nn)} · ${a.inch}″${a.extra ? " · 빈틈 추가" : ""}${esc(mk.tip)}">` +
           `<i style="left:${px(-rel.relL * iw)};top:${px(-rel.relT * ih)};width:${px(iw)};height:${px(ih)};background-image:url('${thumbUrl(p)}')"></i>` +
           ribbonHtml(aw, ah, a.inch, px) + `</div>`);
+      });
+      if (R.nameBox && S.hero && S.hero.spec) items.push(nameBlockHtml(S.hero.spec, R.nameBox, R.namePad, "nh" + s, k, px, "", mark("name", 0)));
+      if (R.name2Box && R.name2Spec) {
+        items.push(nameBlockHtml(R.name2Spec, R.name2Box, R.name2Pad, "nh2_" + s, k, px, "작은 이름", mark("name2", 0)));
       }
-      if (x.r.nameBox && S.hero && S.hero.spec) items.push(nameBlockHtml(S.hero.spec, x.r.nameBox, x.r.namePad, "nh" + s, k, px));
-      if (x.r.name2Box && x.r.name2Spec) {
-        items.push(nameBlockHtml(x.r.name2Spec, x.r.name2Box, x.r.name2Pad, "nh2_" + s, k, px, "작은 이름"));
-      }
-      for (const d of x.r.decos) items.push(decoHtml(d, px));
+      R.decos.forEach((d, i) => items.push(decoHtml(d, px, mark("deco", i))));
     }
-    parts.push(`<div class="body" style="left:${px(bx)};top:${px(by)};width:${px(bodyW)};height:${px(bodyH)}">${items.join("")}</div>`);
+    parts.push(`<div class="body${edit ? " edit" : ""}" data-s="${s}" style="left:${px(bx)};top:${px(by)};width:${px(bodyW)};height:${px(bodyH)}">${items.join("")}</div>`);
     const paper = `<div class="paper" style="width:${px(bodyW + 2 * PAPER.pad)};height:${px(bodyH + PAPER.head + 2 * PAPER.pad)}">${parts.join("")}</div>`;
     let stats;
-    if (x.r) {
+    if (R) {
       const by2 = {};
-      x.r.placed.forEach(a => { by2[a.inch] = (by2[a.inch] || 0) + 1; });
+      R.placed.forEach(a => { by2[a.inch] = (by2[a.inch] || 0) + 1; });
       const ladder = E.COMPOSED_GRADES_IN.filter(g => by2[g]).map(g => `${g}″×${by2[g]}`).join(" · ");
-      stats = `<b>시트 ${s + 1}/${S.results.length}</b> · 사진 ${x.pairs.length}장 · 스티커 <b>${x.r.placed.length}장</b>` +
-        (x.r.extras ? ` (빈틈 추가 ${x.r.extras})` : "") + ` · 사진 면적 ${(x.r.evaluation.artFill * 100).toFixed(0)}%<br>${ladder}` +
-        (x.r.missing.length ? ` · <span class="miss">못 넣음 ${esc(x.r.missing.join(", "))}</span>` : "") +
+      stats = `<b>시트 ${s + 1}/${S.results.length}</b> · 사진 ${x.pairs.length}장 · 스티커 <b>${R.placed.length}장</b>` +
+        (R.extras ? ` (빈틈 추가 ${R.extras})` : "") + ` · 사진 면적 ${(R.evaluation.artFill * 100).toFixed(0)}%` +
+        (x.edited ? ` · <b>✎ 손으로 고침</b>` : "") + `<br>${ladder}` +
+        (R.missing.length ? ` · <span class="miss">못 넣음 ${esc(R.missing.join(", "))}</span>` : "") +
         (hasLayouts() && x.layout ? `<br>배치 ${esc(E._composedLayoutLabel(x.layout))}` : "") +
-        (ribbonOn() ? `<br>리본 띠 ${esc(E._composedRibbon(ribbonOn()).label)} · ${E._composedRibbonCount(ribbonOn(), x.r.placed)}장 (${E.COMPOSED_RIBBON_MIN_IN}″ 이상)` : "") +
-        (x.r.nameBox && S.hero && S.hero.spec ? `<br>이름 ${esc(E._nameStyle(S.hero.spec.nameStyle).label)} ` +
+        (ribbonOn() ? `<br>리본 띠 ${esc(E._composedRibbon(ribbonOn()).label)} · ${E._composedRibbonCount(ribbonOn(), R.placed)}장 (${E.COMPOSED_RIBBON_MIN_IN}″ 이상)` : "") +
+        (R.nameBox && S.hero && S.hero.spec ? `<br>이름 ${esc(E._nameStyle(S.hero.spec.nameStyle).label)} ` +
           `${(S.hero.spec.cellW / M).toFixed(1)}×${(S.hero.spec.cellH / M).toFixed(1)}mm` +
-          (x.r.name2Spec ? (x.r.name2Box ? ` + 작은 이름(${E._nameJoined(x.r.name2Spec) ? "붙인" : "떨어진"} 글자) ` +
-            `${(x.r.name2Spec.cellW / M).toFixed(1)}×${(x.r.name2Spec.cellH / M).toFixed(1)}mm` : ` · <span class="miss">작은 이름 자리 없음</span>`)
+          (R.name2Spec ? (R.name2Box ? ` + 작은 이름(${E._nameJoined(R.name2Spec) ? "붙인" : "떨어진"} 글자) ` +
+            `${(R.name2Spec.cellW / M).toFixed(1)}×${(R.name2Spec.cellH / M).toFixed(1)}mm` : ` · <span class="miss">작은 이름 자리 없음</span>`)
             : (S.hero.spec.smallName === false ? " · 작은 이름 뺌" : "")) +
-          ` · 데코 ${x.r.decos.length}개 (말풍선 ${x.r.bubbles || 0})` : "");
+          ` · 데코 ${R.decos.length}개 (말풍선 ${R.bubbles || 0})` : "");
     } else {
       stats = `<b>시트 ${s + 1}</b> · <span class="miss">${esc(x.error)}</span>`;
     }
-    const main = `<div style="width:${px(bodyW + 2 * PAPER.pad)}">${paper}<div class="stats">${stats}</div></div>`;
+    const main = `<div style="width:${px(bodyW + 2 * PAPER.pad)}">${paper}<div class="stats">${stats}</div>${edit ? editBarHtml(x, s) : ""}</div>`;
     return `<article class="sheet"><div class="sheetrow">${main}${picksHtml(x, s)}</div></article>`;
   }).join("");
   box.innerHTML = html;
@@ -1108,6 +1140,424 @@ function highlight(i, on) {
   document.querySelectorAll(`.st[data-b="${i}"]`).forEach(el => el.classList.add("hl"));
 }
 
+// ── 손 편집 (새 방식, 마스터 보드 P1 · 2026-12-03) ─────────────────────────────
+// 엔진이 만든 판(x.manual, mm)을 손으로 고친 사본을 S.edits[판 지문] 에 둔다. 판 지문 = 그 시트의 사진 + 엔진 판 전체 —
+// 사진·이름·배치 선택이 바뀌어 엔진 판이 달라지면 그 편집은 보이지 않고(엔진 판으로), 같은 설정으로 돌아오면 다시 보인다.
+// 고친 판은 받는 쪽과 같은 함수(_composedManualRes)로 다시 만들어 본다 — 간격·시트 밖 위반은 빨갛게 표시하고 만들기를 막는다
+// (자동으로 밀어내지 않는다 — 고쳐 놓은 다른 자리가 바뀌므로).
+const EDITS_MAX = 12, UNDO_MAX = 60;
+const r4 = v => Math.round(v * 10000) / 10000;
+const shown = x => (manualOn() && x.sent) ? x.sent : x.r;
+const stamp = d => { const z = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`; };
+function hash53(str) {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+const boardKey = x => hash53(JSON.stringify([x.pairs.map(p => p.base), x.manual, x.extras ? x.extras.nameStyle : ""]));
+
+// 시트 한 장의 넘길 판 — 엔진 판 또는 손으로 고친 판 → x.board (mm) · x.sent (받는 쪽이 만들 결과, 위반은 x.sent.issues).
+function applyBoard(x, s) {
+  x.manual = x.board = x.sent = null;
+  x.edited = false;
+  x.boardError = x.dropped = "";
+  if (!x.r || !manualOn()) return;
+  const g = S.geo;
+  x.extras = E._composedPackExtras(g.hero, g.rimPt, x.layout, s);
+  const build = sheet => E._composedManualRes(sheet, x.eng, x.main, g.binW, g.binH, g.gapPt, x.extras, true);
+  try { x.manual = E._composedManualSheet(x.r); }
+  catch (e) { x.boardError = e.message; return; }
+  x.key = boardKey(x);
+  const ed = S.edits[x.key];
+  if (ed) {
+    try { x.sent = build(ed); x.board = ed; x.edited = true; }
+    catch (e) { delete S.edits[x.key]; x.dropped = e.message; }
+  }
+  if (!x.sent) {
+    try { x.sent = build(x.manual); x.board = x.manual; }
+    catch (e) { x.manual = null; x.boardError = e.message; }
+  }
+}
+
+// 위반 조각 → 걸린 상대 이름들 ("photo:3" → ["데코 HEART", …]).
+function badSet(x) {
+  const m = new Map();
+  const add = (a, other) => { const k = a.kind + ":" + a.index; if (!m.has(k)) m.set(k, []); m.get(k).push(other ? other.name : "시트 밖"); };
+  ((x.sent && x.sent.issues) || []).forEach(q => { add(q.a, q.b); if (q.b) add(q.b, q.a); });
+  return m;
+}
+
+// 막는 것·알리는 것 — 계산이 만든 목록(S.baseBlockers · S.baseNotes)에 손 편집 쪽을 더해 그린다.
+function paintNotes() {
+  const blockers = S.baseBlockers.slice(), notes = S.baseNotes.slice();
+  if (manualOn()) S.results.forEach((x, s) => {
+    if (x.boardError) blockers.push("시트 " + (s + 1) + " 넘길 자리 확인 실패: " + x.boardError);
+    const n = badSet(x).size;
+    if (n) blockers.push(`시트 ${s + 1}: 간격이 모자라거나 시트 밖으로 나간 조각 ${n}개 (빨간 표시) — 옮기거나 줄이거나 빼세요.`);
+    if (x.dropped) notes.push(["warn", `시트 ${s + 1}: 저장해 둔 손 편집을 지금 배치에 쓸 수 없어 지웠어요 (${x.dropped})`]);
+    if (x.edited) notes.push(["info", `시트 ${s + 1}: 손으로 고친 배치예요 — 사진·이름·배치 선택을 바꾸면 엔진 배치로 돌아가요 (같은 설정으로 돌아오면 다시 보여요).`]);
+  });
+  S.blockers = blockers;
+  $("#notes").innerHTML = blockers.map(t => `<li class="err">⛔ ${esc(t)}</li>`).join("") +
+    notes.map(([k, t]) => `<li class="${k}">${k === "info" ? "ℹ︎" : "⚠︎"} ${esc(t)}</li>`).join("");
+}
+
+function refreshEdits() {
+  S.results.forEach((x, s) => applyBoard(x, s));
+  paintNotes();
+  renderSheets();
+  renderSummary();
+  renderOrder();
+  queueSaveUnit();
+}
+
+const binMm = () => [S.geo.binW / E.MM_TO_PT, S.geo.binH / E.MM_TO_PT];
+const draftOf = x => JSON.parse(JSON.stringify(x.board));
+function boxRef(board, pk) {
+  if (pk.kind === "photo") return board.photos[pk.index] || null;
+  if (pk.kind === "deco") return board.decos[pk.index] || null;
+  return (pk.kind === "name" ? board.name : pk.kind === "name2" ? board.name2 : null) || null;
+}
+function clampBox(b) {
+  const [W, H] = binMm();
+  b.x = r4(Math.min(Math.max(b.x, 0), Math.max(W - b.w, 0)));
+  b.y = r4(Math.min(Math.max(b.y, 0), Math.max(H - b.h, 0)));
+}
+function setSize(b, w, h) {         // 가운데는 그대로
+  const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+  b.w = r4(w);
+  b.h = r4(h);
+  b.x = cx - b.w / 2;
+  b.y = cy - b.h / 2;
+  clampBox(b);
+}
+
+// 고친 판을 넣는다 — 되돌리기용으로 직전 상태를 쌓고(null = 엔진 판), 다시 그린다.
+function commitEdit(s, board, pick) {
+  const x = S.results[s];
+  if (!x || !x.board) return;
+  const stack = S.undo[x.key] || (S.undo[x.key] = []);
+  stack.push(x.edited ? JSON.stringify(x.board) : null);
+  if (stack.length > UNDO_MAX) stack.shift();
+  delete S.edits[x.key];           // 맨 뒤로 (오래된 편집부터 버린다)
+  S.edits[x.key] = board;
+  const live = new Set(S.results.map(r => r.key)), keys = Object.keys(S.edits);
+  for (let i = 0; keys.length - i > EDITS_MAX && i < keys.length; i++) if (!live.has(keys[i])) delete S.edits[keys[i]];
+  S.pick = pick || null;
+  S.lastEdit = s;
+  say("");
+  refreshEdits();
+}
+function undoEdit(s) {
+  const x = S.results[s], stack = x && S.undo[x.key];
+  if (!x || !stack || !stack.length) return false;
+  const prev = stack.pop();
+  if (prev === null) delete S.edits[x.key];
+  else S.edits[x.key] = JSON.parse(prev);
+  S.pick = null;
+  refreshEdits();
+  return true;
+}
+function resetEdit(s) {              // 처음 배치로 = 엔진 판 (되돌리기로 다시 살릴 수 있다)
+  const x = S.results[s];
+  if (!x || !x.edited) return;
+  (S.undo[x.key] || (S.undo[x.key] = [])).push(JSON.stringify(x.board));
+  delete S.edits[x.key];
+  S.pick = null;
+  refreshEdits();
+}
+
+// 놓는 자리(조각 가운데)가 다른 사진·데코 박스 안이면 그 조각 — 자리를 바꾼다.
+function swapTarget(board, pk, cx, cy) {
+  if (pk.kind !== "photo" && pk.kind !== "deco") return null;
+  const hit = b => cx >= b.x && cx <= b.x + b.w && cy >= b.y && cy <= b.y + b.h;
+  for (let i = 0; i < board.photos.length; i++) if (!(pk.kind === "photo" && pk.index === i) && hit(board.photos[i])) return { kind: "photo", index: i };
+  for (let i = 0; i < board.decos.length; i++) if (!(pk.kind === "deco" && pk.index === i) && hit(board.decos[i])) return { kind: "deco", index: i };
+  return null;
+}
+// 옮기기 (mm). swap = 끌어서 놓았을 때만 — 다른 조각 위에 놓으면 두 조각의 가운데를 맞바꾼다 (크기는 각자 그대로).
+function moveItem(s, pk, dx, dy, swap) {
+  const x = S.results[s];
+  if (!x || !x.board || (!dx && !dy)) return;
+  const board = draftOf(x), b = boxRef(board, pk);
+  if (!b) return;
+  const t = swap ? swapTarget(board, pk, b.x + dx + b.w / 2, b.y + dy + b.h / 2) : null;
+  if (t) {
+    const o = boxRef(board, t), mc = [b.x + b.w / 2, b.y + b.h / 2], oc = [o.x + o.w / 2, o.y + o.h / 2];
+    b.x = oc[0] - b.w / 2; b.y = oc[1] - b.h / 2;
+    o.x = mc[0] - o.w / 2; o.y = mc[1] - o.h / 2;
+    clampBox(o);
+  } else {
+    b.x += dx;
+    b.y += dy;
+  }
+  clampBox(b);
+  commitEdit(s, board, { s, kind: pk.kind, index: pk.index });
+}
+
+const ladderAsc = () => E.COMPOSED_GRADES_IN.slice().sort((a, b) => a - b);
+function photoCell(x, p, inch) {     // 받는 쪽(_composedManualRes)과 같은 식 — 실제 칼선 비율 + 흰 테두리
+  const eng = x.eng[p];
+  return E._composedCell(eng.cutAspect > 0 ? eng.cutAspect : eng.aspect, inch, S.rim);
+}
+// 데코 — 그 이름 스타일의 표에 있는 크기만 (다른 크기는 Illustrator 가 받지 않는다).
+const decoStyle = x => (x.extras && x.extras.hero && x.extras.nameStyle) ? E._nameStyle(x.extras.nameStyle) : null;
+const decoPadMm = x => (x.extras && x.extras.hero && x.extras.decoPad > 0) ? x.extras.decoPad / E.MM_TO_PT : 0;
+function decoSizes(x, bubble) {
+  const st = decoStyle(x);
+  if (!st) return [];
+  return (bubble ? E.COMPOSED_BUBBLE_SIZES_MM.slice() : E._composedDecoSizes(st, decoPadMm(x))).sort((a, b) => a - b);
+}
+function decoBox(x, name, bubble, size) {
+  if (!bubble) return { w: size, h: size };
+  const st = decoStyle(x), asp = st && st.bubbleAspect ? st.bubbleAspect[name] : 0, pad = decoPadMm(x);
+  if (!(asp > 0)) return null;
+  return { w: (asp >= 1 ? size : size * asp) + 2 * pad, h: (asp >= 1 ? size / asp : size) + 2 * pad };
+}
+const decoSizeOf = (x, d) => { const sizes = decoSizes(x, d.bubble);
+  return d.bubble ? d.sizeMm : sizes.reduce((best, v) => Math.abs(v - d.w) < Math.abs(best - d.w) ? v : best, sizes[0]); };
+
+// 크기 한 칸 (dir +1 크게 · -1 작게) — 사진은 인치 사다리, 데코는 스타일 표. 가운데는 그대로.
+function resizeItem(s, pk, dir) {
+  const x = S.results[s];
+  if (!x || !x.board) return;
+  const board = draftOf(x), b = boxRef(board, pk);
+  if (!b) return;
+  if (pk.kind === "photo") {
+    const lad = ladderAsc(), i = lad.indexOf(b.inch) + dir;
+    if (i < 0 || i >= lad.length) return say(`${b.inch}″ 가 ${dir > 0 ? "가장 큰" : "가장 작은"} 크기예요.`, "err");
+    const cell = photoCell(x, b.p, lad[i]);
+    b.inch = lad[i];
+    setSize(b, cell.w, cell.h);
+  } else if (pk.kind === "deco") {
+    const sizes = decoSizes(x, b.bubble), i = sizes.indexOf(decoSizeOf(x, b)) + dir;
+    if (i < 0 || i >= sizes.length) return say(`${b.bubble ? "말풍선" : "데코"}는 ${sizes.join(" · ")}mm 크기만 있어요.`, "err");
+    const nb = decoBox(x, b.deco, b.bubble, sizes[i]);
+    if (!nb) return;
+    if (b.bubble) b.sizeMm = sizes[i];
+    setSize(b, nb.w, nb.h);
+  } else {
+    return say("이름은 옮기기만 돼요 (크기는 이름 스타일이 정해요).", "err");
+  }
+  commitEdit(s, board, { s, kind: pk.kind, index: pk.index });
+}
+
+function removeItem(s, pk) {
+  const x = S.results[s];
+  if (!x || !x.board) return;
+  const board = draftOf(x);
+  if (pk.kind === "photo" && board.photos[pk.index]) {
+    const p = board.photos[pk.index].p;
+    if (board.photos.filter(e => e.p === p).length <= 1) {
+      return say("이 사진의 마지막 한 장이에요 — 사진을 통째로 빼려면 왼쪽 목록에서 선택을 끄세요.", "err");
+    }
+    board.photos.splice(pk.index, 1);
+  } else if (pk.kind === "deco" && board.decos[pk.index]) {
+    board.decos.splice(pk.index, 1);
+  } else {
+    return say("이름은 여기서 못 빼요 — 왼쪽 '스티커 이름' · '작은 이름' 칸에서 정해요.", "err");
+  }
+  commitEdit(s, board, null);
+}
+
+// 빈 자리 찾기 — 1mm 눈금으로 훑어 다른 조각과 가장 넉넉하게 떨어진 곳 (간격 규칙과 같은 잣대: 가로·세로 중 큰 쪽).
+function freeSpot(board, w, h) {
+  const [W, H] = binMm(), gap = E.GAP_DEFAULT_MM + 0.01;
+  const boxes = board.photos.concat(board.decos, board.name ? [board.name] : [], board.name2 ? [board.name2] : []);
+  let best = null;
+  for (let y = 0; y <= H - h + 1e-6; y += 1) {
+    for (let x = 0; x <= W - w + 1e-6; x += 1) {
+      let clear = Infinity;
+      for (const b of boxes) {
+        const d = Math.max(Math.max(b.x - (x + w), x - (b.x + b.w)), Math.max(b.y - (y + h), y - (b.y + b.h)));
+        if (d < clear) clear = d;
+        if (clear < gap) break;
+      }
+      if (clear >= gap && (!best || clear > best.clear)) best = { x, y, clear };
+    }
+  }
+  return best ? { x: r4(best.x), y: r4(best.y), free: true } : { x: r4(Math.max(W - w, 0) / 2), y: r4(Math.max(H - h, 0) / 2), free: false };
+}
+
+// 사진 한 장 더 — 그 사진이 시트에서 쓰는 가장 작은 크기로 (inch 를 주면 그 크기부터). 자리가 없으면 한 칸씩 줄여 본다.
+function addPhoto(s, p, inch) {
+  const x = S.results[s];
+  if (!x || !x.board || !x.eng[p]) return;
+  const board = draftOf(x), lad = ladderAsc(), same = board.photos.filter(e => e.p === p);
+  if (board.photos.length >= E.COMPOSED_MANUAL_PHOTOS_MAX) return say("스티커가 너무 많아요.", "err");
+  let i = lad.indexOf(inch || (same.length ? Math.min(...same.map(e => e.inch)) : lad[0]));
+  if (i < 0) i = 0;
+  let cell = photoCell(x, p, lad[i]), at = freeSpot(board, cell.w, cell.h);
+  for (let j = i - 1; !at.free && j >= 0; j--) {
+    const c2 = photoCell(x, p, lad[j]), a2 = freeSpot(board, c2.w, c2.h);
+    if (a2.free) { i = j; cell = c2; at = a2; }
+  }
+  board.photos.push({ p, inch: lad[i], x: at.x, y: at.y, w: r4(cell.w), h: r4(cell.h) });
+  commitEdit(s, board, { s, kind: "photo", index: board.photos.length - 1 });
+  if (!at.free) say("빈 자리가 없어 가운데에 놓았어요 — 옮기거나 다른 스티커를 줄이거나 빼세요.", "err");
+}
+
+function addDeco(s, name, bubble, size) {
+  const x = S.results[s];
+  if (!x || !x.board) return;
+  const sizes = decoSizes(x, bubble);
+  if (!sizes.length) return say("스티커 이름이 없는 시트에는 데코를 넣지 않아요.", "err");
+  const board = draftOf(x);
+  if (board.decos.length >= E.COMPOSED_MANUAL_DECOS_MAX) return say("데코가 너무 많아요.", "err");
+  const sz = sizes.indexOf(size) >= 0 ? size : sizes[0], nb = decoBox(x, name, bubble, sz);
+  if (!nb) return;
+  const at = freeSpot(board, nb.w, nb.h), d = { deco: name, bubble: !!bubble, x: at.x, y: at.y, w: r4(nb.w), h: r4(nb.h) };
+  if (bubble) d.sizeMm = sz;
+  board.decos.push(d);
+  commitEdit(s, board, { s, kind: "deco", index: board.decos.length - 1 });
+  if (!at.free) say("빈 자리가 없어 가운데에 놓았어요 — 옮기거나 다른 스티커를 줄이거나 빼세요.", "err");
+}
+
+// 데코 그림 바꾸기 — 같은 이름 스타일 세트 안에서. 가운데·크기 칸은 그대로 (말풍선 ↔ 데코는 가장 작은 크기로).
+function changeDeco(s, pk, name, bubble) {
+  const x = S.results[s];
+  if (!x || !x.board) return;
+  const board = draftOf(x), d = board.decos[pk.index];
+  if (!d || (d.deco === name && !!d.bubble === !!bubble)) return;
+  const sizes = decoSizes(x, bubble), keep = !!d.bubble === !!bubble ? decoSizeOf(x, d) : sizes[0];
+  const sz = sizes.indexOf(keep) >= 0 ? keep : sizes[0], nb = decoBox(x, name, bubble, sz);
+  if (!nb) return;
+  d.deco = name;
+  d.bubble = !!bubble;
+  if (bubble) d.sizeMm = sz; else delete d.sizeMm;
+  setSize(d, nb.w, nb.h);
+  commitEdit(s, board, { s, kind: "deco", index: pk.index });
+}
+
+function dupItem(s, pk) {
+  const x = S.results[s], b = x && x.board && boxRef(x.board, pk);
+  if (!b) return;
+  if (pk.kind === "photo") addPhoto(s, b.p, b.inch);
+  else if (pk.kind === "deco") addDeco(s, b.deco, b.bubble, decoSizeOf(x, b));
+}
+
+// 시트 아래 편집 줄 — 고른 조각의 버튼 · 사진 넣기 · 데코 넣기/바꾸기.
+function editBarHtml(x, s) {
+  const R = x.sent, pk = S.pick && S.pick.s === s ? S.pick : null;
+  let text = "끌어서 옮겨요 · 다른 스티커 위에 놓으면 자리 바꿈 · 눌러서 고르면 버튼이 켜져요 (화살표 = 0.5mm, ⇧ = 2mm)";
+  let can = false, deco = false;
+  if (pk && pk.kind === "photo" && R.placed[pk.index]) {
+    const a = R.placed[pk.index];
+    text = `사진 ${x.pairs[a.photo].nn} · ${a.inch}″ · 이 사진 ${R.counts[a.photo]}장`;
+    can = true;
+  } else if (pk && pk.kind === "deco" && R.decos[pk.index]) {
+    const d = R.decos[pk.index], b = x.board.decos[pk.index];
+    text = `${d.payload.bubble ? "말풍선" : "데코"} ${d.payload.deco} · ${decoSizeOf(x, b)}mm`;
+    can = deco = true;
+  } else if (pk && (pk.kind === "name" || pk.kind === "name2")) {
+    text = (pk.kind === "name" ? "이름 스티커" : "작은 이름") + " — 옮기기만 돼요";
+  }
+  const dis = on => on ? "" : " disabled", undos = (S.undo[x.key] || []).length;
+  let h = `<div class="ebar" data-s="${s}"><div class="erow"><span class="esel${pk ? " on" : ""}">${esc(text)}</span></div>` +
+    `<div class="erow"><button type="button" data-ed="smaller"${dis(can)}>작게</button>` +
+    `<button type="button" data-ed="bigger"${dis(can)}>크게</button>` +
+    `<button type="button" data-ed="dup"${dis(can)}>한 장 더</button>` +
+    `<button type="button" data-ed="del"${dis(can)}>빼기</button><span class="sp"></span>` +
+    `<button type="button" data-ed="undo"${dis(undos > 0)} title="⌘Z">되돌리기</button>` +
+    `<button type="button" data-ed="reset"${dis(x.edited)} title="손으로 고친 것을 지우고 엔진 배치로">처음 배치로</button></div>` +
+    `<div class="erow epal"><span class="elab">사진 넣기</span>` +
+    x.pairs.map((p, i) => `<button type="button" class="ph2" data-addp="${i}" title="${esc(p.nn)} 한 장 더" style="background-image:url('${thumbUrl(p)}')"></button>`).join("") +
+    `</div>`;
+  const st = decoStyle(x);
+  if (st) {
+    const lib = libStem(st.decoLib);
+    const one = (name, bubble) => { const src = artUrl(lib, "DECO_" + name);
+      return `<button type="button" data-deco="${esc(name)}"${bubble ? ' data-bubble="1"' : ""} title="${bubble ? "말풍선" : "데코"} ${esc(name)}">` +
+        (src ? `<img src="${src}" alt="">` : esc(DECO_EMOJI[name] || (bubble ? "💬" : "✨"))) + `</button>`; };
+    h += `<div class="erow epal"><span class="elab">${deco ? "이 데코 바꾸기" : "데코 넣기"}</span>` +
+      (st.decoOrder || []).map(n => one(n, false)).join("") + (st.bubbleOrder || []).map(n => one(n, true)).join("") + `</div>`;
+  }
+  return h + "</div>";
+}
+
+function editBarClick(target, s) {
+  const pk = S.pick && S.pick.s === s ? S.pick : null;
+  const ed = target.closest("[data-ed]"), ap = target.closest("[data-addp]"), dc = target.closest("[data-deco]");
+  if (ed && !ed.disabled) {
+    const how = ed.dataset.ed;
+    if (how === "undo") undoEdit(s);
+    else if (how === "reset") resetEdit(s);
+    else if (!pk) return;
+    else if (how === "smaller") resizeItem(s, pk, -1);
+    else if (how === "bigger") resizeItem(s, pk, 1);
+    else if (how === "dup") dupItem(s, pk);
+    else if (how === "del") removeItem(s, pk);
+  } else if (ap) {
+    addPhoto(s, +ap.dataset.addp);
+  } else if (dc) {
+    if (pk && pk.kind === "deco") changeDeco(s, pk, dc.dataset.deco, dc.dataset.bubble === "1");
+    else addDeco(s, dc.dataset.deco, dc.dataset.bubble === "1");
+  }
+}
+
+// 끌기 — 누른 채 3px 넘게 움직이면 끌기, 아니면 고르기. 끄는 동안은 그 조각만 옮겨 그리고, 놓을 때 한 번 다시 계산한다.
+let DRAG = null;
+function editDown(e) {
+  if (!manualOn() || e.button !== 0 || e.target.closest(".ebar")) return;
+  const el = e.target.closest("[data-e]"), body = e.target.closest(".body.edit");
+  if (!el || !body) {
+    if (S.pick && e.target.closest(".paper")) { S.pick = null; renderSheets(); }
+    return;
+  }
+  const [kind, idx] = el.dataset.e.split(":"), s = +body.dataset.s;
+  DRAG = { el, body, s, pk: { s, kind, index: +idx }, x0: e.clientX, y0: e.clientY, moved: false };
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  e.preventDefault();
+}
+function editMove(e) {
+  if (!DRAG) return;
+  const dx = e.clientX - DRAG.x0, dy = e.clientY - DRAG.y0;
+  if (!DRAG.moved && Math.hypot(dx, dy) < 3) return;
+  DRAG.moved = true;
+  DRAG.el.classList.add("drag");
+  DRAG.el.style.transform = `translate(${dx}px,${dy}px)`;
+  const x = S.results[DRAG.s], b = x && x.board && boxRef(x.board, DRAG.pk);
+  DRAG.body.querySelectorAll(".swapto").forEach(n => n.classList.remove("swapto"));
+  const t = b ? swapTarget(x.board, DRAG.pk, b.x + b.w / 2 + dx / S.k, b.y + b.h / 2 + dy / S.k) : null;
+  const to = t && DRAG.body.querySelector(`[data-e="${t.kind}:${t.index}"]`);
+  if (to) to.classList.add("swapto");
+}
+function editUp(e) {
+  if (!DRAG) return;
+  const d = DRAG;
+  DRAG = null;
+  S.pick = d.pk;
+  if (!d.moved) return renderSheets();
+  moveItem(d.s, d.pk, (e.clientX - d.x0) / S.k, (e.clientY - d.y0) / S.k, true);
+}
+function editKey(e) {
+  if (!manualOn() || A.script !== "composed") return;
+  const tag = document.activeElement && document.activeElement.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "z") {
+    const s = S.pick ? S.pick.s : S.lastEdit;
+    if (s >= 0 && undoEdit(s)) e.preventDefault();
+    return;
+  }
+  const pk = S.pick;
+  if (!pk || e.metaKey || e.ctrlKey || e.altKey) return;
+  const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key], step = e.shiftKey ? 2 : 0.5;
+  if (dir) moveItem(pk.s, pk, dir[0] * step, dir[1] * step, false);
+  else if (e.key === "Delete" || e.key === "Backspace") removeItem(pk.s, pk);
+  else if (e.key === "Escape") { S.pick = null; renderSheets(); }
+  else if (e.key === "+" || e.key === "=") resizeItem(pk.s, pk, 1);
+  else if (e.key === "-" || e.key === "_") resizeItem(pk.s, pk, -1);
+  else return;
+  e.preventDefault();
+}
+
 // ── 만들기 ────────────────────────────────────────────────────
 async function make() {
   if (A.script !== "composed") return altMake();
@@ -1122,8 +1572,8 @@ async function make() {
     folder: S.folder, bases: S.sel.map(p => p.base), mainBase: S.main || "",
     nameText: f.name, stickerName: f.sticker, orderNumber: f.order, material: f.material, orderDate: f.date,
     cutMarginMm: S.rim, shotTypes,
-    expect: { sheets: S.results.map(x => x.pairs.map(p => p.base)), stickers: S.results.map(x => x.r ? x.r.placed.length : -1),
-              decos: S.results.map(x => x.r ? x.r.decos.map(d => d.payload.deco) : []) },
+    expect: { sheets: S.results.map(x => x.pairs.map(p => p.base)), stickers: S.results.map(x => shown(x) ? shown(x).placed.length : -1),
+              decos: S.results.map(x => shown(x) ? shown(x).decos.map(d => d.payload.deco) : []) },
   };
   if (hasSizes()) body.sizeRanges = sizeRanges;
   if (hasCounts()) body.maxCopies = maxCopies;
@@ -1137,7 +1587,8 @@ async function make() {
   }
   if (manualOn()) {
     // 시트마다 사진 목록 + 스티커·데코·이름 자리 (mm). 지문 = 받은 판의 지문 (Illustrator 가 같은 함수로 다시 계산한다).
-    body.manual = S.results.map(x => Object.assign({ bases: x.pairs.map(p => p.base), main: x.main }, x.manual));
+    // 손으로 고친 시트는 고친 판(x.board)이 나간다.
+    body.manual = S.results.map(x => Object.assign({ bases: x.pairs.map(p => p.base), main: x.main }, x.board));
     body.expect.sigs = S.results.map(x => x.sent ? x.sent.sig : "");
   }
   S.busy = true;
@@ -1229,6 +1680,8 @@ function wire() {
   });
   $("#sheets").addEventListener("mouseleave", () => highlight(-1, false));
   $("#sheets").addEventListener("click", e => {
+    const bar = e.target.closest(".ebar");
+    if (bar) { editBarClick(e.target, +bar.dataset.s); return; }
     const all = e.target.closest("[data-allstyle]");
     if (all) {
       const style = S.results[+all.dataset.allstyle].style;
@@ -1248,6 +1701,11 @@ function wire() {
     }
     compute();
   });
+  $("#sheets").addEventListener("pointerdown", editDown);
+  document.addEventListener("pointermove", editMove);
+  document.addEventListener("pointerup", editUp);
+  document.addEventListener("pointercancel", () => { if (DRAG) { DRAG = null; renderSheets(); } });
+  document.addEventListener("keydown", editKey);
   $("#fNamePos").addEventListener("click", e => {
     const b = e.target.closest("[data-pos]");
     if (!b) return;
@@ -1367,14 +1825,59 @@ function initUnits() {
     const sel = (sv && Array.isArray(sv.bases)) ? sv.bases.filter(b => have.has(b))
       : (us.length > 1 ? [] : S.pairs.filter(p => p.selected).map(p => p.base));
     const st = Object.assign({ sel, main: (sv && sel.indexOf(sv.main) >= 0) ? sv.main : "", smallName: true, rim: E.COMPOSED_RIM_MM,
-                               namePos: "auto", choice: [], sentAt: (sv && sv.sentAt) || "", savedKey: "" }, unitDefaults(u));
+                               namePos: "auto", choice: [], sentAt: (sv && sv.sentAt) || "", savedKey: "", edits: {}, photo: {} },
+                             unitDefaults(u), savedForm(sv && sv.form));
+    if (sv && sv.edits && typeof sv.edits === "object" && !Array.isArray(sv.edits)) st.edits = JSON.parse(JSON.stringify(sv.edits));
+    applyPhotoOpts(st);
     st.savedKey = unitKey(st);
     S.unitState.push(st);
   });
   applyUnit(0);
 }
 
-const unitKey = st => st.sel.join("|") + "#" + st.main;
+// 저장해 둔 화면 값 (재질·이름·스타일·배치 선택 …) — 아는 값만 받는다. 이 값이 그대로여야 엔진이 같은 판을 다시 만들고,
+// 그 판에 얹은 손 편집(st.edits)이 돌아온다.
+function savedForm(f) {
+  const out = {};
+  if (!f || typeof f !== "object") return out;
+  const styles = (E.COMPOSED_NAME_STYLES || []).map(x => x.key);
+  if (typeof f.sticker === "string") out.sticker = f.sticker;
+  if (E.MATERIAL_OPTIONS.indexOf(f.material) >= 0) out.material = f.material;
+  if (styles.indexOf(f.nameStyle) >= 0) out.nameStyle = f.nameStyle;
+  if (typeof f.smallName === "boolean") out.smallName = f.smallName;
+  if (f.ribbon === "" || (typeof f.ribbon === "string" && hasRibbon() && E._composedRibbon(f.ribbon))) out.ribbon = f.ribbon;
+  if (E.CUT_MARGIN_VALUES.indexOf(f.rim) >= 0) out.rim = f.rim;
+  if (["auto"].concat(E.COMPOSED_NAME_POSITIONS || []).indexOf(f.namePos) >= 0) out.namePos = f.namePos;
+  if (Array.isArray(f.choice)) out.choice = f.choice.map(c => (c && typeof c === "object" && E._composedStyleIndex(c.style) >= 0)
+    ? { style: c.style, kind: String(c.kind || "base"), seed: +c.seed || 0 } : null);
+  if (f.photo && typeof f.photo === "object") out.photo = f.photo;
+  return out;
+}
+// 사진마다 정한 값 (크기 범위 · 장수 상한 · 손으로 고른 종류) — 장에 딸려 저장했다가 그 장의 사진에 다시 입힌다.
+function photoOpts(bases) {
+  const out = {}, set = new Set(bases);
+  S.pairs.filter(p => set.has(p.base)).forEach(p => {
+    const o = {};
+    if (p.sizeMin != null) { o.sizeMin = p.sizeMin; o.sizeMax = p.sizeMax; }
+    if (p.maxCopies > 0) o.maxCopies = p.maxCopies;
+    if (!p.nameType && p.userType) o.userType = p.userType;
+    if (Object.keys(o).length) out[p.base] = o;
+  });
+  return out;
+}
+function applyPhotoOpts(st) {
+  const lad = E.COMPOSED_GRADES_IN, opts = st.photo || {};
+  S.pairs.forEach(p => {
+    const o = opts[p.base];
+    if (!o || typeof o !== "object" || st.sel.indexOf(p.base) < 0) return;
+    if (lad.indexOf(o.sizeMin) >= 0 && lad.indexOf(o.sizeMax) >= 0 && o.sizeMin <= o.sizeMax) { p.sizeMin = o.sizeMin; p.sizeMax = o.sizeMax; }
+    if (Number.isInteger(o.maxCopies) && o.maxCopies > 0 && o.maxCopies <= E.COMPOSED_COPIES_MAX) p.maxCopies = o.maxCopies;
+    if (!p.nameType && typeof o.userType === "string" && E._composedTypeIndex(o.userType) >= 0) p.userType = o.userType;
+  });
+}
+const formOf = st => ({ sticker: st.sticker, material: st.material, nameStyle: st.nameStyle, smallName: st.smallName, ribbon: st.ribbon,
+                        rim: st.rim, namePos: st.namePos, choice: st.choice, photo: st.photo || {} });
+const unitKey = st => JSON.stringify([st.sel, st.main, formOf(st), st.edits || {}]);
 
 function stashUnit() {
   const st = S.unitState[S.unit];
@@ -1382,7 +1885,7 @@ function stashUnit() {
   st.sel = S.pairs.filter(p => p.selected).map(p => p.base);
   st.main = S.main;
   Object.assign(st, { sticker: $("#fSticker").value, material: $("#fMat").value, nameStyle: S.nameStyle, smallName: S.smallName,
-                      ribbon: S.ribbon, rim: S.rim, namePos: S.namePos, choice: S.choice });
+                      ribbon: S.ribbon, rim: S.rim, namePos: S.namePos, choice: S.choice, edits: S.edits, photo: photoOpts(st.sel) });
 }
 
 function applyUnit(k) {
@@ -1394,7 +1897,8 @@ function applyUnit(k) {
   S.main = st.main;
   $("#fSticker").value = st.sticker;
   $("#fMat").value = st.material;
-  Object.assign(S, { nameStyle: st.nameStyle, smallName: st.smallName, ribbon: st.ribbon, rim: st.rim, namePos: st.namePos, choice: st.choice });
+  Object.assign(S, { nameStyle: st.nameStyle, smallName: st.smallName, ribbon: st.ribbon, rim: st.rim, namePos: st.namePos, choice: st.choice,
+                     edits: st.edits || (st.edits = {}), undo: {}, pick: null, lastEdit: -1 });
   paintRim();
   paintNamePos();
   paintSmall();
@@ -1477,7 +1981,7 @@ async function saveUnit(sent) {
     const st = S.unitState[k], mark = !!sent && k === S.unit;
     if (!st || (!mark && unitKey(st) === st.savedKey)) return;
     keys[k] = unitKey(st);
-    body.units[String(u.lineItem)] = { bases: st.sel, main: st.main, sent: mark };
+    body.units[String(u.lineItem)] = { bases: st.sel, main: st.main, sent: mark, form: formOf(st), edits: st.edits || {}, openedAt: S.openedAt };
   });
   if (!Object.keys(keys).length) return;
   try {

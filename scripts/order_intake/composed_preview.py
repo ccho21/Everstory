@@ -53,6 +53,10 @@ BUBBLE_SIZES_MM = (22, 19)                                         # COMPOSED_BU
 FEATURES = ("layouts", "sizes", "nameStyles", "counts", "smallName", "ribbon", "manual", "units")
 BOARD_FILE = "_board.json"                                         # 주문 폴더 안, 보드가 적는 작은 상태 파일 (2026-12-03)
 BOARD_BASES_MAX = 120
+BOARD_EDITS_MAX = 12                                               # 장마다 남기는 손 편집 판 수 (화면 EDITS_MAX)
+BOARD_FORM_MAX = 12000                                             # 화면 값(form) JSON 글자 수 상한
+BOARD_KEY_RE = re.compile(r"[0-9a-z]{1,16}")                       # 판 지문 (화면 hash53 → 36진수)
+BOARD_TIME_RE = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d")
 ORIG_EXTS = (".jpg", ".jpeg", ".png", ".heic", ".heif", ".tif", ".tiff", ".webp", ".psd")
 
 # 이름 글자·데코 미리보기 그림 (라이브러리 그룹을 투명 PNG 로 뽑은 것 — templates/art_preview/README.md).
@@ -391,8 +395,11 @@ _BOARD_LOCK = threading.Lock()
 def save_board(projects_dir, body):
     """화면이 보낸 상태 조각을 _board.json 에 합쳐 적는다 → 적힌 전체 상태. 값이 이상하면 ValueError.
 
-    body = { folder, units: { "<line item 번호>": { bases: [누끼 이름…], main: 누끼 이름 | "", sent: bool } } }.
+    body = { folder, units: { "<line item 번호>": { bases: [누끼 이름…], main: 누끼 이름 | "", sent: bool,
+             form?: { 화면 값 — 재질·이름·스타일·배치 선택 … }, edits?: { "<판 지문>": 손으로 고친 판 }, openedAt?: 시각 } } }.
     units 는 장 단위로 통째 바꾼다 (다른 장·다른 키는 그대로). 누끼 이름은 그 폴더에 실제로 있는 페어만 남긴다.
+    form·edits 는 보낸 장만 바꾼다 (안 보내면 적혀 있던 것 그대로). form 은 화면이 다시 읽을 때 아는 값만 고른다 — 여기서는 크기만 본다.
+    edits 의 판은 만들기 요청과 같은 모양 검사(_manual_sheet)를 거친다. openedAt = 이 화면을 연 시각 (구성 시간 재기 — S1).
     """
     if not isinstance(body, dict):
         raise ValueError("요청 형식이 이상해요.")
@@ -419,6 +426,27 @@ def save_board(projects_dir, body):
         entry = {"bases": picked, "main": main if main in picked else ""}
         if u.get("sent") is True:
             entry["sentAt"] = datetime.datetime.now().replace(microsecond=0).isoformat()
+        where = "%d장째" % (int(key) + 1)
+        form = u.get("form")
+        if form is not None:
+            if not isinstance(form, dict) or len(json.dumps(form, ensure_ascii=False)) > BOARD_FORM_MAX:
+                raise ValueError("화면 값이 이상해요 (%s)." % where)
+            entry["form"] = form
+        edits = u.get("edits")
+        if edits is not None:
+            if not isinstance(edits, dict) or len(edits) > BOARD_EDITS_MAX:
+                raise ValueError("손 편집 값이 이상해요 (%s)." % where)
+            entry["edits"] = {}
+            for ek, sheet in edits.items():
+                if not BOARD_KEY_RE.fullmatch(str(ek)) or not isinstance(sheet, dict):
+                    raise ValueError("손 편집 값이 이상해요 (%s)." % where)
+                entry["edits"][str(ek)] = _manual_sheet(sheet, "%s 손 편집" % where, PER_SHEET)
+        opened = u.get("openedAt")
+        if opened is not None:
+            if not isinstance(opened, str) or not BOARD_TIME_RE.fullmatch(opened):
+                raise ValueError("시각 값이 이상해요 (%s)." % where)
+            if opened:
+                entry["openedAt"] = opened
         clean[str(int(key))] = entry
     path = os.path.join(folder, BOARD_FILE)
     with _BOARD_LOCK:
@@ -426,8 +454,11 @@ def save_board(projects_dir, body):
         saved = doc.get("units") if isinstance(doc.get("units"), dict) else {}
         for key, entry in clean.items():
             old = saved.get(key) if isinstance(saved.get(key), dict) else {}
-            if "sentAt" not in entry and old.get("sentAt"):
-                entry["sentAt"] = old["sentAt"]          # 사진만 바꾼 저장은 '보냄' 기록을 지우지 않는다
+            for keep in ("sentAt", "form", "edits", "openedAt"):
+                if keep not in entry and old.get(keep):
+                    entry[keep] = old[keep]              # 안 보낸 것은 그대로 (사진만 바꾼 저장이 '보냄' 기록을 지우지 않는다)
+            if old.get("firstOpenedAt") or entry.get("openedAt"):
+                entry["firstOpenedAt"] = old.get("firstOpenedAt") or entry["openedAt"]
             saved[key] = entry
         doc["units"] = saved
         doc["version"] = 1
@@ -826,6 +857,53 @@ def _manual_box(raw, where):
     return out
 
 
+def _manual_sheet(sh, where, n_photos):
+    """시트 한 장의 자리 (스티커·데코·이름) 모양 검사 → { photos, decos, name, name2 }. 사진 번호는 0 ~ n_photos-1.
+
+    만들기 요청(_manual)과 주문 폴더에 남기는 손 편집(save_board)이 같이 쓴다.
+    """
+    photos = sh.get("photos")
+    if not isinstance(photos, list) or not 1 <= len(photos) <= MANUAL_PHOTOS_MAX:
+        raise ValueError("스티커가 없거나 너무 많아요 (%s)." % where)
+    ph = []
+    for i, e in enumerate(photos):
+        w2 = "%s 스티커 %d" % (where, i + 1)
+        box = _manual_box(e, w2)
+        p, inch, rot = e.get("p"), e.get("inch"), e.get("rot")
+        if isinstance(p, bool) or not isinstance(p, int) or not 0 <= p < n_photos:
+            raise ValueError("사진 번호가 이상해요 (%s)." % w2)
+        if isinstance(inch, bool) or not isinstance(inch, (int, float)) or inch not in GRADES_IN:
+            raise ValueError("크기가 사다리에 없어요 (%s): %s" % (w2, inch))
+        if rot is not None and (isinstance(rot, bool) or not isinstance(rot, (int, float)) or rot != 0):
+            raise ValueError("기울인 자리는 아직 못 만들어요 (%s)." % w2)
+        box.update({"p": p, "inch": inch})
+        ph.append(box)
+    decos = sh.get("decos") or []
+    if not isinstance(decos, list) or len(decos) > MANUAL_DECOS_MAX:
+        raise ValueError("데코 값이 이상해요 (%s)." % where)
+    dc = []
+    for i, e in enumerate(decos):
+        w2 = "%s 데코 %d" % (where, i + 1)
+        box = _manual_box(e, w2)
+        name, bubble = e.get("deco"), e.get("bubble", False)
+        if not isinstance(name, str) or not DECO_NAME_RE.fullmatch(name):
+            raise ValueError("데코 이름이 이상해요 (%s)." % w2)
+        if not isinstance(bubble, bool):
+            raise ValueError("데코 값이 이상해요 (%s)." % w2)
+        box.update({"deco": name, "bubble": bubble})
+        if bubble:
+            size = e.get("sizeMm")
+            if isinstance(size, bool) or not isinstance(size, (int, float)) or size not in BUBBLE_SIZES_MM:
+                raise ValueError("말풍선 크기가 이상해요 (%s): %s" % (w2, size))
+            box["sizeMm"] = size
+        dc.append(box)
+    out = {"photos": ph, "decos": dc, "name": None, "name2": None}
+    for k, label in (("name", "이름"), ("name2", "작은 이름")):
+        if sh.get(k) is not None:
+            out[k] = _manual_box(sh.get(k), "%s %s" % (where, label))
+    return out
+
+
 def _manual(raw, picked):
     """시트마다 넘길 자리 → 정리된 목록 (없으면 None = 예전 방식). 이상하면 ValueError.
 
@@ -857,45 +935,8 @@ def _manual(raw, picked):
         main = sh.get("main", 0)
         if isinstance(main, bool) or not isinstance(main, int) or not 0 <= main < len(names):
             raise ValueError("메인 사진 번호가 이상해요 (%s)." % where)
-        photos = sh.get("photos")
-        if not isinstance(photos, list) or not 1 <= len(photos) <= MANUAL_PHOTOS_MAX:
-            raise ValueError("스티커가 없거나 너무 많아요 (%s)." % where)
-        ph = []
-        for i, e in enumerate(photos):
-            w2 = "%s 스티커 %d" % (where, i + 1)
-            box = _manual_box(e, w2)
-            p, inch, rot = e.get("p"), e.get("inch"), e.get("rot")
-            if isinstance(p, bool) or not isinstance(p, int) or not 0 <= p < len(names):
-                raise ValueError("사진 번호가 이상해요 (%s)." % w2)
-            if isinstance(inch, bool) or not isinstance(inch, (int, float)) or inch not in GRADES_IN:
-                raise ValueError("크기가 사다리에 없어요 (%s): %s" % (w2, inch))
-            if rot is not None and (isinstance(rot, bool) or not isinstance(rot, (int, float)) or rot != 0):
-                raise ValueError("기울인 자리는 아직 못 만들어요 (%s)." % w2)
-            box.update({"p": p, "inch": inch})
-            ph.append(box)
-        decos = sh.get("decos") or []
-        if not isinstance(decos, list) or len(decos) > MANUAL_DECOS_MAX:
-            raise ValueError("데코 값이 이상해요 (%s)." % where)
-        dc = []
-        for i, e in enumerate(decos):
-            w2 = "%s 데코 %d" % (where, i + 1)
-            box = _manual_box(e, w2)
-            name, bubble = e.get("deco"), e.get("bubble", False)
-            if not isinstance(name, str) or not DECO_NAME_RE.fullmatch(name):
-                raise ValueError("데코 이름이 이상해요 (%s)." % w2)
-            if not isinstance(bubble, bool):
-                raise ValueError("데코 값이 이상해요 (%s)." % w2)
-            box.update({"deco": name, "bubble": bubble})
-            if bubble:
-                size = e.get("sizeMm")
-                if isinstance(size, bool) or not isinstance(size, (int, float)) or size not in BUBBLE_SIZES_MM:
-                    raise ValueError("말풍선 크기가 이상해요 (%s): %s" % (w2, size))
-                box["sizeMm"] = size
-            dc.append(box)
-        sheet = {"bases": names, "main": main, "photos": ph, "decos": dc, "name": None, "name2": None}
-        for k, label in (("name", "이름"), ("name2", "작은 이름")):
-            if sh.get(k) is not None:
-                sheet[k] = _manual_box(sh.get(k), "%s %s" % (where, label))
+        sheet = {"bases": names, "main": main}
+        sheet.update(_manual_sheet(sh, where, len(names)))
         out.append(sheet)
     missing = [b for b in picked if b not in seen]
     if missing:
