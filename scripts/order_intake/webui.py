@@ -658,6 +658,33 @@ def act_pdf_open(body):
     return 200, {"ok": True}
 
 
+def act_sheet_open(body):
+    """PDF 칸의 '.ai 열기' · '폴더' — 시트를 Illustrator(2026)로 열거나, 그 주문의 03_output 을 Finder 로 연다."""
+    what = str(body.get("what") or "")
+    if what == "folder":
+        folder = find_folder(str(body.get("name") or ""))
+        out_dir = os.path.join(folder, "03_output") if folder else ""
+        if not out_dir or not os.path.isdir(out_dir):
+            return 400, {"error": "시트 폴더(03_output)가 없어요."}
+        cmd = ["open", out_dir]
+    elif what == "ai":
+        out_dir, files = _sheet_paths(str(body.get("name") or ""), [body.get("file")])
+        if not files:
+            return 400, {"error": "시트를 못 찾았어요."}
+        path = os.path.join(out_dir, files[0])
+        cmd = ["open", "-a", ILLUSTRATOR_APP, path] if os.path.isdir(ILLUSTRATOR_APP) else ["open", path]
+    else:
+        return 400, {"error": "무엇을 열지 모르겠어요."}
+    if DRY_LAUNCH_DIR:
+        # 개발용 (--dry-launch) — 앱을 띄우지 않고 실행할 명령만 남긴다.
+        os.makedirs(DRY_LAUNCH_DIR, exist_ok=True)
+        with open(os.path.join(DRY_LAUNCH_DIR, "open_%d.json" % int(time.time() * 1000)), "w", encoding="utf-8") as f:
+            json.dump({"open": cmd}, f, ensure_ascii=False, indent=1)
+    else:
+        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return 200, {"ok": True}
+
+
 PRINT_REPEAT_SEC = 10.0     # 같은 시트를 연달아 누르면 한 번만 보낸다 (용지 두 장이 나가지 않게)
 PRINTER_CHECK_SEC = 30.0    # 프린터가 등록돼 있는지 다시 보는 간격 (시트 목록은 3초마다 읽는다)
 _LAST_PRINT = {}            # 시트 경로 -> 보낸 시각
@@ -1021,11 +1048,13 @@ function pdfRow() {
   const body = !fs ? "시트 목록을 읽는 중…" : (!fs.length ? "03_output 에 .ai 시트가 없어요." :
     fs.map(f => `<label><input type="checkbox" data-pdffile="${esc(f.file)}" ${PDF.sel.has(f.file) ? "checked" : ""}>
       <span class="f">${esc(f.file)}</span><span class="t">${esc(f.at)}</span>
-      ${f.pdf === "ok" ? `<span class="ok">PDF ${esc(f.pdfAt)}</span> <button class="mini" data-pdfopen="${esc(f.file)}">열기</button>` + printBit(f)
+      <button class="mini" data-aiopen="${esc(f.file)}" title="이 시트를 Illustrator 로 연다">.ai 열기</button>
+      ${f.pdf === "ok" ? `<span class="ok">PDF ${esc(f.pdfAt)}</span> <button class="mini" data-pdfopen="${esc(f.file)}" title="이 PDF 를 Acrobat 으로 연다">PDF 열기</button>` + printBit(f)
         : (f.pdf === "stale" ? `<span class="stale" title=".ai 를 PDF 뒤에 다시 저장했어요 — 다시 내보내세요">PDF 낡음 ${esc(f.pdfAt)}</span>` : `<span class="t">PDF 없음</span>`)}</label>`).join(""));
   return `<tr class="pdf"><td colspan="${COLS}"><b>인쇄용 PDF</b> — Illustrator 에서 다듬고 <b>저장한</b> 시트를 고르세요 (칼선 레이어만 끄고 같은 폴더에 저장).
     <div class="pdfbox">${body}</div>
     <div class="pdfbar"><button class="mini" data-pdfgo="1" ${PDF.sel.size && !PDF.busy ? "" : "disabled"}>고른 ${PDF.sel.size}개 PDF 로 내보내기</button>
+      <button class="mini" data-sheetfolder="1" title="이 주문의 03_output 폴더를 Finder 로 연다">폴더</button>
       <button class="mini" data-pdf="${esc(PDF.name)}">닫기</button>
       <span>${PDF.busy ? "Illustrator 가 저장하는 중 — 다 되면 Acrobat 으로 열려요."
         : (PDF.print && PDF.print.ready ? "인쇄 설정: " + esc(PDF.print.summary) : "")}</span></div></td></tr>`;
@@ -1077,6 +1106,9 @@ $("#rows").onclick = async e => {
   if (pb) { pdfToggle(pb.dataset.pdf); return; }
   const po = e.target.closest("button[data-pdfopen]");
   if (po) { const r = await api("/api/pdfopen", {name: PDF.name, file: po.dataset.pdfopen}); if (r.error) say(r.error); return; }
+  const ao = e.target.closest("button[data-aiopen]");
+  if (ao) { e.preventDefault(); const r = await api("/api/sheetopen", {name: PDF.name, what: "ai", file: ao.dataset.aiopen}); if (r.error) say(r.error); return; }
+  if (e.target.closest("button[data-sheetfolder]")) { const r = await api("/api/sheetopen", {name: PDF.name, what: "folder"}); if (r.error) say(r.error); return; }
   const pp = e.target.closest("button[data-pdfprint]");
   if (pp) { e.preventDefault(); PDF.ask = pp.dataset.pdfprint; render(lastRows); return; }
   if (e.target.closest("button[data-pdfprintno]")) { e.preventDefault(); PDF.ask = ""; render(lastRows); return; }
@@ -1360,6 +1392,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(*act_pdf_open(body))
         elif route == "/api/print":
             return self._json(*act_print(body))
+        elif route == "/api/sheetopen":
+            return self._json(*act_sheet_open(body))
         elif route == "/api/seen":
             with STATE.lock:
                 STATE.fresh = []

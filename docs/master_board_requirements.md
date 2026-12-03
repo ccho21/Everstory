@@ -345,3 +345,17 @@ P0·P1 이 S1·S2 에 가장 크게 듣는다 (30분의 대부분이 Illustrator
   - **위치** — 등록 마크가 종이에서 같은 자리에 찍히는지 (컷이 맞는지).
 - 안 한 것: 재질별로 모아 한 번에 보내기 · 인쇄 뒤 자동 체크 · 프린터 상태(용지 없음·잉크)를 보드에 보여 주기.
 
+### 시트 열기 버튼 · Info 레이어 잠금 (2026-12-03)
+
+사용자 12-03: "반대로 아크로뱃을 열게끔 하는 그런 기능은 없나? .ai 파일이라던가 .pdf 파일들이 output 에 있을 텐데, 그것들을 여는 방법" · "illustrator 만들기 해서 일러스트를 만들고 나면 info layer 가 unlock 되어 있는데, 그것도 lock 해서 받자."
+
+- **열기 (보드 PDF 칸)** — 시트 줄마다 `.ai 열기`(그 시트를 Illustrator 2026 으로 — `ILLUSTRATOR_APP`, 없으면 기본 앱) · PDF 가 있으면 `PDF 열기`(Acrobat — 전부터 있던 `열기`, 이름만 바꿈) · 아래 줄에 `폴더`(그 주문의 `03_output` 을 Finder 로).
+  PDF 로 내보내면 Acrobat 이 저절로 열리는 것은 그대로다. 서버는 그 폴더에 실제로 있는 `.ai` 이름만 받는다.
+  검사: `progress_test.py` (98, 열기 5) · `composed_ui_test.js` (151, 열기 2) · 시험용 보드 화면에서 버튼 확인(앱을 안 띄우는 모드 — 넘길 명령만 확인).
+- **Info 레이어 잠금** — `Everstory_range.jsx` 가 저장 직전에 `info` 레이어를 잠근다 (`_lockInfoLayer` — 이름 대소문자 무시, 다른 레이어는 그대로). 헤더 글자 주입 같은 스크립트 일은 저장 전에 끝난다.
+  템플릿(.ait)의 Info 가 처음부터 풀려 있어서 지금까지 풀린 채로 나왔다 (스크립트가 푼 것이 아니다). Regmark 는 템플릿에서 이미 잠겨 있다.
+  Illustrator 2026 실행 확인: 만든 직후·다시 열었을 때 모두 `Info: locked` · KissCut·PrintData 는 풀림 · 잠긴 레이어 안을 스크립트로 고치려 하면 "Target layer cannot be modified".
+  **운영 스크립트(main)에도 넣었다** (Composed 시트는 운영 보드에서 만든다 — .jsx 는 실행할 때마다 읽으므로 보드를 다시 켤 필요 없다).
+  범위 = Composed(range) 만. mixed · Christmas · Special Day · Ring 은 그대로 (같은 한 줄을 넣을 수 있다 — 사용자 확인 뒤).
+  검사: `sim/range_output_test.js` (42 — 잠근 뒤 저장 · Info 만).
+

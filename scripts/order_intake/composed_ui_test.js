@@ -742,6 +742,12 @@ p=Rows(); p.feed(sys.stdin.read()); print(json.dumps({'tags':p.tags,'cells':p.ce
   page = draw(board.rowsIn);
   check('고른 것이 없으면 내보내기 버튼이 꺼진다', /data-pdfgo="1" disabled/.test(page));
   check('주문 선택(받기·라벨)은 PDF 칸의 체크를 세지 않는다', boardScript.includes('input:checked:not([data-pdffile])'));
+  // 열기 버튼 — 시트마다 .ai 열기 · PDF 가 있으면 PDF 열기 · 아래 줄에 폴더
+  check('시트 줄마다 .ai 열기(Illustrator) · PDF 가 있는 줄에 PDF 열기(Acrobat) · 폴더 버튼',
+    (page.match(/data-aiopen="/g) || []).length === 3 && page.includes('>.ai 열기</button>') && page.includes('>PDF 열기</button>') &&
+    (page.match(/data-sheetfolder="1"/g) || []).length === 1 && page.includes('data-aiopen="20261201_100000_&lt;b&gt;.ai"'));
+  check('열기는 /api/sheetopen 으로 (시트 = ai · 폴더 = folder)', boardScript.includes('{name: PDF.name, what: "ai", file: ao.dataset.aiopen}') &&
+    boardScript.includes('{name: PDF.name, what: "folder"}'));
   // 인쇄 버튼 — PDF 가 있는 시트만 · 누르면 용지를 한 번 더 묻는다 · 보낸 시각
   check('서버가 인쇄 설정을 알려 주기 전에는 인쇄 버튼이 없다', !page.includes('data-pdfprint'));
   vm.runInContext('PDF.print = {ready: true, printer: "EPSON_X", summary: "A4 · Glossy · Best"}; PDF.material = "White <Matte>"', board);

@@ -346,6 +346,36 @@ try:
         webui.launch_illustrator, webui.open_pdf, webui.threading.Thread = real_launch, real_open, real_thread
         webui.STATE.rows = []
 
+    print("\n══ 시트 열기 — .ai 는 Illustrator 2026 으로 · 폴더는 Finder 로 ══")
+    ran = []
+    real_popen, real_ai, real_dry = webui.subprocess.Popen, webui.ILLUSTRATOR_APP, webui.DRY_LAUNCH_DIR
+    webui.subprocess.Popen = lambda cmd, **kw: ran.append(cmd)
+    webui.DRY_LAUNCH_DIR = ""
+    webui.STATE.rows = [{"name": "#PDF", "folderPath": pd}]
+    try:
+        webui.ILLUSTRATOR_APP = pd                     # 있는 폴더 = 2026 이 깔려 있는 경우
+        code, out = webui.act_sheet_open({"name": "#PDF", "what": "ai", "file": "20261203_090000_COMPOSED_sheet01.ai"})
+        chk(".ai 열기 = Illustrator 2026 으로 그 시트를", code == 200
+            and ran == [["open", "-a", pd, os.path.join(od, "20261203_090000_COMPOSED_sheet01.ai")]], ran)
+        webui.ILLUSTRATOR_APP = os.path.join(root, "없는 앱.app")
+        webui.act_sheet_open({"name": "#PDF", "what": "ai", "file": "20261203_090000_COMPOSED_sheet01.ai"})
+        chk("2026 이 없으면 기본 앱으로", ran[-1] == ["open", os.path.join(od, "20261203_090000_COMPOSED_sheet01.ai")], ran[-1])
+        code, out = webui.act_sheet_open({"name": "#PDF", "what": "folder"})
+        chk("폴더 = 그 주문의 03_output", code == 200 and ran[-1] == ["open", od], ran[-1])
+        n = len(ran)
+        chk("그 폴더에 없는 파일·경로 조각·.pdf·모르는 주문·모르는 종류는 거절 (아무것도 안 연다)",
+            webui.act_sheet_open({"name": "#PDF", "what": "ai", "file": "../../x.ai"})[0] == 400
+            and webui.act_sheet_open({"name": "#PDF", "what": "ai", "file": "20261201_100000_COMPOSED_sheet01.pdf"})[0] == 400
+            and webui.act_sheet_open({"name": "#없음", "what": "ai", "file": "20261203_090000_COMPOSED_sheet01.ai"})[0] == 400
+            and webui.act_sheet_open({"name": "#없음", "what": "folder"})[0] == 400
+            and webui.act_sheet_open({"name": "#PDF", "what": "rm"})[0] == 400 and len(ran) == n)
+        webui.DRY_LAUNCH_DIR = os.path.join(root, "dry_open")
+        chk("개발용 --dry-launch: 앱을 안 띄우고 명령만 남긴다", webui.act_sheet_open({"name": "#PDF", "what": "folder"})[0] == 200
+            and len(ran) == n and len(os.listdir(webui.DRY_LAUNCH_DIR)) == 1)
+    finally:
+        webui.subprocess.Popen, webui.ILLUSTRATOR_APP, webui.DRY_LAUNCH_DIR = real_popen, real_ai, real_dry
+        webui.STATE.rows = []
+
     print("\n══ 시트 인쇄 — PDF 를 프린터로 바로 (Acrobat 인쇄 창 없이) ══")
     sp, sent = webui.sheet_print, []
     prof = {"version": 1, "printer": "TESTPRN", "summary": {"paper": "A4", "mediaType": "Glossy", "quality": "Best"},
