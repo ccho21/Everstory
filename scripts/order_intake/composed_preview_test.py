@@ -258,6 +258,11 @@ console.log(JSON.stringify({ same: JSON.stringify(a) === JSON.stringify(b), shee
     name_block = re.search(r"var COMPOSED_NAME_STYLES = \[(.*?)\n  \];", src, re.S).group(1)
     name_styles = re.findall(r'\{ key: "(\w+)"', name_block)
     chk("이름 스타일 키", tuple(name_styles) == cp.NAME_STYLE_KEYS, name_styles)
+    ribbon_block = re.search(r"var COMPOSED_RIBBONS = \[(.*?)\n  \];", src, re.S).group(1)
+    ribbons = re.findall(r'\{ key: "([a-z]+)".*?art: "([A-Z_0-9]+)"', ribbon_block)
+    chk("리본 띠 키 = range.jsx COMPOSED_RIBBONS · 그림이 art_preview 에 있다",
+        tuple(k for k, _ in ribbons) == cp.RIBBON_KEYS and
+        all(cp.art_file("ribbon_art_v1", a) for _, a in ribbons), ribbons)
     copies_max = int(re.search(r"var COMPOSED_COPIES_MAX = (\d+);", src).group(1))
     chk("장수 상한 최대값", copies_max == cp.COPIES_MAX, copies_max)
 
@@ -409,7 +414,7 @@ console.log(JSON.stringify({ same: JSON.stringify(a) === JSON.stringify(b), shee
         "material": "Gold", "stickerName": "LUCKY", "nameStyle": "bubble", "noName": False, "notes": ["재질: SKU 에서 못 읽음"], "orderFrom": "job",
         "pack": "NAME", "photosOrdered": 5, "sheets": 1, "quantity": 2, "extraSheets": 3, "options": [
             {"key": "Extra sheets", "value": "Add 3 extra print"},
-            {"key": "Special instructions", "value": " <keep & show> "}], "specialDay": None}, pre)
+            {"key": "Special instructions", "value": " <keep & show> "}], "specialDay": None, "xmas": None}, pre)
     cases = [("Sanvi EVS-0000", ("EVS-0000", "Sanvi")), ("Jennifer Lee EVS-1008 (test)", ("EVS-1008", "Jennifer Lee (test)")),
              ("#evs-12 Kim", ("EVS-12", "Kim")), ("하린", ("", "하린")), ("Mary-Jane Park", ("", "Mary-Jane Park")),
              (NFD_HARIN + " EVS-2001", ("EVS-2001", "하린")), ("EVS-1 EVS-1100", ("EVS-1100", "EVS-1"))]
@@ -465,13 +470,24 @@ console.log(JSON.stringify({ same: JSON.stringify(a) === JSON.stringify(b), shee
     chk("디자인이 안 좁혀진 Special Day 주문은 넘기지 않는다 (운영자가 고름 · 이유는 notes)",
         cp.order_prefill(order_h)["specialDay"] is None and cp.order_prefill(order_h)["notes"] == ["디자인: line item 마다 다름"])
     chk("일반 주문은 specialDay 없음", cp.order_prefill(empty)["specialDay"] is None)
+    # Santa Photo 주문 (intake job.xmas, 2026-11-28) — 스타일만 넘긴다 (리본·스크립트는 화면이 정한다)
+    for style in ("PLAIN", "MERRY", "CARD"):
+        write(os.path.join(order_h, "_order.json"), json.dumps({"job": {"mode": "xmas", "sticker_name": "Harin" if style == "CARD" else "",
+            "xmas": {"style": style}}}))
+        pre_x = cp.order_prefill(order_h)
+        chk("Santa Photo %s → xmas.style %s · Special Day 아님" % (style, style.lower()),
+            pre_x["xmas"] == {"style": style.lower()} and pre_x["specialDay"] is None and
+            pre_x["stickerName"] == ("Harin" if style == "CARD" else ""), pre_x)
+    write(os.path.join(order_h, "_order.json"), json.dumps({"job": {"mode": "xmas", "xmas": {"style": None}, "notes": ["스타일: line item 마다 다름"]}}))
+    chk("스타일이 안 좁혀진 Santa Photo 주문은 넘기지 않는다 · 일반 주문은 xmas 없음",
+        cp.order_prefill(order_h)["xmas"] is None and cp.order_prefill(empty)["xmas"] is None)
     pay = cp.pairs_payload(projects, "Order A EVS-1")
     p1 = pay["pairs"][0]
     chk("화면 데이터: 페어 3장 · 캔버스 · 캐시 · 지문", len(pay["pairs"]) == 3 and p1["canvas"] == [40, 60] and
         p1["cut"]["srcOk"] and p1["face"] is None and re.match(r"^\d+,\d+;\d+,\d+$", p1["v"]) and
         pay["prefill"]["stickerName"] == "LUCKY" and pay["prefill"]["nameStyle"] == "bubble" and pay["sheets"] == 0, p1)
     chk("화면 데이터: 서버가 받는 기능 (배치 선택 · 크기 직접 · 이름 스타일) + 그림 목록",
-        pay["features"] == ["layouts", "sizes", "nameStyles", "counts", "smallName"] and "alphabet_art_v2" in pay.get("art", {}), pay["features"])
+        pay["features"] == ["layouts", "sizes", "nameStyles", "counts", "smallName", "ribbon"] and "alphabet_art_v2" in pay.get("art", {}), pay["features"])
     try:
         cp.pairs_payload(projects, "../outside")
         chk("화면 데이터: 이상한 폴더는 LookupError", False)
@@ -518,13 +534,16 @@ console.log(JSON.stringify({ same: JSON.stringify(a) === JSON.stringify(b), shee
         c["shotTypes"] == {"Order A EVS-1_03": "face"} and
         c["expect"] == {"sheets": [["Order A EVS-1_03", "Order A EVS-1_01_BIG"]], "stickers": [17], "sigs": []}, c)
     chk("배치·크기·이름 스타일을 안 보내면 launch 에도 없다 (Illustrator 는 기본 배치 · 종류 범위 · retro)",
-        "layouts" not in c and "sizeRanges" not in c and "nameStyle" not in c and "maxCopies" not in c and "smallName" not in c, c)
+        "layouts" not in c and "sizeRanges" not in c and "nameStyle" not in c and "maxCopies" not in c and "smallName" not in c and "ribbon" not in c, c)
     chk("이름 스타일은 그대로 싣는다",
         cp.build_launch(projects, dict(good, nameStyle="bubble"))[0]["composed"]["nameStyle"] == "bubble" and
         cp.build_launch(projects, dict(good, nameStyle="retro"))[0]["composed"]["nameStyle"] == "retro")
     chk("작은 이름 넣기/빼기는 true/false 그대로 싣는다 (안 보내면 없음 = Illustrator 가 넣는다)",
         cp.build_launch(projects, dict(good, smallName=False))[0]["composed"]["smallName"] is False and
         cp.build_launch(projects, dict(good, smallName=True))[0]["composed"]["smallName"] is True)
+    chk("리본 띠는 키 그대로 싣는다 (빈 문자열 = 안 두름 = 안 보낸다)",
+        cp.build_launch(projects, dict(good, ribbon="merry"))[0]["composed"]["ribbon"] == "merry" and
+        "ribbon" not in cp.build_launch(projects, dict(good, ribbon=""))[0]["composed"])
     chk("요약 한 줄", summary == "사진 2장 · 시트 1장 예상", summary)
     picked2 = dict(good, layouts=[{"style": "sides", "namePos": "center", "mirror": True, "seed": 3}],
                    sizeRanges={"Order A EVS-1_01_BIG": [0.75, 2.5], "Order A EVS-1_03": [1, 1], "Order A EVS-1_02_SML": [2, 2.5]},
@@ -595,6 +614,9 @@ console.log(JSON.stringify({ same: JSON.stringify(a) === JSON.stringify(b), shee
         ("작은 이름 문자열", dict(good, smallName="false"), "작은 이름"),
         ("작은 이름 숫자", dict(good, smallName=0), "작은 이름"),
         ("작은 이름 목록", dict(good, smallName=[False]), "작은 이름"),
+        ("모르는 리본 띠", dict(good, ribbon="happy"), "리본 띠"),
+        ("리본 띠 참값", dict(good, ribbon=True), "리본 띠"),
+        ("리본 띠 목록", dict(good, ribbon=["merry"]), "리본 띠"),
     ]
     wrong = []
     for label, body, word in bad_cases:
@@ -742,16 +764,115 @@ console.log(JSON.stringify({ same: JSON.stringify(a) === JSON.stringify(b), shee
         and cp.build_script_launch(projects, dict(rgood, textEffect="none"), rch)[2]["__EVERSTORY_RING_OPTS__"]["textEffect"] == "none"
         and calli_gone and rsm == "Ring RING · 사진 1장", ro)
 
-    print("\n══ Christmas (xmas) — 하트 · MERRY · 오벌 · 사진 카드 A·C·D ══")
+    print("\n══ Christmas (xmas) — 하트 · MERRY · 오벌 · 사진 카드 A·C·D · 큰 글자 7~9 · 산타 10 · 장면 11 · 리스 12 · 홀리데이 카드 13 ══")
     xch = cp.xmas_choices(webui.XMAS_JSX)
     d = xch["draw"]
-    chk("선택지: 하트·MERRY·오벌·사진 카드 3 디자인 (B 오벌 액자 뺌) · 사이즈 4 · 색 2 · 테두리 2 (.jsx 표 그대로)",
-        [x["key"] for x in xch["designs"]] == ["HEART", "MERRY", "OVAL", "CARD", "SQUARE", "DIECUT"]
+    chk("선택지: 하트·MERRY·오벌·사진 카드 3·큰 글자 3·산타·장면·리스·홀리데이 카드 디자인 (B 오벌 액자 뺌) · 사이즈 4 · 색 5 (체크 3 포함) · 테두리 2 (.jsx 표 그대로)",
+        [x["key"] for x in xch["designs"]] == ["HEART", "MERRY", "OVAL", "CARD", "SQUARE", "DIECUT", "BIGTYPE", "REDBOX", "OUTLINE", "SANTA", "SCENE", "WREATH", "HOLIDAY"]
+        and [bool(x.get("noName")) for x in xch["designs"]] == [False] * 6 + [True] * 6 + [False]
+        and [bool(x.get("optName")) for x in xch["designs"]] == [False] * 12 + [True]
+        and [bool(x.get("tall")) for x in xch["designs"]] == [False] * 9 + [True, False, False, False]
+        and xch["designs"][12].get("size") == 1
+        and xch["designs"][11].get("size") == 2
         and xch["sizesMm"] == [38.1, 44.45, 50.8, 63.5]
-        and len(xch["colorModes"]) == 2 and len(xch["borders"]) == 2 and xch["sizeDefault"] == 2,
+        and len(xch["colorModes"]) == 5 and len(xch["borders"]) == 2 and xch["sizeDefault"] == 2,
         xch["sizesMm"])
-    chk("디자인별 기본 사이즈: 하트 2″ · MERRY 2″ · 오벌 1.75″ · 카드 A 1.5″ · C·D 1.75″ (시트 9장)",
-        [xch["sizesMm"][int(x["size"])] for x in xch["designs"]] == [50.8, 50.8, 44.45, 38.1, 44.45, 44.45], xch["designs"])
+    gh = d.get("gingham") or []
+    chk("하트 체크 원단 (10-20): 레드·그린 이미지 · 이름 테두리 값 · 보드가 templates 이미지만 넘긴다 (경로 탈출 거부)",
+        [g.get("img") for g in gh] == ["xmas_gingham_red_v1.png", "xmas_gingham_green_v1.png"]
+        and all(g.get("ink") and g.get("edge") for g in gh) and d.get("edgeK") == 0.22 and d.get("imgK") == 1.02
+        and cp.xmas_art_file("xmas_gingham_red_v1.png") and cp.xmas_art_file("xmas_gingham_green_v1.png")
+        and cp.xmas_art_file("../xmas_gingham_red_v1.png") is None and cp.xmas_art_file("template_cutout_v2.ait") is None
+        and cp.xmas_art_file("xmas_gingham_blue_v1.png") is None, gh)
+    chk("하트 사진 테두리 (10-20): 없음·흰·크림·흰+선 4가지 · 두께 0.5·0.75·1mm (기본 0.5) · 다듬기 없음·약하게 0.5·강하게 1 (기본 약하게) · 기본 없음 · 만들기 값 = key · 안 보내면 NONE · 번호 밖 거부",
+        [e.get("key") for e in xch.get("photoEdges", [])] == ["NONE", "WHITE", "CREAM", "WHITE_LINE"] and xch.get("photoEdgeDefault") == 0
+        and xch["photoEdges"][3].get("line") == 0.3 and xch["photoEdges"][1].get("fill") == "FFFFFF"
+        and xch.get("photoEdgeMm") == [0.5, 0.75, 1.0] and xch.get("photoEdgeMmDefault") == 0
+        and [(x.get("key"), x.get("mm")) for x in xch.get("photoEdgeSmooth", [])] == [("NONE", 0), ("SOFT", 0.5), ("STRONG", 1)]
+        and xch.get("photoEdgeSmoothDefault") == 1
+        and all(x.get("line") for x in d.get("palette", []) + d.get("gingham", [])), xch.get("photoEdges"))
+    chk("디자인별 기본 사이즈: 하트 2″ · MERRY 2″ · 오벌 1.75″ · 카드 A 1.5″ · C·D 1.75″ · 큰 글자 1.75″ (시트 9장) · 산타 높이 2″ (12장) · 장면 2″ (6장) · 리스 2″ (6장) · 홀리데이 카드 1.75″ (9장)",
+        [xch["sizesMm"][int(x["size"])] for x in xch["designs"]] == [50.8, 50.8, 44.45, 38.1, 44.45, 44.45, 44.45, 44.45, 44.45, 50.8, 50.8, 50.8, 44.45], xch["designs"])
+    ty = d.get("typo") or {}
+    tsh = ty.get("shapes") or {}
+    chk("큰 글자 그리기 값 (11-05): 표 3개 · 색 4 · 1000 단위 · 사용자 SVG 를 뽑은 조각 (1·2번 MERRY 5·CHRISTMAS 9 · 2번 테두리 · 3번 고리+속)",
+        ty.get("BIGTYPE", {}).get("headW") == 0.41 and ty.get("BIGTYPE", {}).get("faceH") == 0.61 and ty.get("OUTLINE", {}).get("fullHeadW") == 0.32 and ty.get("REDBOX", {}).get("merryK") == 0.9
+        and len(ty.get("BIGTYPE", {}).get("merryAt") or []) == 2 and ty.get("REDBOX", {}).get("clipIn") == 0.042
+        and ty.get("OUTLINE", {}).get("fill") == "cream" and ty.get("REDBOX", {}).get("bg") == "box"
+        and ty.get("colors") == {"cream": "FEF2E6", "red": "A7170F", "box": "9B0E02", "boxInk": "FFF1E3"} and ty.get("unit") == 1000
+        and len(tsh.get("BIGTYPE", {}).get("MERRY", [])) == 5 and len(tsh.get("BIGTYPE", {}).get("CHRISTMAS", [])) == 9
+        and len(tsh.get("REDBOX", {}).get("FRAME", [])) == 1 and len(tsh.get("REDBOX", {}).get("CHRISTMAS", [])) == 9
+        and len(tsh.get("OUTLINE", {}).get("MERRY_LINE", [])) == 7 and len(tsh.get("OUTLINE", {}).get("CHRISTMAS_FILL", [])) == 9
+        and all(e.get("d", "").startswith("M") and e.get("role") in ("ink", "fill")
+                for dz in tsh.values() if isinstance(dz, dict) for es in dz.values() for e in es)
+        and all(e.get("role") == "fill" for e in tsh.get("OUTLINE", {}).get("MERRY_FILL", []))
+        and os.path.isfile(os.path.join(os.path.dirname(webui.XMAS_JSX), "templates", "xmas_typo_art_v1.ai")),
+        {k: v for k, v in ty.items() if k != "shapes"})
+    sa = d.get("santa") or {}
+    sas = sa.get("spec") or {}
+    chk("산타 그리기 값 (11-06): 얼굴·모자 자리 표 · 사용자 SVG 몸 31 · 모자 4 path (viewBox 그대로) · .ai 그림 있음",
+        sas.get("headW") == 495.5 and sas.get("chin") == 128.5 and sas.get("brimK") == 1.115 and sas.get("closeMm") == 1.5
+        and (sa.get("body") or {}).get("vb") == [0.0, 0.0, 683.34, 849.45] and len((sa.get("body") or {}).get("paths") or []) == 31
+        and (sa.get("hat") or {}).get("vb") == [0.0, 0.0, 1053.62, 642.62] and len((sa.get("hat") or {}).get("paths") or []) == 4
+        and all(e.get("d") and e.get("fill", "").startswith("#") for e in (sa.get("body") or {}).get("paths", []) + (sa.get("hat") or {}).get("paths", []))
+        and sa.get("art") is True and sas.get("bodyW") == (sa.get("body") or {}).get("vb", [0, 0, 0])[2],
+        {k: v for k, v in sa.items() if k not in ("body", "hat")})
+    sc = d.get("scene") or {}
+    scs = sc.get("spec") or {}
+    templates_dir = os.path.join(os.path.dirname(webui.XMAS_JSX), "templates")
+    chk("장면 그리기 값 (11-12): 시안 확정 머리 폭 38% · 머리 위 20% · 가운데 0.74 · SVG 바탕색 · 그림 PNG 넷(오른쪽·왼쪽 판, 시각) · .ai 그림 있음 · 이름 거름",
+        scs.get("headW") == 0.38 and scs.get("subjTop") == 0.2 and scs.get("headCx") == 0.74 and scs.get("bg") == "FCF5EE"
+        and scs.get("r") == 0.03 and scs.get("bleed") == 0.01 and scs.get("faceW") == 0.44 and scs.get("faceH") == 0.55
+        and scs.get("headWL") == 0.42 and scs.get("headCxL") == 0.28 and scs.get("subjTopL") == 0.12
+        and sorted((sc.get("art") or {}).keys()) == sorted(["FRONT", "FRONT_R", "TEXT", "TEXT_R"] + ["SNOW_" + k + s for k in ("MW", "FW") for s in ("", "_R")])
+        and all(isinstance(v, int) for v in (sc.get("art") or {}).values())
+        and cp.xmas_art_file("SCENE_SNOW_MW") and cp.xmas_art_file("SCENE_SNOW_FW_R") and cp.xmas_art_file("SCENE_SNOW_MB") is None
+        and cp.xmas_art_file("SCENE_TEXT") and cp.xmas_art_file("SCENE_FRONT") and cp.xmas_art_file("SCENE_TEXT_R") and cp.xmas_art_file("SCENE_FRONT_R")
+        and cp.xmas_art_file("SCENE_ALL") is None and cp.xmas_art_file("SCENE_../TEXT") is None and cp.xmas_art_file("TEXT") is None
+        and os.path.isfile(os.path.join(templates_dir, "xmas_scene_art_v1.ai")), sc)
+    wr = d.get("wreath") or {}
+    wrs = wr.get("spec") or {}
+    chk("리스 그리기 값 (11-14): SVG 실측 원(가운데 0.496·0.5008 · 반지름 0.264) · 시안 머리 폭 28% · 머리 위 26% · 바탕·원 색 · 그림 PNG 하나(시각) · .ai 있음 · 이름 거름",
+        wrs.get("cx") == 0.496 and wrs.get("cy") == 0.5008 and wrs.get("dr") == 0.264
+        and wrs.get("headW") == 0.28 and wrs.get("subjTop") == 0.26 and wrs.get("bleed") == 0.01
+        and wrs.get("faceW") == 0.4 and wrs.get("faceH") == 0.44 and wrs.get("bg") == "FCF6EC" and wrs.get("disc") == "F0E1D3"
+        and wrs.get("r") == 0.03 and wrs.get("cy") - wrs.get("dr") < wrs.get("subjTop")
+        and list((wr.get("art") or {}).keys()) == ["FRONT"] and all(isinstance(v, int) for v in (wr.get("art") or {}).values())
+        and cp.xmas_art_file("WREATH_FRONT") and cp.xmas_art_file("WREATH_TEXT") is None and cp.xmas_art_file("WREATH_../FRONT") is None
+        and cp.xmas_art_file("FRONT") is None
+        and os.path.isfile(os.path.join(templates_dir, "xmas_wreath_art_v1.ai")), wr)
+    hd = d.get("holiday") or {}
+    hds = hd.get("spec") or {}
+    hfs = hd.get("fonts") or []
+    chk("홀리데이 카드 그리기 값 (11-19): 세로 카드 1402÷1122 · SVG 실측 사진 상자(가운데 0.5107 · 아래 0.656 · 0.3333 × 0.3529 — 11-19 얼굴 더 크게 1.1배) · 이름 자리 · 색 · "
+        "그림 PNG 셋(시각 — 산타 몸은 사진 뒤 BODY 로 따로, 11-20) · .ai 있음 · 이름 서체 = Minion Bold Italic (가변 서체 파일 vf·wght) → Etna → Georgia · 이름 거름 · "
+        "11-21 산타는 사진에서(santaInPhoto) — 무대 = SVG 504 × 820 · 가운데 562 · 아래 1160 (위 340 > 위 글자 318 · 아래 < With love 1200)",
+        hds.get("santaInPhoto") is True and hds.get("figCx") == 0.5009 and hds.get("figBottom") == 1.0339
+        and hds.get("figW") == 0.4492 and hds.get("figH") == 0.7308
+        and hds.get("figBottom") - hds.get("figH") > 0.3 and hds.get("figBottom") < 1200 / 1122.0
+        and abs(hds.get("figCx") - hds.get("figW") / 2 - 310 / 1122.0) < 0.001
+        and hds.get("h") == 1.2496 and hds.get("cx") == 0.5107 and hds.get("chin") == 0.656
+        and hds.get("headW") == 0.3333 and hds.get("headH") == 0.3529 and hds.get("r") == 0.03
+        and hds.get("nameCx") == 0.5027 and hds.get("nameBase") == 1.1827 and hds.get("nameSize") == 0.0988 and hds.get("nameMaxW") == 0.66
+        and hds.get("bg") == "023949" and hds.get("ink") == "FBEACF" and hds.get("smallCap") == 0.0294 and hds.get("minSmallCapMm") == 1.2
+        and hds.get("chin") - hds.get("headH") > 0.3 and hds.get("nameBase") < hds.get("h")   # 상자 위 0.303 = SVG 340 > 위 글자 줄 아래 끝 318
+        and sorted((hd.get("art") or {}).keys()) == ["BODY", "FRONT", "LOVE", "SPARK", "TEXT"] and all(isinstance(v, int) for v in (hd.get("art") or {}).values())
+        and [f.get("ps") for f in hfs] == ["MinionConceptItalic-Bold", "Etna-BoldItalic", "Georgia-BoldItalic"]
+        and hfs[0].get("vf") == "MinionVariableConcept-Italic" and hfs[0].get("wght") == 700 and hfs[0].get("cap") == 0.65
+        and all(isinstance(f.get("have"), bool) for f in hfs)
+        and cp.xmas_art_file("HOLIDAY_BODY") and cp.xmas_art_file("HOLIDAY_FRONT") and cp.xmas_art_file("HOLIDAY_LOVE") and cp.xmas_art_file("HOLIDAY_NAME") is None
+        and cp.xmas_art_file("HOLIDAY_TEXT") and cp.xmas_art_file("HOLIDAY_SPARK")
+        and cp.xmas_art_file("HOLIDAY_../FRONT") is None and cp.xmas_art_file("LOVE") is None
+        and os.path.isfile(os.path.join(templates_dir, "xmas_holiday_art_v1.ai")), hd)
+    nn_top = (hds.get("figBottomNoName") or 0) - (hds.get("figHNoName") or 0)
+    chk("홀리데이 카드 이름 없을 때 무대 (11-24 ROUND 1 시안 C): 이름 있을 때 무대의 1.08배 · 아래 SVG 1280 · 가운데 그대로 — "
+        "위 394.4 (위 글자 줄 318 과 76) · 카드 끝 1402 와 122 · 이름 있을 때 값은 그대로",
+        hds.get("figCxNoName") == 0.5009 and hds.get("figBottomNoName") == 1.1408
+        and hds.get("figWNoName") == 0.4851 and hds.get("figHNoName") == 0.7893
+        and abs(hds.get("figHNoName") / hds.get("figH") - 1.08) < 0.001 and abs(hds.get("figWNoName") / hds.get("figW") - 1.08) < 0.001
+        and abs(hds.get("figBottomNoName") * 1122 - 1280) < 0.5 and abs(nn_top * 1122 - 394.4) < 0.5
+        and nn_top * 1122 - 318 > 70 and hds.get("h") * 1122 - hds.get("figBottomNoName") * 1122 > 115
+        and hds.get("figBottom") == 1.0339 and hds.get("figH") == 0.7308, hds)
     kc = d.get("cards") or {}
     chk("사진 카드 그리기 값: A 1.346 · C 띄운 대문자 · D 테두리·판 · 머리 띠 · 서체 순서 · B 없음 (.jsx 표 그대로)",
         kc.get("CARD", {}).get("h") == 1.346 and "FRAME" not in kc and kc.get("SQUARE", {}).get("capsW") == 0.53
@@ -809,7 +930,12 @@ console.log(JSON.stringify({ same: JSON.stringify(a) === JSON.stringify(b), shee
         sk == "xmas" and isinstance(ln, str) and ln.endswith(os.path.join("Order A EVS-1", "02_cutout"))
         and xo.get("design") == "HEART" and xo.get("name") == "harin" and xo.get("sizeMm") == 50.8
         and xo.get("colorMode") == 1 and xo.get("border") == 0 and xo.get("photoNames") == ["Order A EVS-1_03"]
-        and xo.get("shotTypes") == {"Order A EVS-1_03": "upper"} and xo.get("line") == "", xo)
+        and xo.get("shotTypes") == {"Order A EVS-1_03": "upper"} and xo.get("line") == "" and xo.get("photoEdge") == "NONE" and xo.get("photoEdgeMm") == 0.5 and xo.get("photoEdgeSmooth") == "SOFT", xo)
+    _, _, exe, _ = cp.build_script_launch(projects, dict(xgood, photoEdgeIdx=3, photoEdgeMmIdx=2, photoEdgeSmoothIdx=2), rch, xmas=xch)
+    chk("사진 테두리 만들기 값: 번호 3 → WHITE_LINE · 두께 번호 2 → 1mm · 다듬기 2 → STRONG",
+        exe.get("__EVERSTORY_XMAS_OPTS__", {}).get("photoEdge") == "WHITE_LINE"
+        and exe.get("__EVERSTORY_XMAS_OPTS__", {}).get("photoEdgeMm") == 1.0
+        and exe.get("__EVERSTORY_XMAS_OPTS__", {}).get("photoEdgeSmooth") == "STRONG", exe.get("__EVERSTORY_XMAS_OPTS__"))
     xoval = dict(xgood, designIdx=2, sizeIdx=1, name="", line=" Love, Harin ")
     sk, ln, ex, sm = cp.build_script_launch(projects, xoval, rch, xmas=xch)
     xo = ex.get("__EVERSTORY_XMAS_OPTS__", {})
@@ -822,17 +948,96 @@ console.log(JSON.stringify({ same: JSON.stringify(a) === JSON.stringify(b), shee
     chk("사진 카드 D 만들기 값: design DIECUT + 이름 · 1.75″ · 사진 종류",
         xc.get("design") == "DIECUT" and xc.get("name") == "Harin" and xc.get("sizeMm") == 44.45
         and xc.get("shotTypes") == {"Order A EVS-1_03": "upper"}, xc)
+    _, _, ext, smt = cp.build_script_launch(projects, dict(xgood, designIdx=7, sizeIdx=1, name=""), rch, xmas=xch)
+    xt = ext.get("__EVERSTORY_XMAS_OPTS__", {})
+    chk("큰 글자 만들기 값: design REDBOX · 이름 없어도 됨 · 1.75″ · 사진 종류",
+        xt.get("design") == "REDBOX" and xt.get("name") == "" and xt.get("sizeMm") == 44.45
+        and xt.get("shotTypes") == {"Order A EVS-1_03": "upper"} and "REDBOX" in smt, xt)
+    _, _, exs, sms = cp.build_script_launch(projects, dict(xgood, designIdx=9, sizeIdx=2, name=""), rch, xmas=xch)
+    xs = exs.get("__EVERSTORY_XMAS_OPTS__", {})
+    chk("산타 만들기 값: design SANTA · 이름 없어도 됨 · 2″ (칼선 높이) · 사진 종류",
+        xs.get("design") == "SANTA" and xs.get("name") == "" and xs.get("sizeMm") == 50.8
+        and xs.get("shotTypes") == {"Order A EVS-1_03": "upper"} and "SANTA" in sms, xs)
+    _, _, exn, snm = cp.build_script_launch(projects, dict(xgood, designIdx=10, sizeIdx=2, name=""), rch, xmas=xch)
+    xn = exn.get("__EVERSTORY_XMAS_OPTS__", {})
+    chk("장면 만들기 값: design SCENE · 이름 없어도 됨 · 2″ · 사진 종류 · 사진별 좌우 안 보내면 {} · 눈 바닥 안 보내면 기본(MW)",
+        xn.get("design") == "SCENE" and xn.get("name") == "" and xn.get("sizeMm") == 50.8
+        and xn.get("shotTypes") == {"Order A EVS-1_03": "upper"} and xn.get("sceneSides") == {} and "SCENE" in snm
+        and xn.get("sceneSnow") == "MW", xn)
+    _, _, exr, smr = cp.build_script_launch(projects, dict(xgood, designIdx=11, sizeIdx=2, name="", sceneSnowIdx=2,
+                                                          sceneSides={"Order A EVS-1_03": "L"}), rch, xmas=xch)
+    xr = exr.get("__EVERSTORY_XMAS_OPTS__", {})
+    chk("리스 만들기 값: design WREATH · 이름 없어도 됨 · 2″ · 사진 종류 · 장면 칸(눈 바닥·좌우)은 안 넘김",
+        xr.get("design") == "WREATH" and xr.get("name") == "" and xr.get("sizeMm") == 50.8
+        and xr.get("shotTypes") == {"Order A EVS-1_03": "upper"} and "WREATH" in smr
+        and "sceneSnow" not in xr and "sceneSides" not in xr, xr)
+    _, _, exh, smh = cp.build_script_launch(projects, dict(xgood, designIdx=12, sizeIdx=1, name=""), rch, xmas=xch)
+    xh = exh.get("__EVERSTORY_XMAS_OPTS__", {})
+    _, _, exh2, _ = cp.build_script_launch(projects, dict(xgood, designIdx=12, sizeIdx=1, name="olivia"), rch, xmas=xch)
+    xh2 = exh2.get("__EVERSTORY_XMAS_OPTS__", {})
+    chk("홀리데이 카드 만들기 값: design HOLIDAY · 이름 비워도 됨(optName) · 쓰면 그대로 · 1.75″ · 사진 종류 · 장면 칸은 안 넘김",
+        xh.get("design") == "HOLIDAY" and xh.get("name") == "" and xh.get("sizeMm") == 44.45
+        and xh.get("shotTypes") == {"Order A EVS-1_03": "upper"} and "HOLIDAY" in smh
+        and "sceneSnow" not in xh and "sceneSides" not in xh and xh2.get("name") == "olivia", xh)
+    hcs = xch.get("holidayColors") or []
+    hsp = ((xch.get("draw") or {}).get("holiday") or {}).get("spec") or {}
+    _, _, exhn, _ = cp.build_script_launch(projects, dict(xgood, designIdx=12, sizeIdx=1, name="", holidayColorIdx=4), rch, xmas=xch)
+    _, _, exhx, _ = cp.build_script_launch(projects, dict(xgood, designIdx=0, holidayColorIdx=4), rch, xmas=xch)
+    bad_hc = []
+    for v in (6, -1, "2", True):
+        try:
+            cp.build_script_launch(projects, dict(xgood, designIdx=12, name="", holidayColorIdx=v), rch, xmas=xch)
+            bad_hc.append(v)
+        except ValueError:
+            pass
+    chk("홀리데이 바탕색 (11-24 ROUND 2 \"추천 5 + 크림 초록\"): .jsx 표 6개 · 첫 줄 = 그림 원래 색(청록·크림) · 기본 청록 · 고른 key 그대로 · "
+        "크림만 밝은 바탕 · 다른 디자인엔 안 넘김 · 범위 밖·문자·참거짓 거부",
+        [x.get("key") for x in hcs] == ["TEAL", "RED", "BURGUNDY", "PINE", "NAVY", "CREAM"] and xch.get("holidayColorDefault") == 0
+        and [(x.get("bg"), x.get("ink")) for x in hcs] == [("023949", "FBEACF"), ("B34848", "F8F3E4"), ("6E3346", "FBEACF"),
+                                                           ("2E5339", "F3EAD3"), ("1E2A4A", "FBEACF"), ("F3EAD3", "2E5339")]
+        and hcs[0].get("bg") == hsp.get("bg") and hcs[0].get("ink") == hsp.get("ink")
+        and [x.get("key") for x in hcs if x.get("light")] == ["CREAM"]
+        and xh.get("holidayColor") == "TEAL" and exhn.get("__EVERSTORY_XMAS_OPTS__", {}).get("holidayColor") == "NAVY"
+        and "holidayColor" not in exhx.get("__EVERSTORY_XMAS_OPTS__", {}) and not bad_hc, (hcs, bad_hc))
+    snows = xch.get("sceneSnows") or []
+    _, _, exw, _ = cp.build_script_launch(projects, dict(xgood, designIdx=10, name="", sceneSnowIdx=2), rch, xmas=xch)
+    _, _, exo, _ = cp.build_script_launch(projects, dict(xgood, designIdx=10, name="", sceneSnowIdx=0), rch, xmas=xch)
+    _, _, exhs, _ = cp.build_script_launch(projects, dict(xgood, designIdx=0, sceneSnowIdx=2), rch, xmas=xch)
+    bad_snow = []
+    for v in (3, -1, "2", True):
+        try:
+            cp.build_script_launch(projects, dict(xgood, designIdx=10, name="", sceneSnowIdx=v), rch, xmas=xch)
+            bad_snow.append(v)
+        except ValueError:
+            pass
+    chk("장면 눈 바닥 (11-13 흰 눈만): .jsx 표 3개(NONE·MW·FW) · 기본 MW · 고른 key 그대로 · 다른 디자인엔 안 넘김 · 범위 밖·문자·참거짓 거부",
+        [x.get("key") for x in snows] == ["NONE", "MW", "FW"] and xch.get("sceneSnowDefault") == 1
+        and exw.get("__EVERSTORY_XMAS_OPTS__", {}).get("sceneSnow") == "FW"
+        and exo.get("__EVERSTORY_XMAS_OPTS__", {}).get("sceneSnow") == "NONE"
+        and "sceneSnow" not in exhs.get("__EVERSTORY_XMAS_OPTS__", {}) and not bad_snow, (snows, bad_snow))
+    _, _, exl, _ = cp.build_script_launch(projects, dict(xgood, designIdx=10, name="", sceneSides={"Order A EVS-1_03": "L", "안 고른 사진": "L"}), rch, xmas=xch)
+    _, _, exh, _ = cp.build_script_launch(projects, dict(xgood, designIdx=0, sceneSides={"Order A EVS-1_03": "L"}), rch, xmas=xch)
+    bad_side = []
+    for raw in ({"Order A EVS-1_03": "left"}, ["L"], {"Order A EVS-1_03": 1}):
+        try:
+            cp.build_script_launch(projects, dict(xgood, designIdx=10, name="", sceneSides=raw), rch, xmas=xch)
+            bad_side.append(raw)
+        except ValueError:
+            pass
+    chk("장면 사진별 좌우 (11-13): 고른 사진만 L·R 그대로 · 다른 디자인엔 안 넘김 · L·R 아닌 값·형식은 거부",
+        exl.get("__EVERSTORY_XMAS_OPTS__", {}).get("sceneSides") == {"Order A EVS-1_03": "L"}
+        and "sceneSides" not in exh.get("__EVERSTORY_XMAS_OPTS__", {}) and not bad_side, (exl, bad_side))
     chk("오벌 만들기 값: design OVAL + 아래 문구(앞뒤 공백 정리) · 이름은 비어도 됨 · 1.75″",
         xo.get("design") == "OVAL" and xo.get("line") == "Love, Harin" and xo.get("name") == "" and xo.get("sizeMm") == 44.45
         and "OVAL" in sm, xo)
     xbad = [("이름 없음", dict(xgood, name="  "), "이름"), ("이름 너무 김", dict(xgood, name="A" * 30), "name"),
             ("디자인 번호 밖", dict(xgood, designIdx=99), "designIdx"), ("테두리 번호 밖", dict(xgood, borderIdx=2), "borderIdx"),
-            ("색 번호 밖", dict(xgood, colorMode=2), "colorMode"), ("사이즈 True", dict(xgood, sizeIdx=True), "sizeIdx"),
+            ("색 번호 밖", dict(xgood, colorMode=5), "colorMode"), ("사진 테두리 번호 밖", dict(xgood, photoEdgeIdx=4), "photoEdgeIdx"), ("테두리 두께 번호 밖", dict(xgood, photoEdgeMmIdx=3), "photoEdgeMmIdx"), ("다듬기 번호 밖", dict(xgood, photoEdgeSmoothIdx=3), "photoEdgeSmoothIdx"), ("사이즈 True", dict(xgood, sizeIdx=True), "sizeIdx"),
             ("모르는 사진 종류", dict(xgood, shotTypes={"Order A EVS-1_03": "hat"}), "사진 종류"),
             ("오벌 아래 문구 없음", dict(xoval, line="  "), "아래 문구"), ("오벌 아래 문구 너무 김", dict(xoval, line="A" * 61), "line"),
             ("MERRY 이름 없음", dict(xgood, designIdx=1, name=" "), "이름"),
             ("사진 카드 이름 없음", dict(xgood, designIdx=3, name=" "), "이름"),
-            ("디자인 번호 밖 (6)", dict(xgood, designIdx=6), "designIdx")]
+            ("디자인 번호 밖 (13)", dict(xgood, designIdx=13), "designIdx")]
     wrong = []
     for label, body, word in xbad:
         try:

@@ -1,7 +1,8 @@
 const { entrypoints } = require("uxp");
 const fs = require("uxp").storage.localFileSystem;
-const { app, core } = require("photoshop");
+const { app, core, action, constants } = require("photoshop");
 const { executeAsModal } = core;
+const { batchPlay } = action;
 
 const TARGET_LONGEST_PX = 1800;
 const SIL_LAYER_INDEX = 0;     // 맨 위 = 실루엣. 그 아래 모든 레이어(보정 포함) = 누끼.
@@ -29,14 +30,38 @@ entrypoints.setup({
   }
 });
 
+// 버킷·사이즈 버튼은 한 줄에 여러 개 놓으려고 div 로 만들었다 (2026-11-21) — div 는 disabled 가 안 먹으므로
+// 작업 중에는 isBusy 로 클릭을 막고 body.busy 로 흐리게 한다. sp-button(자동·합치기)은 disabled 도 같이 건다.
+let isBusy = false;
 const tierButtons = document.querySelectorAll(".tier-btn");
 tierButtons.forEach((btn) => {
-  btn.addEventListener("click", () => runNukki(btn.dataset.tier));
+  btn.addEventListener("click", () => { if (!isBusy) runNukki(btn.dataset.tier); });
+});
+
+const combineBtn = document.getElementById("combine-btn");
+combineBtn.addEventListener("click", () => { if (!isBusy) runCombine(); });
+
+function setBusy(busy) {
+  isBusy = busy;
+  tierButtons.forEach((b) => { b.disabled = busy; });
+  combineBtn.disabled = busy;
+  if (busy) document.body.classList.add("busy");
+  else document.body.classList.remove("busy");
+}
+
+// 안내문은 접어 둔다 — '도움말 보기' 를 누르면 펼친다.
+const helpToggle = document.getElementById("help-toggle");
+const helpBox = document.getElementById("help");
+helpToggle.addEventListener("click", () => {
+  const closed = helpBox.classList.contains("help-closed");
+  if (closed) helpBox.classList.remove("help-closed");
+  else helpBox.classList.add("help-closed");
+  helpToggle.textContent = closed ? "도움말 접기" : "도움말 보기";
 });
 
 async function runNukki(requestedTier) {
   setStatus(`${requestedTier === "AUTO" ? "자동 감지" : requestedTier} 처리 중...`, "info");
-  tierButtons.forEach((b) => { b.disabled = true; });
+  setBusy(true);
 
   try {
     if (!app.activeDocument) {
@@ -108,6 +133,12 @@ async function runNukki(requestedTier) {
     //    (File Handling > Maximize PSD and PSB File Compatibility)
     await executeAsModal(async () => {
       const dupDoc = await origDoc.duplicate();
+      // 합치기 문서는 캔버스가 내용보다 훨씬 넓다 (COMBINE_CANVAS_SCALE_*). 빈 자리째 1800px 로 줄이면 그림이
+      // 그만큼 작아지므로, 전부 켠 채(실루엣 ∪ 누끼)로 투명 가장자리를 먼저 잘라낸다. 다른 문서는 그대로 둔다.
+      if (COMBINED_NAME_RE.test(docPath.substring(parsed.parentDir.length + 1))) {
+        for (const l of dupDoc.layers) l.visible = true;
+        await dupDoc.trim(constants.TrimType.TRANSPARENT, true, true, true, true);
+      }
       await resizeIfLarger(dupDoc, TARGET_LONGEST_PX);
 
       // 누끼만 보이게 → clean.psd (실루엣 끄고 나머지 모두 켜기 — 보정 레이어 포함)
@@ -127,8 +158,264 @@ async function runNukki(requestedTier) {
     setStatus(`오류: ${e.message || e}`, "err");
     console.error(e);
   } finally {
-    tierButtons.forEach((b) => { b.disabled = false; });
+    setBusy(false);
   }
+}
+
+// ─── 일러스트 합치기 ──────────────────────────────────────
+// 02_cutout 의 얼굴 누끼(_clean.psd)를 연 채로 누른다. 일러스트 파일을 고르면 새 문서에
+// 둘을 Place Embedded 로 나란히 놓고 (일러스트 왼쪽 · 얼굴 오른쪽, 일러스트 높이를 얼굴에
+// 맞춤) 같은 주문의 01_original 에 PSD 로 저장한다. 이 파일이 그 주문의 새 원본이 된다 —
+// 위치를 다듬고 맨 위에 실루엣을 그린 뒤 ⌘S → 버킷 버튼 (Phase A 그대로).
+//
+// 2026-11-21 사용자 "파일들을 한곳에 넣어주는 것 · 이미지 사이즈에 맞게 충분한 아트보드 · 각각 파일들 레이어 이름
+// 정해주는 것까지만" — 일러스트를 **여러 장** 고를 수 있다 (몸 + 모자 …). 전부 한 문서에 한 줄로 나란히 놓고
+// (일러스트들 왼쪽 · 얼굴 맨 오른쪽 · 얼굴 레이어가 맨 위), 캔버스를 내용에 맞추고, 레이어 이름을 정한다
+// (일러스트 = 파일 이름 · 얼굴 = FACE_LAYER_NAME). 자리 잡기·모자 얹기·실루엣은 하지 않는다 — 손으로.
+// 일러스트끼리는 크기 비율을 지킨다 (몸·모자가 같은 축척으로 그려져 있다): 가장 키 큰 일러스트를 얼굴 높이에
+// 맞추는 배율 하나를 전부에 쓴다 (한 장일 때는 예전과 같다).
+//
+// 파일명 `{NN}_illust_face{얼굴NN}.psd` 에 버킷을 붙이지 않는다. 얼굴 누끼의 버킷(SML 등)은
+// 얼굴 한 장의 종류라 일러스트와 합친 그림의 크기를 말해 주지 않는다 — 추측하지 않고
+// 누끼 저장 때 사진 종류 버튼을 누르게 한다 (`자동` 은 버킷이 없으면 멈춘다).
+//
+// 얼굴 자리표 (2026-11-21): 일러스트 옆에 같은 이름 .json 이 있으면 (예: assets/xmas_holiday/santa_body.json)
+// 나란히 놓지 않고 얼굴을 일러스트 위 그 자리에 올린다 — 얼굴 레이어가 위, 둘 다 스마트 오브젝트라 그 뒤에
+// 옮기고 키우는 건 그대로다. 자리표가 없는 일러스트는 지금까지처럼 나란히. 일러스트를 한 장만 골랐을 때만 본다.
+const ILLUST_TYPES = ["png", "psd", "psb", "jpg", "jpeg", "tif", "tiff", "webp", "ai", "pdf", "svg"];
+const FACE_LAYER_NAME = "face";     // 얼굴 누끼 레이어 이름 (일러스트 레이어 = 파일 이름, illustLayerName)
+// 얼굴 **위**에 올 일러스트 = 파일 이름에 hat(낱말로) · 모자 가 든 것 (2026-11-21 사용자 "모자 레이어는 face 위로").
+// 나머지 일러스트는 얼굴 아래. santa_hat.png ✓ · chat.png ✗
+const ABOVE_FACE_RE = /(^|[^a-z])hat([^a-z]|$)|모자/i;
+const COMBINE_GAP_RATIO = 0.04;     // 그림 사이 간격 = 얼굴 높이의 4%
+const COMBINE_MARGIN_RATIO = 0.04;  // 캔버스 가장자리 여백 = 얼굴 높이의 4%
+// 나란히 놓은 뒤 캔버스를 내용보다 넉넉하게 키운다 — 내용은 가운데 (2026-11-22 사용자 "아트보드가 너무 작게 열려,
+// 지금보다 두배세배 크게"). 몸 위에 얼굴·모자를 쌓으려면 한 줄 높이의 두 배 넘는 세로 자리가 필요하다 → 세로를 더 키운다.
+// 빈 자리는 누끼 저장 때 잘라낸다 (runNukki · COMBINED_NAME_RE).
+const COMBINE_CANVAS_SCALE_W = 2;   // 캔버스 가로 = 내용에 맞춘 폭 × 2
+const COMBINE_CANVAS_SCALE_H = 3;   // 캔버스 세로 = 내용에 맞춘 높이 × 3
+const CLEAN_NAME_RE = /_(\d+)(?:_[A-Za-z]+)?_clean\.psd$/i;
+const COMBINED_NAME_RE = /^\d+_illust_face\d+\.psd$/i;   // 합치기가 저장한 파일 이름 (outName)
+
+async function runCombine() {
+  setBusy(true);
+  try {
+    const faceDoc = app.activeDocument;
+    const facePath = faceDoc ? faceDoc.path : "";
+    const parsed = facePath ? parsePath(facePath) : null;
+    const faceName = parsed ? facePath.substring(parsed.parentDir.length + 1) : "";
+    const m = faceName.match(CLEAN_NAME_RE);
+    if (!parsed || parsed.parentName !== "02_cutout" || !m) {
+      setStatus("02_cutout 의 얼굴 누끼(…_clean.psd)를 먼저 열어 주세요.\n" +
+        "합친 파일은 그 주문의 01_original 에 저장됩니다.", "err");
+      return;
+    }
+
+    setStatus("일러스트 파일을 고르세요 (여러 장 가능)...", "info");
+    const picked = await fs.getFileForOpening({ types: ILLUST_TYPES, allowMultiple: true });
+    const illustFiles = picked ? [].concat(picked) : [];
+    if (!illustFiles.length) {
+      setStatus("취소했습니다.", "");
+      return;
+    }
+    const illustNames = illustFiles.map((f) => f.name).join(" + ");
+
+    const anchor = illustFiles.length === 1 ? await readFaceAnchor(illustFiles[0]) : null;
+    const faceFile = await pathToEntry(facePath);
+    const cutoutDir = await pathToEntry(parsed.parentDir);
+    const origDir = await ensureFolder(await pathToEntry(parsed.grandparentDir), "01_original");
+    const outName = `${pad2(await nextOriginalNumber(origDir, cutoutDir))}_illust_face${m[1]}.psd`;
+
+    setStatus(`합치는 중...\n${illustNames} + ${faceName}`, "info");
+    let outFile;
+    await executeAsModal(async () => {
+      // 얼굴 문서와 같은 크기·해상도 → 얼굴은 100% 그대로 들어온다.
+      const doc = await app.documents.add({
+        width: faceDoc.width, height: faceDoc.height, resolution: faceDoc.resolution,
+        mode: "RGBColorMode", fill: "transparent", name: outName.replace(/\.psd$/i, ""),
+      });
+      // 놓은 순서 = 레이어 아래→위: 일러스트들(고른 순서) → 얼굴 → 얼굴 위에 올 일러스트(모자, ABOVE_FACE_RE).
+      // 이름은 놓자마자 (그 레이어가 선택돼 있다). illLayers 는 고른 순서 그대로 (배치는 그 순서로 한 줄).
+      const illLayers = new Array(illustFiles.length);
+      const placeIllust = async (i) => {
+        const l = await placeEmbedded(doc, illustFiles[i]);
+        l.name = illustLayerName(illustFiles[i].name);
+        illLayers[i] = l;
+      };
+      for (let i = 0; i < illustFiles.length; i++) {
+        if (!ABOVE_FACE_RE.test(illustFiles[i].name)) await placeIllust(i);
+      }
+      const faceLayer = await placeEmbedded(doc, faceFile);
+      faceLayer.name = FACE_LAYER_NAME;
+      for (let i = 0; i < illustFiles.length; i++) {
+        if (ABOVE_FACE_RE.test(illustFiles[i].name)) await placeIllust(i);
+      }
+      const illLayer = illLayers[0];
+      // 투명 문서의 빈 레이어는 첫 Place 때 포토샵이 지운다 (PS 2027 실측) — 남아 있을 때만 지운다.
+      const placedIds = illLayers.map((l) => l.id).concat(faceLayer.id);
+      for (const l of doc.layers) {
+        if (placedIds.indexOf(l.id) < 0) await l.delete();
+      }
+
+      // bounds = 투명 여백을 뺀 보이는 그림 (스마트 오브젝트도 같음, PS 2027 실측)
+      let fb = layerBox(faceLayer);
+      let ib = layerBox(illLayer);
+      // scale()/translate() 는 그 레이어가 아니라 '선택된' 레이어에 걸린다 (PS 2027 실측 —
+      // 일러스트를 키웠더니 마지막에 놓은 얼굴이 커졌다). 매번 그 레이어만 선택하고 부른다.
+      const margin = Math.round(fb.h * COMBINE_MARGIN_RATIO);
+      if (anchor) {
+        // 자리표가 있는 일러스트 — 얼굴을 그 자리에 올린다 (얼굴 레이어가 위: 일러스트를 먼저 놓았다).
+        const L = anchoredLayout(ib, fb, anchor.face, margin, Math.round(fb.h * (anchor.topRoom || 0)));
+        await selectOnly(illLayer);
+        await illLayer.scale(L.pct, L.pct);
+        ib = layerBox(illLayer);
+        await illLayer.translate(Math.round(L.ill.x - ib.left), Math.round(L.ill.y - ib.top));
+        await selectOnly(faceLayer);
+        await faceLayer.translate(Math.round(L.face.x - fb.left), Math.round(L.face.y - fb.top));
+        await doc.resizeCanvas(Math.round(L.canvas.w), Math.round(L.canvas.h), constants.AnchorPosition.TOPLEFT);
+      } else {
+        // 한 줄로 나란히: 일러스트들 → 얼굴. 배율 하나 = 가장 키 큰 일러스트가 얼굴 높이가 되게 (일러스트끼리 비율 유지).
+        let boxes = illLayers.map(layerBox);
+        const pct = fb.h / Math.max.apply(null, boxes.map((b) => b.h)) * 100;
+        for (const l of illLayers) {
+          await selectOnly(l);
+          await l.scale(pct, pct);
+        }
+        boxes = illLayers.map(layerBox);
+
+        const contentH = Math.max.apply(null, boxes.map((b) => b.h).concat(fb.h));
+        const gap = Math.round(fb.h * COMBINE_GAP_RATIO);
+        let x = margin;
+        for (let i = 0; i < illLayers.length; i++) {
+          const b = boxes[i];
+          await selectOnly(illLayers[i]);
+          await illLayers[i].translate(
+            Math.round(x - b.left), Math.round(margin + (contentH - b.h) / 2 - b.top));
+          x += b.w + gap;
+        }
+        await selectOnly(faceLayer);
+        await faceLayer.translate(
+          Math.round(x - fb.left), Math.round(margin + (contentH - fb.h) / 2 - fb.top));
+        // 왼쪽 위 기준으로 캔버스를 내용에 맞춘다 (스마트 오브젝트라 잘려도 원본은 남는다).
+        const fitW = Math.round(x + fb.w + margin), fitH = Math.round(margin + contentH + margin);
+        await doc.resizeCanvas(fitW, fitH, constants.AnchorPosition.TOPLEFT);
+        // 그 다음 가운데 기준으로 넉넉하게 키운다 — 옮기고 쌓을 자리 (COMBINE_CANVAS_SCALE_*).
+        await doc.resizeCanvas(
+          Math.round(fitW * COMBINE_CANVAS_SCALE_W), Math.round(fitH * COMBINE_CANVAS_SCALE_H),
+          constants.AnchorPosition.MIDDLECENTER);
+      }
+
+      outFile = await origDir.createFile(outName, { overwrite: false });
+      await doc.saveAs.psd(outFile);
+      // 문서는 얼굴 크기로 만들어져 그때 배율로 열려 있다 — 캔버스를 키운 뒤에는 왼쪽 위 빈 자리만 보인다
+      // (PS 2027 실측). 화면에 맞춰 전체가 보이게 한다 (View → Fit on Screen).
+      await batchPlay([{
+        _obj: "select",
+        _target: [{ _ref: "menuItemClass", _enum: "menuItemType", _value: "fitOnScreen" }],
+        _options: { dialogOptions: "dontDisplay" },
+      }], {});
+    }, { commandName: "Everstory Combine" });
+
+    setStatus(`완료 — 01_original/${outName}\n` +
+      `레이어 (위→아래): ${stackNames(illustFiles.map((f) => f.name)).join(" · ")}\n` +
+      (anchor ? `얼굴을 일러스트 자리표대로 올렸어요 (${illustFiles[0].name.replace(/\.[^.]+$/, ".json")})\n` : "") +
+      `다음: 위치 다듬기 → 맨 위에 실루엣 레이어 → ⌘S → 버킷 버튼 (BIG/MED/SML)\n` +
+      `캔버스 빈 자리는 누끼 저장 때 잘려 나갑니다.\n` +
+      `${outFile.nativePath}`, "ok");
+
+  } catch (e) {
+    setStatus(`오류: ${e.message || e}`, "err");
+    console.error(e);
+  } finally {
+    setBusy(false);
+  }
+}
+
+// 일러스트 레이어 이름 = 파일 이름에서 확장자를 빼고 빈칸을 _ 하나로 ("santa _body.png" → "santa_body").
+function illustLayerName(fileName) {
+  return fileName.replace(/\.[^.]+$/, "").trim().replace(/[\s_]+/g, "_");
+}
+
+// 레이어 이름을 위→아래 순서로 (runCombine 이 놓는 순서의 거꾸로): 얼굴 위 일러스트(모자) → 얼굴 → 나머지 일러스트.
+function stackNames(fileNames) {
+  const above = fileNames.filter((n) => ABOVE_FACE_RE.test(n)).map(illustLayerName).reverse();
+  const below = fileNames.filter((n) => !ABOVE_FACE_RE.test(n)).map(illustLayerName).reverse();
+  return above.concat(FACE_LAYER_NAME, below);
+}
+
+// 일러스트 옆의 같은 이름 .json = 얼굴 자리표. 없으면 null (나란히 놓는다).
+// { face: { cx, bottom, w, h }, topRoom } — 값은 일러스트의 보이는 그림(투명 여백 뺀 폭·높이)에 대한 비율, 왼쪽 위 = 0.
+async function readFaceAnchor(illustFile) {
+  let entry;
+  try {
+    entry = await pathToEntry(illustFile.nativePath.replace(/\.[^./\\]+$/, ".json"));
+  } catch (e) {
+    return null;
+  }
+  const spec = JSON.parse(await entry.read());
+  return spec.face ? spec : null;
+}
+
+// 자리표 배치 계산 (포토샵을 부르지 않는다). ib = 일러스트 보이는 크기, fb = 얼굴 보이는 크기 (100%), A = 자리표 face.
+// 얼굴은 100% 그대로 두고 일러스트 배율을 바꿔 얼굴 상자(A.w × A.h)가 얼굴을 꽉 담게 한다 — 가운데 x = A.cx · 턱 = A.bottom.
+// topRoom = 머리 위에 남길 빈 캔버스 px (모자 자리).
+// 반환: pct = 일러스트 배율(%) · ill / face = 캔버스 안 보이는 그림의 왼쪽 위 · canvas = 캔버스 크기 (px)
+function anchoredLayout(ib, fb, A, margin, topRoom) {
+  const k = Math.max(fb.w / (A.w * ib.w), fb.h / (A.h * ib.h));
+  const iw = ib.w * k, ih = ib.h * k;
+  const fx = A.cx * iw - fb.w / 2, fy = A.bottom * ih - fb.h;   // 일러스트 왼쪽 위 기준 얼굴 왼쪽 위
+  const minX = Math.min(0, fx), minY = Math.min(0, fy);
+  const maxX = Math.max(iw, fx + fb.w), maxY = Math.max(ih, fy + fb.h);
+  const ox = margin - minX, oy = margin + topRoom - minY;
+  return {
+    pct: k * 100,
+    ill: { x: ox, y: oy },
+    face: { x: ox + fx, y: oy + fy },
+    canvas: { w: maxX - minX + 2 * margin, h: maxY - minY + 2 * margin + topRoom },
+  };
+}
+
+async function placeEmbedded(doc, fileEntry) {
+  await batchPlay([{
+    _obj: "placeEvent",
+    null: { _path: fs.createSessionToken(fileEntry), _kind: "local" },
+    freeTransformCenterState: { _enum: "quadCenterState", _value: "QCSAverage" },
+    offset: {
+      _obj: "offset",
+      horizontal: { _unit: "pixelsUnit", _value: 0 },
+      vertical: { _unit: "pixelsUnit", _value: 0 },
+    },
+    _options: { dialogOptions: "dontDisplay" },
+  }], {});
+  return doc.activeLayers[0];
+}
+
+async function selectOnly(layer) {
+  await batchPlay([{
+    _obj: "select",
+    _target: [{ _ref: "layer", _id: layer.id }],
+    makeVisible: false,
+  }], {});
+}
+
+function layerBox(layer) {
+  const b = layer.bounds;
+  return { left: b.left, top: b.top, w: b.right - b.left, h: b.bottom - b.top };
+}
+
+async function nextOriginalNumber(origDir, cutoutDir) {
+  // 주문 보드는 01_original 원본 NN 과 02_cutout 페어 NN 을 같은 번호로 잇는다
+  // (webui.unpaired_originals). 어느 쪽 번호와도 겹치지 않게 둘의 최대 + 1.
+  let maxN = 0;
+  for (const e of await origDir.getEntries()) {
+    const m = e.isFile && e.name.match(/^(\d+)[._-]/);
+    if (m) maxN = Math.max(maxN, parseInt(m[1], 10));
+  }
+  for (const e of await cutoutDir.getEntries()) {
+    const m = e.isFile && e.name.match(/_(\d+)(?:_[A-Za-z]+)?_(?:clean\.psd|sil\.png)$/i);
+    if (m) maxN = Math.max(maxN, parseInt(m[1], 10));
+  }
+  return maxN + 1;
 }
 
 function setStatus(msg, kind) {

@@ -146,6 +146,16 @@ SDAY_FIELD_LABELS = {"message": "문구(Message)", "name": "이름(Name)", "top_
 SDAY_LIMITS = {"message": 24, "name": 10, "top_line": 23, "bottom_line": 15}
 SDAY_PHOTOS = (1, 3)
 
+# Santa Photo Sticker Sheet (2026-11-28, 크리스마스 캐릭터 상품): EVS-XMAS-{PLAIN|MERRY|CARD}-{WM|SV|GD|TR}. A5 한 장.
+# 사진 = 얼굴 1~2명 (운영자가 포토샵에서 산타·요정·루돌프·눈사람 몸에 얹는다 — 그 합성본이 시트에 들어간다).
+# PLAIN = 캐릭터만 (Composed) · MERRY = Composed + 리본 띠 (range.jsx COMPOSED_RIBBONS "merry") ·
+# CARD = 홀리데이 카드 (Everstory_xmas.jsx HOLIDAY — With love + 이름, 이름은 비워도 된다).
+# 이름(Name)은 CARD 에서만 받는다 (docs/shopify/xmas_easify.md). 가운데에 숫자를 넣지 않는다 (SKU_SIZE_RE).
+SKU_XMAS_RE = re.compile(r"-XMAS-(PLAIN|MERRY|CARD)-[A-Z]{2}$", re.I)
+XMAS_STYLES = {"PLAIN": "캐릭터만", "MERRY": "Merry Christmas 리본", "CARD": "홀리데이 카드"}
+XMAS_NAME_LIMIT = 10
+XMAS_PHOTOS = (1, 4)       # 첫 번째 사람 1–2장 + 두 번째 사람 0–2장 (여분 포함)
+
 
 def material_from_sku(sku):
     """SKU -> 재질 이름. 모르면 None (추측하지 않는다)."""
@@ -161,8 +171,14 @@ def sday_design_from_sku(sku):
     return m.group(1).upper() if m else None
 
 
+def xmas_style_from_sku(sku):
+    """Santa Photo SKU -> "PLAIN" | "MERRY" | "CARD". 다른 SKU 는 None."""
+    m = SKU_XMAS_RE.search(sku or "")
+    return m.group(1).upper() if m else None
+
+
 def size_from_sku(sku):
-    """SKU -> (mode, size_mm, sheets, pack). mode = single | package | pack | all | special_day. 모르면 None.
+    """SKU -> (mode, size_mm, sheets, pack). mode = single | package | pack | all | special_day | xmas. 모르면 None.
 
     일러스트 스크립트의 내부 sentinel(-2/-3) 을 매니페스트에 쓰지 않는다 — 저 숫자는
     Everstory_mixed.jsx 사정이고, 매니페스트는 그 사정을 몰라야 한다.
@@ -180,6 +196,8 @@ def size_from_sku(sku):
         return ("pack", None, PACK_SHEETS_BY_PHOTOS.get(photos), (pack, photos))
     if SKU_SDAY_RE.search(sku):
         return ("special_day", SDAY_SIZE_MM, 1, None)   # 디자인은 sday_design_from_sku
+    if SKU_XMAS_RE.search(sku):
+        return ("xmas", None, 1, None)                  # 스타일은 xmas_style_from_sku · 크기는 스튜디오가 정한다
     m = SKU_SIZE_RE.search(sku)
     if not m:
         return None
@@ -258,6 +276,7 @@ def build_job(manifest):
         "name_style": "",
         "extra_sheets": 0,
         "special_day": None,
+        "xmas": None,
         "notes": [],
     }
 
@@ -306,7 +325,7 @@ def build_job(manifest):
     if len(styles) > 1:
         job["notes"].append("이름 스타일: line item 마다 다름 (%s) — 주문을 나눠 제작할 것" % " / ".join(styles))
 
-    titles, materials, sizes, designs = [], [], [], []
+    titles, materials, sizes, designs, xstyles = [], [], [], [], []
     for it in items:
         title = it.get("title")
         if title and title not in titles:
@@ -318,6 +337,9 @@ def build_job(manifest):
         design = sday_design_from_sku(it.get("sku"))
         if design and design not in designs:
             designs.append(design)
+        xstyle = xmas_style_from_sku(it.get("sku"))
+        if xstyle and xstyle not in xstyles:
+            xstyles.append(xstyle)
         size = size_from_sku(it.get("sku")) or size_from_options(options, it.get("index"))
         if size and size not in sizes:
             sizes.append(size)
@@ -404,6 +426,23 @@ def build_job(manifest):
         if not SDAY_PHOTOS[0] <= job["photos"] <= SDAY_PHOTOS[1]:
             job["notes"].append("사진 %d장 — Special Day 는 %d–%d장" % ((job["photos"],) + SDAY_PHOTOS))
         job["special_day"] = sd
+
+    # Santa Photo (2026-11-28) — 스타일을 job.xmas 에. 보드 '구성' 이 캐릭터만/리본은 Composed(리본 띠 자동), 카드는 Christmas 홀리데이 카드로 연다.
+    if job["mode"] == "xmas":
+        xm = {"style": xstyles[0] if len(xstyles) == 1 else None}
+        if len(xstyles) > 1:
+            job["notes"].append("스타일: line item 마다 다름 (%s) — 주문을 나눠 제작할 것"
+                                % " / ".join(XMAS_STYLES[s] for s in xstyles))
+        name = job["sticker_name"]
+        if xm["style"] in ("PLAIN", "MERRY") and name:
+            # 이름 칸은 홀리데이 카드에서만 보인다 — 스타일을 바꾸기 전에 쓴 값이 따라오면 고른 스타일로 만들고 알린다.
+            job["notes"].append("%s인데 이름 '%s' 도 들어옴 — 이름 없이 만든다, 고객 확인" % (XMAS_STYLES[xm["style"]], name))
+            job["sticker_name"] = name = ""
+        if len(name) > XMAS_NAME_LIMIT:
+            job["notes"].append("이름(Name): %d자 초과 (%d자) — 글자가 작아질 수 있음, 고객 확인" % (XMAS_NAME_LIMIT, len(name)))
+        if not XMAS_PHOTOS[0] <= job["photos"] <= XMAS_PHOTOS[1]:
+            job["notes"].append("사진 %d장 — Santa Photo 는 %d–%d장 (한 사람 1–2장 · 두 사람까지)" % ((job["photos"],) + XMAS_PHOTOS))
+        job["xmas"] = xm
     return job
 
 
@@ -431,6 +470,8 @@ def job_label(job):
         for field in ("message", "top_line", "bottom_line"):
             if sd.get(field):
                 bits.append("%s '%s'" % (SDAY_FIELD_LABELS[field].split("(")[0], sd[field]))
+    elif job["mode"] == "xmas":
+        bits.append("Santa Photo %s · A5 1장" % XMAS_STYLES.get((job.get("xmas") or {}).get("style"), "스타일 ?"))
     elif job["mode"] == "single" and job["size_mm"]:
         bits.append('%.2f" / %dmm' % (job["size_mm"] / 25.4, round(job["size_mm"])))
     if job["sticker_name"]:

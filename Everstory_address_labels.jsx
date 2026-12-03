@@ -4,13 +4,21 @@
 //  받는사람 주소 라벨. 폴리메일러에 붙인다 (캐리어 배송라벨 아님 —
 //  바코드·4x6 규격 제약 없음).
 //
-//  기본 모드 = **템플릿 인쇄 (2026-08-25 추가)**: templates/address_label.ait
-//  (OPOS 등록마크 + cut_1~12 칼선, 격자 SOT 는 템플릿)에 주소를 채워
-//  인쇄하고, Summa 가 OPOS 로 마크를 읽어 그 자리를 컷한다. 안 쓴 칸의
-//  칼선은 지워서 인쇄된 라벨만 잘리게 한다. 아래 두 레거시 모드의
-//  재급지 위험·격자 상수는 템플릿 모드와 무관하다.
+//  **모든 모드가 templates/address_label.ait 하나의 칸 위치를 쓴다** (2026-11-10
+//  사용자 결정 "템플릿으로 통일" — 옛 칼선 시트·인쇄 모드는 칸이 94.5x42mm 라
+//  템플릿 77x34mm 와 달랐고, 템플릿으로 자른 시트에 찍으면 주소가 칼선에 걸렸다).
+//  대화창 모드:
+//   1) 새 시트 — 주소 + 칼선: 주소·OPOS 마크를 인쇄 → Summa 가 마크를 읽어 컷.
+//      칼선은 12칸 전부 (2026-11-10 — 예전엔 안 쓴 칸 칼선을 지웠다). 주소는 칼선 안
+//      정가운데 (잉크 기준). 칸 크기는 scripts/build_address_label_template.jsx 가 만든다.
+//   2) 칼선 난 시트 — 주소만: 3) 으로 잘라 둔 시트에 주소만 인쇄. 칼선·마크·TOP 은
+//      화면 확인용 (레이어 인쇄 끔 · 칼선은 CutContour 가 아닌 파랑 점선 → 다시 안 잘림).
+//   3) 빈 칼선 시트 — 재고용: 마크 + 12칸 칼선 + TOP/BOTTOM 만 인쇄 → OPOS 컷 → 재고.
+//   4) 보내는 사람: 로고 + TORONTO.
+//  모든 시트 위·아래 여백에 TOP / BOTTOM 을 찍는다 — 프린터에 넣는 방향 (TOP 이 먼저).
 //
-//  레거시 운영 방식 = **칼선 선(先) 일괄 · 인쇄 후(後) 분할**
+//  레거시 (2026-11-10 대화창에서 뺐다 — 코드·sim/labeltest.js 만 남음, testConfig 로만 돈다)
+//  운영 방식 = **칼선 선(先) 일괄 · 인쇄 후(後) 분할**
 //   1) CUTLINE 모드로 빈 12분할 칼선만 낸 시트를 만들어 재고로 둔다.
 //   2) 주문이 3건 오면 PRINT 모드로 1~3번 칸에만 인쇄한다.
 //   3) 다음에 2건 오면 같은 시트를 다시 넣어 4~5번 칸에 인쇄한다.
@@ -38,7 +46,7 @@
 (function () {
   "use strict";
 
-  var SCRIPT_VARIANT = "address labels v1";
+  var SCRIPT_VARIANT = "address labels v2";
   var SCRIPT_TITLE = "Everstory Address Labels (" + SCRIPT_VARIANT + ")";
   var MM_TO_PT = 2.834645;
 
@@ -85,6 +93,20 @@
   var SENDER_TRACKING = 300;     // studio 와 같은 자간
   var SENDER_FONT_CANDS = ["Jost-Light", "Jost-Regular"];   // ExtraLight 는 7pt 에서 너무 흐려서 Light
   var SENDER_CMYK = [75, 68, 67, 90];
+
+  // 위·아래 표시 (2026-11-10 사용자 — 프린터에 넣는 방향을 시트에서 바로 알게). 자리는
+  // 템플릿 Regmark(마크·XY 선) 바깥 여백의 가운데 — 마크에서 멀어 OPOS 인식에 안 걸린다.
+  // TOP 쪽이 프린터에 먼저 들어간다 (잉크젯은 페이지 위부터 찍는다 · 드라이버 180° 회전 끔 기준).
+  var ORIENT_TOP_TEXT = "TOP · 프린터에 이쪽이 먼저 들어감";
+  var ORIENT_BOTTOM_TEXT = "BOTTOM";
+  var ORIENT_SIZE_PT = 9;
+  var ORIENT_TRI_MM = 3.6;       // 글자 양옆 화살표 삼각형 폭
+  var ORIENT_GAP_MM = 2.5;       // 화살표와 글자 사이
+  var ORIENT_FONT_CANDS = ["AppleSDGothicNeo-SemiBold", "AppleSDGothicNeo-Medium", "NanumGothicBold"];
+  var ORIENT_CMYK = [0, 0, 0, 80];
+  // 칼선 난 시트 모드의 확인용 칼선 — CutContour 가 아니라서 Summa 로 보내도 다시 안 잘린다.
+  var GUIDE_CMYK = [100, 0, 0, 0];
+  var GUIDE_STROKE_PT = 0.5;
 
   var testConfig = $.global.__EVERSTORY_LABELS_TEST__;
 
@@ -392,15 +414,32 @@
       attrsNow.leading = newSize * LEADING_RATIO;
     }
 
-    // 블록을 칸 중앙에 — 재급지 드리프트를 양쪽으로 분산시킨다.
-    b = tf.geometricBounds;
-    w = b[2] - b[0];
-    h = b[1] - b[3];
-    var cx = _toPt(targetDoc, cell.xMm + cell.wMm / 2, cell.yMm + cell.hMm / 2);
-    tf.left = cx.x - w / 2;
-    tf.top = cx.y + h / 2;
+    // 블록을 칸 정가운데에 (잉크 기준) — 재급지 드리프트를 양쪽으로 분산시킨다.
+    _centerInCell(targetDoc, tf, cell);
     tf.name = "addr_" + cell.n;
     return tf;
+  }
+
+  function _inkBounds(item) {
+    // 실제로 찍히는 잉크의 경계. point text 의 geometricBounds 는 줄 높이(어센트·디센트)까지
+    // 잡아서 글자가 위·아래로 치우쳐 보인다 — 사본을 윤곽선으로 바꿔 재고 지운다.
+    var dup = item.duplicate();
+    var k;
+    if (dup.typename === "TextFrame") {
+      dup = dup.createOutline();
+    } else {
+      for (k = dup.textFrames.length - 1; k >= 0; k--) dup.textFrames[k].createOutline();
+    }
+    var b = dup.geometricBounds;
+    dup.remove();
+    return b;
+  }
+
+  function _centerInCell(targetDoc, item, cell) {
+    // 칼선 안 정가운데 — 위아래·좌우 모두 잉크 가운데 = 칸 가운데 (2026-11-10 사용자).
+    var b = _inkBounds(item);
+    var c = _toPt(targetDoc, cell.xMm + cell.wMm / 2, cell.yMm + cell.hMm / 2);
+    item.translate(c.x - (b[0] + b[2]) / 2, c.y - (b[1] + b[3]) / 2);
   }
 
   function drawSenderBlock(targetDoc, lyr, font, logoSrc, cell) {
@@ -439,17 +478,98 @@
       var vs = box.hMm * MM_TO_PT / h;
       if (vs < scale) scale = vs;
     }
-    if (scale < 1) {
-      grp.resize(scale * 100, scale * 100, true, true, true, true, scale * 100);
-      gb = grp.geometricBounds;
-      w = gb[2] - gb[0];
-      h = gb[1] - gb[3];
-    }
-    var cx = _toPt(targetDoc, cell.xMm + cell.wMm / 2, cell.yMm + cell.hMm / 2);
-    grp.left = cx.x - w / 2;
-    grp.top = cx.y + h / 2;
+    if (scale < 1) grp.resize(scale * 100, scale * 100, true, true, true, true, scale * 100);
+    _centerInCell(targetDoc, grp, cell);
     grp.name = "sender_" + cell.n;
     return grp;
+  }
+
+  function _cmyk(v) {
+    var c = new CMYKColor();
+    c.cyan = v[0]; c.magenta = v[1]; c.yellow = v[2]; c.black = v[3];
+    return c;
+  }
+
+  function orientCenters(doc) {
+    // Regmark 레이어(마크·XY 선)의 위끝·아래끝 → 그 바깥 여백의 가운데 (mm, 좌상단 원점).
+    // 템플릿 마크를 옮겨도 표시가 따라간다.
+    var ab = doc.artboards[0].artboardRect;
+    var hMm = (ab[1] - ab[3]) / MM_TO_PT;
+    var topMm = hMm, botMm = 0;
+    var lyr = doc.layers.getByName("Regmark");
+    var i;
+    for (i = 0; i < lyr.pageItems.length; i++) {
+      var b = lyr.pageItems[i].geometricBounds;
+      var y1 = (ab[1] - b[1]) / MM_TO_PT;
+      var y2 = (ab[1] - b[3]) / MM_TO_PT;
+      if (y1 < topMm) topMm = y1;
+      if (y2 > botMm) botMm = y2;
+    }
+    return { xMm: (ab[2] - ab[0]) / MM_TO_PT / 2, topMm: topMm / 2, bottomMm: (botMm + hMm) / 2 };
+  }
+
+  function drawOrientMark(doc, lyr, font, text, cxMm, cyMm, up) {
+    // 글자 + 양옆 화살표 삼각형(위 = 위쪽 화살표, 아래 = 아래쪽)을 한 그룹으로 (cxMm, cyMm) 가운데에.
+    var ink = _cmyk(ORIENT_CMYK);
+    var grp = lyr.groupItems.add();
+    var tf = grp.textFrames.add();
+    tf.contents = text;
+    var attrs = tf.textRange.characterAttributes;
+    if (font) attrs.textFont = font;
+    attrs.size = ORIENT_SIZE_PT;
+    attrs.fillColor = ink;
+    var c = _toPt(doc, cxMm, cyMm);
+    var b = tf.geometricBounds;
+    var w = b[2] - b[0];
+    var h = b[1] - b[3];
+    tf.left = c.x - w / 2;
+    tf.top = c.y + h / 2;
+    var triW = ORIENT_TRI_MM * MM_TO_PT;
+    var triH = triW * 0.866;
+    var gap = ORIENT_GAP_MM * MM_TO_PT;
+    var yTop = c.y + triH / 2;
+    var yBot = c.y - triH / 2;
+    var k;
+    for (k = 0; k < 2; k++) {
+      var x0 = c.x + w / 2 + gap;
+      if (k === 0) x0 = c.x - w / 2 - gap - triW;
+      var p = grp.pathItems.add();
+      if (up) p.setEntirePath([[x0, yBot], [x0 + triW / 2, yTop], [x0 + triW, yBot]]);
+      else p.setEntirePath([[x0, yTop], [x0 + triW / 2, yBot], [x0 + triW, yTop]]);
+      p.closed = true;
+      p.stroked = false;
+      p.filled = true;
+      p.fillColor = ink;
+    }
+    return grp;
+  }
+
+  function drawOrientation(doc, printable) {
+    // TOP / BOTTOM — 칼선 난 시트 모드는 재고 만들 때 이미 찍혔으니 화면 확인용(printable=false).
+    var z = orientCenters(doc);
+    var lyr = _ensureLayer(doc, "Orient");
+    var font = _resolveFont(ORIENT_FONT_CANDS);
+    drawOrientMark(doc, lyr, font, ORIENT_TOP_TEXT, z.xMm, z.topMm, true).name = "orient_top";
+    drawOrientMark(doc, lyr, font, ORIENT_BOTTOM_TEXT, z.xMm, z.bottomMm, false).name = "orient_bottom";
+    lyr.printable = printable;
+  }
+
+  function cutsToGuide(doc, cells) {
+    // 이미 잘린 시트 — 칼선은 주소가 어디에 앉는지 보는 용도뿐. CutContour 를 파랑 점선으로
+    // 바꿔 Summa 로 보내도 다시 안 잘리게 하고, 레이어 인쇄를 꺼 프린터로도 안 나가게 한다.
+    // 마크도 재고 만들 때 이미 찍혔으니 인쇄를 끈다 (겹쳐 찍히면 지저분하고 OPOS 가 헷갈린다).
+    var guide = _cmyk(GUIDE_CMYK);
+    var i;
+    for (i = 0; i < cells.length; i++) {
+      var it = cells[i].item;
+      it.strokeColor = guide;
+      it.strokeWidth = GUIDE_STROKE_PT;
+      it.strokeDashes = [4, 2];
+    }
+    var cutLyr = doc.layers.getByName("KissCut");
+    cutLyr.name = "CutGuide";
+    cutLyr.printable = false;
+    doc.layers.getByName("Regmark").printable = false;
   }
 
   function drawPrintSheet(targetDoc, sheet, blocks, startN) {
@@ -468,31 +588,25 @@
   // ── 다이얼로그 ────────────────────────────────────────────────
 
   function askOptions() {
+    // 모든 모드가 템플릿 칸 위치를 쓴다 (2026-11-10 통일) — 템플릿이 없으면 만들 게 없다.
+    var tpl = templateFile();
+    if (!tpl || !tpl.exists) { _fail("템플릿이 없다: " + TEMPLATE_REL); return null; }
+
     var dlg = new Window("dialog", SCRIPT_TITLE);
     dlg.orientation = "column";
     dlg.alignChildren = "left";
 
-    var tpl = templateFile();
-    var tplExists = !!(tpl && tpl.exists);
-
-    var gMode = dlg.add("panel", undefined, "무엇을 만드나");
+    var gMode = dlg.add("panel", undefined, "어떤 시트인가 (칸 위치 = address_label.ait)");
     gMode.orientation = "column";
     gMode.alignChildren = "left";
     var rbTpl = gMode.add("radiobutton", undefined,
-      "템플릿 인쇄 — address_label.ait (주소+마크 인쇄 → Summa OPOS 컷)");
-    var rbCut = gMode.add("radiobutton", undefined, "칼선 시트 — 빈 12분할 (Summa, 한 번만)");
-    var rbPrint = gMode.add("radiobutton", undefined, "인쇄 — 이미 칼선 난 시트에 주소만");
-    var rbSender = gMode.add("radiobutton", undefined,
-      "보내는 사람 — address_label.ait 에 로고 + 스튜디오 주소");
-    rbTpl.enabled = tplExists;
-    rbSender.enabled = tplExists;
-    if (tplExists) rbTpl.value = true;
-    else rbPrint.value = true;
-
-    var gSheet = dlg.add("group");
-    gSheet.add("statictext", undefined, "시트");
-    var ddSheet = gSheet.add("dropdownlist", undefined, SHEET_NAMES);
-    ddSheet.selection = SHEET_DEFAULT_INDEX;
+      "새 시트 — 주소 + 칼선 같이 (마크 인쇄 → Summa OPOS 컷)");
+    var rbPrecut = gMode.add("radiobutton", undefined,
+      "칼선 난 시트 — 주소만 인쇄 (칼선·마크는 화면에만, 인쇄 안 됨)");
+    var rbStock = gMode.add("radiobutton", undefined,
+      "빈 칼선 시트 — 재고용 (마크 + 12칸 칼선, 주소 없음)");
+    var rbSender = gMode.add("radiobutton", undefined, "보내는 사람 — 로고 + TORONTO");
+    rbTpl.value = true;
 
     var gStart = dlg.add("group");
     gStart.add("statictext", undefined, "시작 칸 (1~" + slotCount() + ", 위 행부터)");
@@ -515,15 +629,14 @@
     };
 
     function syncEnabled() {
-      var addressing = rbPrint.value || rbTpl.value;
+      var addressing = rbTpl.value || rbPrecut.value;
       gStart.enabled = addressing || rbSender.value;
       gFile.enabled = addressing;
       gCount.enabled = rbSender.value;
-      gSheet.enabled = !rbTpl.value && !rbSender.value;   // 템플릿 모드는 시트 규격을 템플릿이 정한다
     }
     rbTpl.onClick = syncEnabled;
-    rbCut.onClick = syncEnabled;
-    rbPrint.onClick = syncEnabled;
+    rbPrecut.onClick = syncEnabled;
+    rbStock.onClick = syncEnabled;
     rbSender.onClick = syncEnabled;
     syncEnabled();
 
@@ -532,13 +645,12 @@
     gBtn.add("button", undefined, "만들기", { name: "ok" });
 
     if (dlg.show() !== 1) return null;
-    var mode = "print";
-    if (rbCut.value) mode = "cutline";
-    if (rbTpl.value) mode = "template";
+    var mode = "template";
+    if (rbPrecut.value) mode = "precut";
+    if (rbStock.value) mode = "stock";
     if (rbSender.value) mode = "sender";
     return {
       mode: mode,
-      sheetName: SHEET_NAMES[ddSheet.selection.index],
       startN: parseInt(etStart.text, 10),
       count: parseInt(etCount.text, 10),
       filePath: etFile.text
@@ -565,12 +677,15 @@
     var tpl = templateFile();
     if (!tpl || !tpl.exists) { _fail("템플릿이 없다: " + TEMPLATE_REL); return; }
     var sender = opts.mode === "sender";
+    var precut = opts.mode === "precut";   // 칼선 난 시트 — 주소만 인쇄, 칼선·마크는 화면 확인용
+    var stock = opts.mode === "stock";     // 빈 칼선 시트 — 주소 없이 마크 + 12칸 칼선
     var blocks = null;
-    if (!sender) {
+    if (!sender && !stock) {
       blocks = readAddressBlocks(opts.filePath);
       if (!blocks) return;
     }
     var startN = opts.startN;
+    if (stock) startN = 1;
     if (isNaN(startN)) { _fail("시작 칸이 숫자가 아니다."); return; }
 
     // .ait 는 열면 무제 사본이 뜬다 — 원본은 건드리지 않는다.
@@ -590,6 +705,7 @@
       var k;
       for (k = 0; k < count; k++) blocks.push(SENDER_LINES);
     }
+    if (stock) blocks = [];
     var plan = planSlots(startN, blocks.length, cells.length);
     if (plan.error) {
       doc.close(SaveOptions.DONOTSAVECHANGES);
@@ -606,10 +722,8 @@
       logoSrc = lyr.groupItems.createFromFile(
         new File((new File($.fileName)).parent.fsName + "/" + LOGO_REL));
     }
-    var used = {};
     var i, j;
     for (i = 0; i < plan.used.length; i++) {
-      used[plan.used[i]] = true;
       for (j = 0; j < cells.length; j++) {
         if (cells[j].n === plan.used[i]) {
           if (sender) drawSenderBlock(doc, lyr, font, logoSrc, cells[j]);
@@ -619,30 +733,41 @@
       }
     }
     if (logoSrc) logoSrc.remove();
-    // 안 쓴 칸의 칼선은 지운다 — Summa 가 빈 라벨까지 잘라내지 않게.
-    // (마크는 Regmark 레이어라 그대로 남아 인쇄된다 — OPOS 가 읽는 대상.)
-    for (i = cells.length - 1; i >= 0; i--) {
-      if (!used[cells[i].n]) {
-        try { cells[i].item.remove(); } catch (eRm) {}
-      }
+    // 칼선은 12칸 전부 남긴다 (2026-11-10 사용자 "키스컷은 전체 다") — 빈 칸도 잘려서
+    // 남은 칸은 그대로 '칼선 난 시트' 재고가 된다. 예전엔 안 쓴 칸 칼선을 지웠다.
+    // 칼선 난 시트는 12칸 칼선을 확인용으로 바꾼다 (인쇄 안 됨, 다시 안 잘림).
+    if (precut) cutsToGuide(doc, cells);
+    drawOrientation(doc, !precut);
+
+    var dims = cells[0].wMm.toFixed(1) + " x " + cells[0].hMm.toFixed(1) + "mm";
+    if (stock) {
+      _note("빈 칼선 시트 " + cells.length + "칸 (" + dims + ")\n\n" +
+            "순서: 인쇄 (실제 크기 100%, 마크·TOP/BOTTOM 포함) → Summa OPOS 로 마크 읽혀 컷 → 재고.\n" +
+            "주소를 넣을 땐 '칼선 난 시트' 모드 — 같은 칸 위치를 쓴다.");
+      return;
     }
 
     var what = "주소 ";
     var sizePt = BODY_SIZE_PT;
     if (sender) { what = "보내는 사람 "; sizePt = SENDER_SIZE_PT; }
     var msg = what + plan.used.length + "건 · 칸 " + plan.used[0] + "~" +
-              plan.used[plan.used.length - 1] + " (" +
-              cells[0].wMm.toFixed(1) + " x " + cells[0].hMm.toFixed(1) + "mm) · " +
-              sizePt + "pt";
+              plan.used[plan.used.length - 1] + " (" + dims + ") · " + sizePt + "pt";
     if (plan.overflow > 0) {
       msg += "\n\n남은 " + plan.overflow + "건은 이 시트에 안 들어간다 — " +
              "다음 시트에 시작 칸 1 로 다시 돌릴 것.";
     }
-    msg += "\n\n칸 번호는 템플릿 cut_N 위치를 따른다. 안 쓴 칸 칼선은 지웠다 — " +
-           "Summa 는 인쇄된 라벨만 자른다.\n" +
-           "순서: 인쇄 (실제 크기 100%, 마크 포함) → Summa OPOS 로 마크 읽혀 컷.\n" +
-           "주의: 같은 시트를 재급지해 다시 인쇄하면 마크가 겹쳐 찍혀 OPOS 가 " +
-           "혼동할 수 있다 — 한 시트는 한 번에 쓰는 것을 권장.";
+    if (precut) {
+      msg += "\n\n칼선 난 시트용 — 주소만 인쇄된다. 칼선(파랑 점선)·마크·TOP/BOTTOM 은 " +
+             "화면 확인용이라 인쇄되지 않고, 칼선이 CutContour 가 아니라 Summa 로 보내도 안 잘린다.\n" +
+             "시트는 TOP 쪽부터 프린터에 넣을 것. 처음엔 일반 종이에 시험 인쇄해 칼선 난 시트와 " +
+             "겹쳐 볼 것.";
+    } else {
+      msg += "\n\n칸 번호는 템플릿 cut_N 위치를 따른다. 칼선은 12칸 전부 — 빈 칸도 잘려서 " +
+             "남은 칸은 '칼선 난 시트' 모드로 나중에 쓴다.\n" +
+             "순서: 인쇄 (실제 크기 100%, 마크·TOP/BOTTOM 포함) → Summa OPOS 로 마크 읽혀 컷.\n" +
+             "주의: 같은 시트를 재급지해 다시 인쇄하면 마크가 겹쳐 찍혀 OPOS 가 " +
+             "혼동할 수 있다 — 한 시트는 한 번에 쓰는 것을 권장.";
+    }
     _note(msg);
   }
 
@@ -652,10 +777,13 @@
     else opts = askOptions();
     if (!opts) return;
 
-    if (opts.mode === "template" || opts.mode === "sender") {
+    if (opts.mode === "template" || opts.mode === "precut" ||
+        opts.mode === "stock" || opts.mode === "sender") {
       runTemplateMode(opts);
       return;
     }
+
+    // 아래 = 레거시 cutline / print (2026-11-10 대화창에서 뺐다 — testConfig 로만 온다).
 
     var sheet = sheetSpec(opts.sheetName);
     if (!sheet) { _fail("모르는 시트 규격: " + opts.sheetName); return; }

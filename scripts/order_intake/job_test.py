@@ -409,6 +409,43 @@ try:
         j["special_day"]["bottom_line"] == "" and j["special_day"]["message"] == "" and
         has_note(j, "아랫줄이 없는데 '2026.08.23'") and has_note(j, "스트라이프 배지인데 사진 스티커 칸도 들어옴 (Hi)"), j["notes"])
     chk("스트라이프 배지 윗줄 없으면 확인 노트", has_note(sday("STRIPE", []), "윗줄(Top line) 없음"))
+    # Santa Photo Sticker Sheet (2026-11-28) — SKU EVS-XMAS-{PLAIN|MERRY|CARD}-XX · Easify 칸 = docs/shopify/xmas_easify.md
+    print("\n══ Santa Photo — SKU 스타일 → job.xmas ══")
+
+    def xmas(style="PLAIN", opts=None, n=1, extra_li=None):
+        items = [{"index": 0, "title": "Santa Photo Sticker Sheet", "sku": "EVS-XMAS-%s-GD" % style, "quantity": 1}]
+        if extra_li:
+            items.append(dict({"index": 1, "title": "Santa Photo Sticker Sheet", "quantity": 1}, **extra_li))
+        return intake.build_job({"order": {"name": "EVS-XM", "customer": "Fixture Buyer"}, "line_items": items,
+                                 "options": [{"line_item": 0, "key": k, "value": v} for k, v in (opts or [])],
+                                 "photos": [{"file": "%02d_fixture.jpg" % i} for i in range(1, n + 1)]})
+
+    chk("SKU EVS-XMAS-… → mode xmas · A5 한 장 · 크기 없음 (스튜디오가 정함) · 스타일 = SKU 가운데",
+        all(intake.size_from_sku("EVS-XMAS-%s-WM" % s) == ("xmas", None, 1, None) for s in ("PLAIN", "MERRY", "CARD")) and
+        intake.size_from_sku("evs-xmas-card-tr") == ("xmas", None, 1, None) and
+        (intake.xmas_style_from_sku("EVS-XMAS-PLAIN-SV"), intake.xmas_style_from_sku("EVS-XMAS-MERRY-TR"),
+         intake.xmas_style_from_sku("EVS-XMAS-CARD-WM"), intake.xmas_style_from_sku("EVS-NAME-5-WM")) == ("PLAIN", "MERRY", "CARD", None))
+    chk("Santa Photo SKU 는 단일 사이즈·Special Day 로 안 읽힌다 · 재질 = SKU 끝",
+        intake.tier_from_sku("EVS-XMAS-MERRY-WM") is None and intake.sday_design_from_sku("EVS-XMAS-CARD-WM") is None and
+        intake.material_from_sku("EVS-XMAS-CARD-GD") == "Gold")
+    j = xmas("MERRY", n=2)
+    chk("Merry Christmas 주문 → job.xmas MERRY · 노트 없음 · 라벨에 스타일",
+        j["mode"] == "xmas" and j["xmas"] == {"style": "MERRY"} and j["sheets"] == 1 and j["material"] == "Gold" and
+        j["notes"] == [] and j["special_day"] is None and "Santa Photo Merry Christmas 리본 · A5 1장" in intake.job_label(j), j)
+    j = xmas("CARD", [("Name", "Harin"), ("Extra sheets", "Add 1 extra print")], n=3)
+    chk("홀리데이 카드 주문 → 이름은 sticker_name · 추가 인쇄 그대로",
+        j["xmas"] == {"style": "CARD"} and j["sticker_name"] == "Harin" and j["extra_sheets"] == 1 and j["notes"] == [], j)
+    j = xmas("PLAIN", [("Name", "Mia")])
+    chk("캐릭터만인데 이름이 따라오면 비우고 알린다 (카드에서 스타일을 바꾼 주문)",
+        j["sticker_name"] == "" and has_note(j, "캐릭터만인데 이름 'Mia' 도 들어옴"), j["notes"])
+    j = xmas("CARD", [("Name", "Christopher")], n=5)
+    chk("이름 10자 초과 · 사진 장수 밖은 노트만 (값은 그대로)",
+        j["sticker_name"] == "Christopher" and has_note(j, "이름(Name): 10자 초과 (11자)") and has_note(j, "사진 5장 — Santa Photo 는 1–4장"), j["notes"])
+    j = xmas("PLAIN", extra_li={"sku": "EVS-XMAS-CARD-GD"})
+    chk("line item 마다 스타일이 다르면 스타일 None + 노트",
+        j["xmas"]["style"] is None and has_note(j, "스타일: line item 마다 다름 (캐릭터만 / 홀리데이 카드)"), j["notes"])
+    chk("다른 상품 job 은 xmas = None", intake.build_job({"order": {}, "line_items": [
+        {"index": 0, "title": "P", "sku": "EVS-NAME-5-WM", "quantity": 1}], "options": [], "photos": []})["xmas"] is None)
     chk("다른 상품 job 은 special_day = None", intake.build_job({"order": {}, "line_items": [
         {"index": 0, "title": "P", "sku": "EVS-NAME-5-WM", "quantity": 1}], "options": [], "photos": []})["special_day"] is None)
 

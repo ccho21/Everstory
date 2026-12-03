@@ -12,11 +12,35 @@
 //   A 카드(크림 + 청록 테두리 + 이름 띠) · C 버건디 카드(띄운 대문자) ·
 //   D 누끼 + 이름 판(칼선 = _sil 윤곽 + 판). 윗몸·전신 누끼도 된다 — 머리 띠 폭을 맞추고 아래는 창·판이 자른다.
 //   B 오벌 액자(분홍 + 원호 Merry Christmas)는 2026-10-13 사용자 결정으로 뺐다.
+//  디자인 7~9 = 큰 글자 MERRY CHRISTMAS (2026-11-05 사용자 참고 4장 중 1~3번 — 4번 아치는 사용자가 뺐다):
+//   정사각 크림 카드 + 세로로 긴 MERRY(사진 뒤) · CHRISTMAS(사진 앞) + 누끼. 7 빨강 글자 · 8 빨강 상자 + 크림 굵은 글자 ·
+//   9 크림 글자 + 빨강 외곽선. 이름 없음. 몸은 CHRISTMAS 쪽에서 바탕색으로 사라진다(그라데이션). 칼선 = 카드 바깥.
+//  디자인 10 = 산타 (2026-11-06 사용자 SVG 2개 — 얼굴 없는 산타 몸 + 산타 모자):
+//   얼굴 누끼를 몸 칼라 위에 앉히고 모자를 씌운다. 이름 없음. 칼선 = 몸·모자·얼굴 윤곽 + 흰 테두리. 사이즈 = 칼선 높이.
+//  디자인 11 = 장면 (2026-11-12 사용자 SVG — 크림 바탕 · 왼쪽 위 MERRY CHRISTMAS · 왼쪽 아래 트리·선물·눈사람):
+//   비어 있는 오른쪽에 윗몸 누끼를 크게 (머리 폭 = 카드 38% · 머리 위 = 20%, 시안 확정). 몸 아래는 카드 끝이 자른다.
+//   글자(11-13 SVG 의 1.045배 — 가운데 고정) · 그림 모두 사진 앞 (11-13 사용자 "겹치면 사진이 제일 뒤") = templates/xmas_scene_art_v1.ai. 이름 없음. 정사각 카드, 칼선 = 카드 바깥. 2″ 6장.
+//   11-13 사진 왼쪽 판 — 사진마다 좌우를 고른다 (보드 사진 칸 · 대화창은 시트 전체). 단순 거울이 아니라 사용자 참고 이미지 배치:
+//   글자 = 오른쪽 판과 같은 1.045배 묶음 오른쪽 정렬·같은 높이(11-13) · 트리·눈사람 0.88배 오른쪽 아래(안 뒤집음) · 사람은 더 크고 높게 (머리 폭 42% · 머리 위 12%).
+//   11-13 눈 바닥 — 눈사람이 떠 보여서 (SVG 의 눈이 바탕과 같은 크림색) 보드에서 고른다: 없음 · 그림 밑 둔덕 · 카드 아래 전체,
+//   흰 눈만 (SCENE_SNOWS, 기본 둔덕). 사진 앞에 깔고 카드 모양으로 자른다.
+//  디자인 12 = 리스 (2026-11-14 사용자 SVG "Festive Green Striped Wreath" + 참고 이미지 — 리스 안 원에 아이 사진):
+//   초록 사선 줄무늬 리스 + 빨간 리본 + 아래 MERRY(빨강) CHRISTMAS(초록) — 사용자 "MERRY 는 빨간색 크리스마스는 초록색".
+//   리스 안 원에 누끼 (원 바탕 = 참고 사진 바탕색), 원이 자른다. 그림은 전부 사진 앞 = templates/xmas_wreath_art_v1.ai. 이름 없음.
+//   정사각 카드, 칼선 = 카드 바깥. 2″ 6장.
+//  디자인 13 = 홀리데이 카드 (2026-11-19 사용자 SVG "holiday card no photo" — 청록 세로 카드 · 위 MERRY CHRISTMAS + Warm Holiday Wishes ·
+//   가운데 머리 없는 만세 산타 몸 + 반짝 선 · 아래 "With love," + 이름): 사용자 "얼굴 누끼나 목까지 누끼를 딴 사진을 여기에 더할 수 있게".
+//   **11-21 사용자 "산타에 얼굴 붙이는 작업은 빼고 … 포토샵에서 산타를 만든 다음에 일러스트에선 산타 빼고 나머지만"** —
+//   스크립트는 산타 몸을 그리지 않고 얼굴을 칼라에 맞추지도 않는다. 사진 = 포토샵에서 합친 산타(몸 + 얼굴 + 모자 …) 누끼 통째 —
+//   원래 산타 자리(가운데 무대)에 맞춰 넣는다. 스크립트는 카드·글자·반짝 선·With love + 이름·칼선만. (HOLIDAY.santaInPhoto)
+//   예전 방식(스크립트가 몸을 그리고 얼굴 누끼를 칼라 위에 — 얼굴이 산타 몸 앞, 11-20)은 코드·실측값만 남았다.
+//   글자·반짝 선은 사진 앞 그대로. 그림 = templates/xmas_holiday_art_v1.ai.
+//   이름 = 고객 이름으로 다시 쓴다 (비우면 "With love," 줄도 뺀다). 세로 카드(폭 × 1.25), 칼선 = 카드 바깥. 1.75″ 9장.
 //  template_cutout_v2.ait (운영 v2 브랜드 템플릿) 위에 02_cutout 페어(_clean.psd + _sil.png)를
 //  앉혀 A5 한 시트에 균일 격자로 깐다. 고른 사진이 칸마다 돌아가며 들어간다.
 //
 //  플로우: 02_cutout 폴더(주문 보드가 넘기거나 직접 선택) → 대화창(또는 보드 OPTS) →
-//  시트 생성 → info > header > header_right 주입 → 03_output/{ts}_XMAS_{HEART|MERRY|OVAL|CARD|SQUARE|DIECUT}_{inch}in_sheet01.ai 저장.
+//  시트 생성 → info > header > header_right 주입 → 03_output/{ts}_XMAS_{디자인 key — HEART · MERRY · … · HOLIDAY}_{inch}in_sheet01.ai 저장.
 //
 //  하트 한 장 (z-order 위→아래):
 //    ① 이름 (pathText, ∪ 원호 위 — 편집 가능, 아웃라인 안 함)
@@ -76,13 +100,21 @@
   // ── 디자인 — 다음 디자인은 이 표에 한 줄 + _buildSheet 의 compose 분기 ──
   //   size = 디자인을 고르면 맞춰지는 사이즈 (SIZE_MM 번호). 오벌은 세로로 길어 시트에 9장(3×3) 아니면 4장(2×2)만
   //   들어간다 — 1.75″ 가 9장이 들어가는 가장 큰 크기 근처 (2026-10-07 시안 계산).
+  //   noName = 이름을 안 쓴다 (칸을 끈다) · optName = 이름을 써도 되고 비워도 된다 (홀리데이 카드 — 비우면 With love 줄이 빠진다).
   var DESIGNS = [
     { key: "HEART", label: "하트 — 얼굴 + 곡선 이름 (참고 1번)", size: 2 },
     { key: "MERRY", label: "MERRY CHRISTMAS — 레터링 + 산타 모자 + 리본 이름 (참고 2번)", size: 2 },
     { key: "OVAL",  label: "오벌 — Merry Christmas + 얼굴 + 곡선 문구 (참고 3번)", size: 1 },
     { key: "CARD",  label: "카드 — Merry Christmas + 사진 + 청록 이름 띠 (사진 카드 A)", size: 0 },
     { key: "SQUARE", label: "버건디 카드 — MERRY CHRISTMAS + 사진 + 이름 (사진 카드 C)", size: 1 },
-    { key: "DIECUT", label: "누끼 + 이름 판 — 사진 윤곽 칼선 (사진 카드 D)", size: 1 }
+    { key: "DIECUT", label: "누끼 + 이름 판 — 사진 윤곽 칼선 (사진 카드 D)", size: 1 },
+    { key: "BIGTYPE", label: "큰 글자 — 빨강 MERRY CHRISTMAS + 사진 (11-05 참고 1번)", size: 1, noName: true },
+    { key: "REDBOX",  label: "큰 글자 — 빨강 상자 + 크림 글자 (11-05 참고 2번)", size: 1, noName: true },
+    { key: "OUTLINE", label: "큰 글자 — 빨강 외곽선 글자 (11-05 참고 3번)", size: 1, noName: true },
+    { key: "SANTA",   label: "산타 — 얼굴 누끼 + 산타 몸·모자 (11-06 사용자 SVG)", size: 2, noName: true, tall: true },
+    { key: "SCENE",   label: "장면 — 트리·눈사람 + 큰 윗몸 (사진 오른쪽·왼쪽, 11-12 사용자 SVG)", size: 2, noName: true },
+    { key: "WREATH",  label: "리스 — 줄무늬 리스 + 원 사진 + MERRY 빨강·CHRISTMAS 초록 (11-14 사용자 SVG)", size: 2, noName: true },
+    { key: "HOLIDAY", label: "홀리데이 카드 — 청록 카드 + 포토샵에서 만든 산타 + With love 이름 (11-19 사용자 SVG)", size: 1, optName: true }
   ];
   var DESIGN_DEFAULT = 0;
 
@@ -118,13 +150,45 @@
   // ── 색 — bg = 하트, ink = 이름 ───────────────────────────────
   // 레드는 참고 이미지 실측. 파인·크림은 링 크리스마스의 교훈(채도 말고 명도를 낮춘 레드·그린)대로.
   var PALETTE = [
-    { name: "red",   bg: "B34848", ink: "F8F3E4" },
-    { name: "pine",  bg: "2E5339", ink: "F3EAD3" },
-    { name: "cream", bg: "F3EAD3", ink: "B34848" }
+    { name: "red",   bg: "B34848", ink: "F8F3E4", line: "6E2626" },
+    { name: "pine",  bg: "2E5339", ink: "F3EAD3", line: "16291C" },
+    { name: "cream", bg: "F3EAD3", ink: "B34848", line: "B34848" }
   ];
+  // 체크 = 실제 원단 이미지(templates/, 1254px · 약 5칸 반복)를 하트 하나에 한 장 통째로 — 2″ 약 627ppi (2026-10-20).
+  //   이어 붙이는 타일이 아니다(가장자리가 안 맞는다) — 하트보다 커지는 일이 없게 한 장으로만 쓴다.
+  //   bg = 블리드 판·미리보기 대체 색 · ink = 이름 · edge = 이름 바깥 크림 테두리 (체크 위에서 이름이 묻히지 않게)
+  var GINGHAM = [
+    { name: "gingham-red",   img: "xmas_gingham_red_v1.png",   bg: "F7C2C0", ink: "C7353A", edge: "FFF6E3", line: "C7353A" },
+    { name: "gingham-green", img: "xmas_gingham_green_v1.png", bg: "C9D5C6", ink: "4A6F52", edge: "FFF8E8", line: "4A6F52" }
+  ];
+  var GINGHAM_IMG_K = 1.02;    // 이미지 한 변 = 하트(또는 블리드 판) 폭 × 이 값 — 가장자리 흰 줄 방지
+  var NAME_EDGE_K = 0.22;      // 이름 크림 테두리 두께 = 글자 크기 × 이 값 (뒤에 깐 복제본의 선)
   // 믹스 = (행 + 열) 으로 한 칸씩 밀어 대각선으로 섞는다 — 칸 순서대로만 돌리면 3열 시트에서 열마다 한 색이 된다 (10-06 실측)
-  var COLOR_MODE_OPTIONS = ["레드 한 색 (참고 이미지)", "믹스 — 레드·파인·크림 칸마다"];
+  var COLOR_MODE_OPTIONS = ["레드 한 색 (참고 이미지)", "믹스 — 레드·파인·크림 칸마다",
+    "체크 레드 — 원단 이미지", "체크 그린 — 원단 이미지", "체크 믹스 — 레드·그린 칸마다"];
   var COLOR_MODE_DEFAULT = 0;
+
+  // ── 사진 테두리 (하트, 2026-10-20) — 누끼 윤곽(_sil)을 바깥으로 키운 판을 사진 뒤에 깐다. 하트로 같이 잘린다 ──
+  //   fill = 판 색 (없음 = 테두리 없음) · line = 판 바깥 진한 선 두께 mm (색 = 하트 색표의 line). 칼선은 그대로 하트.
+  //   두께는 따로 고른다 (PHOTO_EDGE_MM) — 1mm 는 2″ 에서 굵어 보여 0.5mm 부터 (10-20 사용자).
+  //   key 는 보드 폼·만들기 값 — 이름을 바꾸면 보드가 모르는 값이 된다
+  var PHOTO_EDGES = [
+    { key: "NONE",       label: "없음" },
+    { key: "WHITE",      label: "흰 테두리",       fill: "FFFFFF" },
+    { key: "CREAM",      label: "크림 테두리",     fill: "FFF6E3" },
+    { key: "WHITE_LINE", label: "흰 테두리 + 선",  fill: "FFFFFF", line: 0.3 }
+  ];
+  var PHOTO_EDGE_DEFAULT = 0;
+  var PHOTO_EDGE_MM = [0.5, 0.75, 1];
+  var PHOTO_EDGE_MM_DEFAULT = 0;
+  // 다듬기 = 테두리를 (두께 + mm) 만큼 키웠다가 mm 만큼 줄인다 — 팔·손가락 사이처럼 안으로 파인 홈이 메워지고 둥글어진다.
+  //   Illustrator Smooth 메뉴는 스크립트 API 가 없고 창이 떠서 대신 쓴다 (10-20). 두께는 그대로.
+  var PHOTO_EDGE_SMOOTH = [
+    { key: "NONE",   label: "다듬기 없음", mm: 0 },
+    { key: "SOFT",   label: "약하게",      mm: 0.5 },
+    { key: "STRONG", label: "강하게",      mm: 1 }
+  ];
+  var PHOTO_EDGE_SMOOTH_DEFAULT = 1;
 
   // ── 테두리 · 칼선 ──────────────────────────────────────────
   //   흰 테두리 = 칼선 폭 D 안에 하트(D − 2×BORDER) + 흰 테두리. 칼선이 0.5mm 밀려도 테두리 두께만 달라진다.
@@ -221,6 +285,161 @@
     { name: "Iowan Old Style", ps: "IowanOldStyle-Roman", cap: 0.697 }
   ];
 
+  // ── 큰 글자 MERRY CHRISTMAS 7~9 (2026-11-05 사용자 참고 4장 중 1~3번 · 4번 아치는 사용자가 뺐다) ──
+  //   글자(·8번 얇은 안쪽 테두리) = 사용자 SVG(assets/xmas_typo/christmas_template_trio.svg — "서체 대신 이 SVG 그대로") 를
+  //   scripts/art_library/build_xmas_typo.jsx 가 뽑은 그림 templates/xmas_typo_art_v1.ai — 그룹 XT_<디자인 key>,
+  //   카드 정사각 1000 단위 (위·왼쪽 = 0). 안에 CHRISTMAS(사진 앞) · MERRY(사진 뒤) · FRAME(8번) · CARD(칠 없는 기준 사각).
+  //   이름이 _FILL 로 끝나는 조각 = fill 색, 나머지 = ink 색 (9번 = 빨강 외곽선 + 크림 속). 색은 여기 표만 바꾸면 된다.
+  //   아래 표 = 스티커 폭 W = 1, 위·왼쪽 = 0, y 아래. 정사각 카드(모서리 r), 칼선 = 카드 바깥. bg = 카드 색.
+  //   사진 = 사진 카드와 같은 규칙 (참고 이미지 실측, 패널 626px): 윗몸·전신 = 머리 띠 폭 headW · 피사체 위 subjTop,
+  //   얼굴 = faceW × faceH 상자 (가운데 faceCy). 사진은 카드 안쪽 clipIn 만큼 들어온 사각으로 자른다 (8번 = 안쪽 테두리 안).
+  //   11-06 사용자 "얼굴일 땐 완전 크게, 윗몸·전신은 중간" → 키움: 얼굴 = 머리 위가 MERRY 중간, 턱 ≈ CHRISTMAS 위,
+  //   윗몸·전신 = 머리 띠 ×1.17 (턱이 CHRISTMAS 위 근처, 참고처럼). 하린 얼굴·윗몸·전신 4장으로 맞춘 값.
+  //   같은 날 "전신만 줄여" → 전신 = fullHeadW (윗몸의 0.83배 — 하린_103 입이 CHRISTMAS 에 가려지던 것, 턱이 글자 위로).
+  //   이어서 "얼굴 조금 · 전신 아주 조금 더 · MERRY 10% 작게" → 얼굴 상자 ×0.93 (아래 = 턱 자리는 그대로, 위가 내려옴) ·
+  //   fullHeadW 0.34 → 0.32 · merryK = MERRY 그림 배율 (위 가운데 고정 — 위 여백은 그대로, 아래 아치가 올라감).
+  //   fade0 → fade1 = 사진 아래를 바탕색으로 지우는 그라데이션 (그 아래는 바탕색) — CHRISTMAS 사이로 몸이 딱 잘려 보이지 않게.
+  //   되돌리거나 반올림하지 말 것.
+  var TYPO_RED  = { bg: "cream", ink: "red", fill: "cream", r: 0.03, clipIn: 0,
+                    subjTop: 0.21, headW: 0.41, fullHeadW: 0.32, faceW: 0.67, faceH: 0.61, faceCy: 0.495, fade0: 0.73, fade1: 0.86,
+                    merryK: 0.9 };
+  var TYPO_BOX  = { bg: "box", ink: "boxInk", fill: "boxInk", r: 0.03, clipIn: 0.042,
+                    subjTop: 0.235, headW: 0.42, fullHeadW: 0.32, faceW: 0.67, faceH: 0.575, faceCy: 0.52, fade0: 0.76, fade1: 0.88,
+                    merryK: 0.9 };
+  var TYPO_LINE = { bg: "cream", ink: "red", fill: "cream", r: 0.03, clipIn: 0,
+                    subjTop: 0.20, headW: 0.41, fullHeadW: 0.32, faceW: 0.67, faceH: 0.60, faceCy: 0.48, fade0: 0.72, fade1: 0.85,
+                    merryK: 0.9 };
+  // cream = 카드 · red = 글자(7)·외곽선(9) · box = 카드(8) · boxInk = 8번 글자·안쪽 테두리 — 참고 이미지 실측
+  var TYPO_COLORS = { cream: "FEF2E6", red: "A7170F", box: "9B0E02", boxInk: "FFF1E3" };
+  var TYPO_ART = "xmas_typo_art_v1.ai";
+  var TYPO_UNIT = 1000;                                // 그림의 카드 한 변
+
+  // ── 산타 10 (2026-11-06 사용자 SVG 2개 — "얼굴을 붙이는 것도 가능한가?" → 얼굴 누끼 전용 · 얼굴 = 첫 시안 모자 폭의 1.25배 확정) ──
+  //   그림 = templates/SANTA_ART (scripts/art_library/build_xmas_santa.jsx ← assets/xmas_santa/santa_body.svg · santa_hat.svg):
+  //   그룹 XS_BODY · XS_HAT (그림) · XS_BODY_SIL · XS_HAT_SIL (조각을 합친 바깥 윤곽) — 모두 기준 사각 REF = SVG viewBox.
+  //   아래 수치 = 몸 SVG 단위 (몸 폭 683.34, 위·왼쪽 = 0, y 아래). brim* = 모자 SVG 단위.
+  //   얼굴 = 누끼 피사체 bbox(_sil) 통째로: 폭 headW (높이 headHMax 까지) · 가운데 x = cx (칼라 V 가운데) ·
+  //          아래(턱) = chin (칼라 V 가장 낮은 곳 103 보다 조금 아래 — 칼라가 턱 끝을 덮는다).
+  //   모자 = 챙 아치(모자 x 40~800, 폭 brimArcW) = 피사체 폭 × brimK · 챙 아래 가운데 (brimX, brimY) = 피사체 위 + brimAt × 피사체 높이.
+  //          사진은 챙 윗선(brimTopY) 위를 자른다 — 머리 꼭대기·털모자를 산타 모자가 덮은 것처럼.
+  //   하린_68 얼굴 누끼 시안 2 "1.25배" 그대로 (머리 = 첫 시안 챙 폭 421 × 1.25, 챙 = 머리 × 1.05 를 피사체 bbox 기준으로 옮긴 값).
+  //   칼선 = (몸 윤곽 ∪ 모자 윤곽 ∪ 얼굴 윤곽 — 챙 윗선 아래) 를 흰 테두리 BORDER_MM + closeMm 만큼 부풀린 뒤 closeMm 줄인 바깥선
+  //          (다리 사이·방울 옆 좁은 틈을 메운다). 시트 = 사이즈가 칼선 높이 · 칸 폭은 고른 사진들의 모양이 정한다 (몸 크기는 칸마다 같다).
+  var SANTA = { bodyW: 683.34, bodyH: 849.45, hatW: 1053.62,
+                cx: 344, chin: 128.5, headW: 495.5, headHMax: 760,
+                brimK: 1.115, brimArcW: 760, brimX: 410, brimY: 482, brimTopY: 273, brimAt: 0.35, closeMm: 1.5 };
+  var SANTA_ART = "xmas_santa_art_v1.ai";
+
+  // ── 장면 11 (2026-11-12 사용자 SVG "Merry Christmas Flat Vector Scene" — "이 상반신을 우측에 굉장히 크게") ──
+  //   그림 = templates/SCENE_ART (scripts/art_library/build_xmas_scene.jsx ← assets/xmas_scene/merry_christmas_scene.svg):
+  //   그룹 XC_TEXT (MERRY CHRISTMAS) · XC_FRONT (트리·선물·눈사람) — 둘 다 사진 앞 (11-13, 사진은 맨 뒤), 모두 기준 사각 REF = SVG viewBox 정사각.
+  //   SVG 의 바탕은 그림 자리마다 구멍 뚫린 트레이스 패스라 버렸다 — 바탕은 여기 bg 색으로 카드를 칠한다 (SVG 바탕색 그대로).
+  //   아래 표 = 스티커 폭 W = 1, 위·왼쪽 = 0, y 아래. 정사각 카드(모서리 r), 칼선 = 카드 바깥.
+  //   사진 (11-12 하린 72·73·65 시안 "38% · 위 20%" 확정):
+  //     윗몸·전신 = 머리 띠(CARD_BAND) 폭 = headW · 머리 띠 가운데 x = headCx · 피사체 위 = subjTop.
+  //       몸이 카드 아래(+ bleed)에 못 미치면 내려서 아래를 맞춘다 (가슴까지만 오린 짧은 사진도 카드 끝이 자르게).
+  //       전신은 다리가 카드 밖으로 잘려 윗몸처럼 보인다 — 따로 줄이지 않는다.
+  //     얼굴(또는 모름) = faceW × faceH 상자에 통째로, 가운데 x = headCx, 피사체 아래 = 카드 아래 + bleed (목에서 끊긴다 — 완료 창이 알린다).
+  //   되돌리거나 반올림하지 말 것.
+  //   사진 왼쪽 판 (11-13 사용자 "오른쪽 왼쪽 바꿔서도 — 사진의 방향에 따라" → 같은 날 참고 이미지 "그냥 좌우반전만 주는게 아니라
+  //     이런식의 배치를 따라볼까"): 사진은 뒤집지 않는다 (옷 글씨·가르마가 거꾸로 된다). 장면은 참고 이미지 배치 — 그림 XC_TEXT_R
+  //     (글자 = XC_TEXT 와 같은 1.045배 묶음, 오른쪽 정렬·같은 높이) · XC_FRONT_R (트리·눈사람 0.88배, 오른쪽 아래, 안 뒤집음) — 수치는 build_xmas_scene.jsx SIDE_L.
+  //     사람 = 참고처럼 더 크고 높게: 머리 띠 폭 headWL · 가운데 x headCxL · 피사체 위 subjTopL (11-13 시안 B — 참고 머리 가운데 ≈ 0.26,
+  //     얼굴 누끼 상자도 같은 배율로 키운다). 사진마다 고른다 — 보드 OPTS.sceneSides {사진: "L"|"R"},
+  //     없는 사진은 sceneSide (대화창 = 시트 전체, 기본 오른쪽).
+  var SCENE = { bg: "FCF5EE", r: 0.03, headW: 0.38, headCx: 0.74, subjTop: 0.20, bleed: 0.01, faceW: 0.44, faceH: 0.55,
+                headWL: 0.42, headCxL: 0.28, subjTopL: 0.12 };
+  var SCENE_ART = "xmas_scene_art_v1.ai";
+  var SCENE_SIDE_OPTIONS = ["사진 오른쪽 (글자·트리 왼쪽)", "사진 왼쪽 (글자·트리 오른쪽)"];
+  // 눈 바닥 (11-13 사용자 "눈사람이 떠 있어 보여 — 눈을 넓게 깔든가 눈 색을 뚜렷하게, 옵션이 있어야" → 시안 4개 → "보드에서 고르게").
+  //   SVG 의 눈 바닥은 바탕과 같은 크림색이라 안 보였다. 그림 = SCENE_ART 그룹 XC_SNOW_<key> (사진 왼쪽 판 _R),
+  //   사진 앞에 깔고 카드 모양으로 자른다. 모양은 build_xmas_scene.jsx SNOW 표. NONE = 예전 그대로.
+  //   색 = 흰색만 (11-13 사용자 "하늘색 같은 거 말고 그냥 하얀색" — 하늘색 눈 · 푸른 그림자 판은 뺐다, 되살리지 말 것).
+  //   기본 = 그림 밑 둔덕. 시트 전체에 하나 (보드 칸 · 대화창).
+  var SCENE_SNOWS = [
+    { key: "NONE", label: "없음 — SVG 그대로" },
+    { key: "MW",   label: "그림 밑 둔덕 · 흰 눈" },
+    { key: "FW",   label: "카드 아래 전체 · 흰 눈" }
+  ];
+  var SCENE_SNOW_DEFAULT = 1;
+
+  // ── 리스 12 (2026-11-14 사용자 SVG "Festive Green Striped Wreath" + 참고 이미지 — 리스 안 원에 산타 모자 아이 사진) ──
+  //   그림 = templates/WREATH_ART (scripts/art_library/build_xmas_wreath.jsx ← assets/xmas_wreath/festive_green_striped_wreath.svg):
+  //   그룹 XW_FRONT = 줄무늬 리스 + 리본 + MERRY(빨강 = 리본 색) · CHRISTMAS(초록 = SVG 그대로) — 사진 앞, 기준 사각 REF = viewBox 정사각.
+  //   아래 표 = 스티커 폭 W = 1 (SVG 1254 단위 ÷ 1254), 카드 위·왼쪽 = 0, y 아래. 정사각 카드(모서리 r, bg = SVG 바탕색), 칼선 = 카드 바깥.
+  //   사진 원 = 가운데 (cx, cy) · 반지름 dr — 리스 안 구멍에 들어가는 가장 큰 원(622, 628, r 334 — SVG 렌더 실측)보다 조금 작게
+  //     = 참고 이미지 사진 원 (r ≈ 331, 줄무늬와 실 같은 틈). disc = 원 바탕 — 참고 이미지 사진 바탕색 실측 (누끼라 바탕이 비어서).
+  //   사람 (11-14 누끼 5장 시안 머리 폭 24·28·32% 중 28% — 참고 이미지 얼굴 크기와 가장 비슷):
+  //     윗몸·전신 = 머리 띠(CARD_BAND) 폭 headW · 머리 띠 가운데 x = cx · 피사체 위 subjTop (원 위 0.236 바로 아래).
+  //       몸이 원 아래(+ bleed)에 못 미치면 내려서 맞춘다. 원이 자른다 (전신은 다리가 잘려 윗몸처럼).
+  //     얼굴(또는 모름) = faceW × faceH 상자에 통째로, 원 가운데.
+  //   되돌리거나 반올림하지 말 것.
+  var WREATH = { bg: "FCF6EC", disc: "F0E1D3", r: 0.03, cx: 0.496, cy: 0.5008, dr: 0.264,
+                 headW: 0.28, subjTop: 0.26, bleed: 0.01, faceW: 0.40, faceH: 0.44 };
+  var WREATH_ART = "xmas_wreath_art_v1.ai";
+
+  // ── 홀리데이 카드 13 (2026-11-19 사용자 SVG "holiday card no photo" — "얼굴 누끼나 목까지 누끼를 딴 사진을 여기에 더할 수 있게") ──
+  //   그림 = templates/HOLIDAY_ART (scripts/art_library/build_xmas_holiday.jsx ← assets/xmas_holiday/holiday_card_no_photo.svg):
+  //   그룹 XH_BODY = 머리 없는 만세 산타 몸 — **사진 뒤** (11-20 사용자 "얼굴이 산타 일러스트보다 앞에 레이어에 있어야" —
+  //     처음엔 몸이 사진 앞이라 칼라가 턱 끝을 덮었다. 되돌리지 말 것. "겹치면 사진이 제일 뒤" 규칙의 예외 = 이 디자인의 산타 몸).
+  //   그룹 XH_FRONT = MERRY CHRISTMAS · Warm Holiday Wishes(양옆 선) · 반짝 선 6개 — 사진 앞 (사진 상자와 안 겹친다).
+  //   그룹 XH_LOVE = "With love," — 이름이 있을 때만. 모두 기준 사각 REF = SVG viewBox (1122 × 1402).
+  //   SVG 의 예시 이름 "Olivia" 는 그림에서 뺐다 — 이름은 고객 이름으로 다시 쓴다 (편집 가능한 글자, 첫 글자만 대문자).
+  //   아래 표 = 스티커 폭 W = 1 (SVG 단위 ÷ 1122), 카드 위·왼쪽 = 0, y 아래. 세로 카드 (h = 1402 ÷ 1122, 모서리 r, bg = SVG 바탕색),
+  //   칼선 = 카드 바깥.
+  //   사진 = 누끼 피사체 bbox(_sil) 통째로 (얼굴 누끼 · 목까지 누끼 같은 규칙 — 산타 10 과 같다):
+  //     headW × headH 상자에 맞춤 · 가운데 x = cx (칼라 U 가운데, SVG 573) · 피사체 아래 = chin (SVG 736 — 칼라 U 바닥 717.6 보다
+  //     조금 아래. 얼굴이 몸 앞이라 턱이 칼라 가운데를 18 만큼 덮고 얹힌다 — 목까지 딴 사진은 목 아래 잘린 선이 칼라 위에 보인다).
+  //     상자 = SVG 374 × 396 — 위(340)가 위 글자 줄 아래 끝(318) 바로 밑, 좌우는 반짝 선 안쪽(318 ~ 792) 사이.
+  //     11-19 사용자 "얼굴 더 크게" → 처음 값(340 × 360 · 아래 730)의 1.1배 + 턱을 6 더 내림 = 배치를 그대로 두고 키울 수 있는 끝.
+  //     더 키우려면 배치를 바꿔야 한다 (시안 B 1.2배 = 위 글자 −14 · 산타 +28 · 아래 글자 +14 / C 1.3배 = Warm Holiday Wishes 줄 빼기).
+  //   이름 = 잉크 가운데 nameCx ("With love," 가운데, SVG 564) · 기준선 nameBase · 글자 크기 nameSize (첫 서체로 "Olivia" 를 쓰면
+  //     SVG 의 Olivia 와 폭·높이가 같다 — 폭 281.5 · l 높이 78.6) · nameMaxW 를 넘으면 줄인다. ink = SVG 크림.
+  //   smallCap = 작은 글씨(Warm Holiday Wishes) 대문자 높이 — 완료 창이 mm 로 알린다 (minSmallCapMm 아래면 경고).
+  //   **santaInPhoto (2026-11-21 사용자 "산타에 얼굴 붙이는 작업은 빼고 … 포토샵에서 산타를 만든 다음에 일러스트에선 산타 빼고
+  //     나머지만") = true**: XH_BODY 를 그리지 않고, 사진(포토샵에서 합친 산타 누끼 — 피사체 bbox 통째)을 **무대**에 맞춰 넣는다.
+  //     무대 = figW × figH (SVG 504 × 820 — 폭 = 원래 몸 폭 310 ~ 814 · 위 340 = 위 글자 줄 아래 끝 318 바로 밑 · 아래 1160 = 원래
+  //     부츠 바닥), 가운데 x = figCx (SVG 562 = 몸 가운데) · 피사체 아래 = figBottom. 원래 몸에 얼굴만 얹은 그림이면 예전과 같은
+  //     자리·크기가 되고 (폭으로 맞음), 모자·큰 얼굴로 키가 커지면 무대 높이에 맞춰 산타 전체가 줄어든다 (반짝 선은 제자리).
+  //     사진 종류(얼굴·윗몸·전신)는 보지 않는다 — 합친 그림은 버킷이 크기를 말해 주지 않는다. false 로 돌리면 위의 예전 방식
+  //     (몸 그림 + 얼굴 상자 cx·chin·headW·headH) 그대로.
+  //   **이름 없을 때 무대 (2026-11-24 사용자 "이름이 없을 때 너무 위에 올라와 있는 느낌" → ROUND 1 시안 C 선택)**: With love 줄이
+  //     빠지면 발끝(1160) ~ 카드 끝(1402) 이 비어 산타가 위로 쏠려 보였다 → figCxNoName · figBottomNoName · figWNoName · figHNoName
+  //     = 이름 있을 때 무대의 1.08배 (SVG 544.3 × 885.6), 아래 1280 (위 394.4 — 위 글자 줄과 76 · 카드 끝과 122). 반짝 선(XH_FRONT
+  //     안 SPARK)도 무대와 같이 옮기고 같은 배율로 키운다 — 머리와의 거리가 이름 있을 때와 같다 (제자리면 모자 옆에 떠 보였다).
+  //     이름 있을 때는 위 fig* 그대로. santaInPhoto 일 때만 쓴다.
+  //   되돌리거나 반올림하지 말 것.
+  var HOLIDAY = { h: 1.2496, bg: "023949", ink: "FBEACF", r: 0.03,
+                  santaInPhoto: true, figCx: 0.5009, figBottom: 1.0339, figW: 0.4492, figH: 0.7308,
+                  figCxNoName: 0.5009, figBottomNoName: 1.1408, figWNoName: 0.4851, figHNoName: 0.7893,
+                  cx: 0.5107, chin: 0.656, headW: 0.3333, headH: 0.3529,
+                  nameCx: 0.5027, nameBase: 1.1827, nameSize: 0.0988, nameMaxW: 0.66,
+                  smallCap: 0.0294, minSmallCapMm: 1.2 };
+  var HOLIDAY_ART = "xmas_holiday_art_v1.ai";
+  // 바탕색 (2026-11-24 사용자 "배경을 다른 색으로 만드는 옵션도 … 크리스마스 테마로 좀 여러개" → ROUND 2 시안에서 "추천 5 + 크림 초록").
+  //   시트 전체에 하나 (보드 칸 · 대화창), 기본 = SVG 그대로 청록. bg = 카드 · ink = 글자·반짝 선·With love·이름.
+  //   그림(XH_FRONT · XH_LOVE)은 크림 조각 + **글자 구멍(A·R 속) 조각이 청록으로 칠해져 있다** → 바탕만 바꾸면 글자 속에 청록 점이
+  //   남는다. 그래서 밝은 조각 = ink, 어두운 조각 = bg 로 다시 칠한다 (_holidayRecolor). 첫 줄 = 그림 원래 색 (HOLIDAY.bg · ink).
+  //   빨강·파인 = 하트 PALETTE · 버건디 = 사진 카드 C(CARD_COLORS.burgCard) · 남색 = 새 색. 진빨강(MERRY_RED)은 산타 옷·모자와 묻혀서,
+  //   크림 + 빨강 글자는 작은 글씨가 약해서 뺐다 (시안 ROUND 2). 크림 바탕은 흰 눈사람·흰 털이 묻힐 수 있다 (완료 창이 알린다).
+  var HOLIDAY_COLORS = [
+    { key: "TEAL",     label: "청록 — SVG 그대로",  bg: "023949", ink: "FBEACF" },
+    { key: "RED",      label: "빨강",               bg: "B34848", ink: "F8F3E4" },
+    { key: "BURGUNDY", label: "버건디",             bg: "6E3346", ink: "FBEACF" },
+    { key: "PINE",     label: "파인 초록",           bg: "2E5339", ink: "F3EAD3" },
+    { key: "NAVY",     label: "밤 남색",             bg: "1E2A4A", ink: "FBEACF" },
+    { key: "CREAM",    label: "크림 + 초록 글자",    bg: "F3EAD3", ink: "2E5339", light: true }
+  ];
+  var HOLIDAY_COLOR_DEFAULT = 0;
+  // 이름 서체 — 위에서부터 있는 것. Minion Bold Italic = Illustrator 에 같이 깔리는 Minion Variable Concept 의 굵기 (Adobe Fonts 를
+  //   안 켜도 있다) — SVG "Olivia" 와 폭/높이 비율이 같다 (후보 16개 비교, 11-19). vf · wght = 보드 미리보기가 읽을 가변 서체 파일
+  //   (PostScript 이름) 과 굵기. cap = 대문자 높이/em (서체 실측).
+  var HOLIDAY_NAME_FONTS = [
+    { name: "Minion Bold Italic",  ps: "MinionConceptItalic-Bold", vf: "MinionVariableConcept-Italic", wght: 700, cap: 0.65 },
+    { name: "Etna Bold Italic",    ps: "Etna-BoldItalic",    cap: 0.70 },
+    { name: "Georgia Bold Italic", ps: "Georgia-BoldItalic", cap: 0.693 }
+  ];
+
   // ── 사진 종류 — 하트는 머리만 오린 얼굴 누끼용. 다른 종류는 만들되 완료 창에서 알린다 ──
   // 종류 = 보드가 보낸 값(OPTS.shotTypes) > 파일명 표시 (range.jsx 와 같은 표).
   var SHOT_NAME_TOKEN_RE = /_(BIG|MED|SML|XXL|XL|XS|S|M|L|FAM)$/i;
@@ -284,8 +503,13 @@
     var oval = (design.key === "OVAL");
     var merry = (design.key === "MERRY");
     var card = _cardSpec(design.key);                  // 사진 카드 A·C·D 표 (아니면 null)
-    if (oval || merry) opt.border = BORDER_WHITE;      // 오벌·MERRY 는 흰 테두리만 (머리 주석)
-    if (card) opt.border = BORDER_BLEED;               // 사진 카드는 테두리 없이 칼선 = 바깥 모양 (b = 0)
+    var typo = _typoSpec(design.key);                  // 큰 글자 7~9 표 (아니면 null)
+    var santa = (design.key === "SANTA");              // 산타 10
+    var scene = (design.key === "SCENE");              // 장면 11
+    var wreath = (design.key === "WREATH");            // 리스 12
+    var holiday = (design.key === "HOLIDAY");          // 홀리데이 카드 13
+    if (oval || merry || santa) opt.border = BORDER_WHITE;   // 오벌·MERRY·산타는 흰 테두리만 (머리 주석)
+    if (card || typo || scene || wreath || holiday) opt.border = BORDER_BLEED;   // 사진 카드·큰 글자·장면·리스·홀리데이는 테두리 없이 칼선 = 바깥 모양 (b = 0)
     var D    = opt.sizeMm * MM_TO_PT;                  // 칼선 폭
     var white = (opt.border === BORDER_WHITE);
     var b    = 0;
@@ -295,11 +519,25 @@
     if (oval) cutH = OVAL.h * W + 2 * b;
     if (merry) cutH = D * MERRY.cutH / MERRY.cutW;     // MERRY 는 흰 테두리까지 그림에 들어 있다 — 칼선 bbox 비율 그대로
     if (card) cutH = card.h * D;                       // 사진 카드 = 폭 × h (D 는 칸 높이)
+    if (typo || scene || wreath) cutH = D;             // 큰 글자·장면·리스 = 정사각 카드
+    if (holiday) cutH = HOLIDAY.h * D;                 // 홀리데이 = 세로 카드 (폭 × h)
+    var cellW = D;                                     // 칸 폭 (산타만 사진들의 모양이 정한다)
+    var sk = 0, sU = null;                             // 산타 — pt / 몸 단위 · 고른 사진들 bbox 합 (몸 단위)
+    if (santa) {
+      for (var sg = 0; sg < opt.selectedPairs.length; sg++) {
+        var sbx = _santaGeo(opt.selectedPairs[sg]).box;
+        if (!sU) sU = [sbx[0], sbx[1], sbx[2], sbx[3]];
+        else { sU[0] = Math.min(sU[0], sbx[0]); sU[1] = Math.min(sU[1], sbx[1]); sU[2] = Math.max(sU[2], sbx[2]); sU[3] = Math.max(sU[3], sbx[3]); }
+      }
+      cutH = D;                                        // 산타 = 사이즈가 칼선 높이
+      sk = (D - 2 * b) / (sU[3] - sU[1]);
+      cellW = (sU[2] - sU[0]) * sk + 2 * b;
+    }
     var padX = BODY_PADDING_X_MM * MM_TO_PT;
     var padY = BODY_PADDING_Y_MM * MM_TO_PT;
     // 블리드면 이웃 배경끼리 겹치지 않게 간격을 블리드 2배까지 벌린다 (링 배지와 같은 규칙)
     var gapMm = GAP_DEFAULT_MM;
-    if (!white && !card && 2 * BLEED_MM > gapMm) gapMm = 2 * BLEED_MM;
+    if (!white && !card && !typo && !scene && !wreath && !holiday && 2 * BLEED_MM > gapMm) gapMm = 2 * BLEED_MM;
     var gap  = gapMm * MM_TO_PT;
 
     var templateFile = _resolveTemplate();
@@ -323,6 +561,17 @@
     }
 
     var printLayer = doc.layers.add(); printLayer.name = "PrintData";
+    // 하트 + 사진 테두리 — 테두리 패스만 따로 다듬을 수 있게 PrintData 안 하위 레이어로 나눈다 (10-20 사용자).
+    //   위→아래 = (사진·이름 — PrintData 바로 안) → PhotoEdge (테두리, 하트로 잘라 둔 그냥 패스) → HeartBase (흰 판·하트·체크)
+    //   클립 그룹이 아니라 잘라 둔 패스라서 PhotoEdge 레이어를 고르면 테두리만 골라진다 (클립 패스가 같이 안 잡힌다)
+    opt.heartLayers = null;
+    if (!oval && !merry && !card && !typo && !santa && !scene && !wreath && !holiday && (PHOTO_EDGES[opt.photoEdge || 0] || {}).fill) {
+      var edgeL = printLayer.layers.add(); edgeL.name = "PhotoEdge";
+      var baseL = printLayer.layers.add(); baseL.name = "HeartBase";
+      edgeL.zOrder(ZOrderMethod.SENDTOBACK);
+      baseL.zOrder(ZOrderMethod.SENDTOBACK);
+      opt.heartLayers = { base: baseL, edge: edgeL };
+    }
     var kissLayer  = doc.layers.add(); kissLayer.name  = "KissCut";
     var cutSpot = _ensureCutContour(doc);
 
@@ -336,8 +585,8 @@
       return;
     }
 
-    var cells = _gridCells(binW, binH, D, cutH, gap);
-    var nCols = _gridCols(binW, D, gap);
+    var cells = _gridCells(binW, binH, cellW, cutH, gap);
+    var nCols = _gridCols(binW, cellW, gap);
     if (cells.length === 0) {
       try { doc.close(SaveOptions.DONOTSAVECHANGES); } catch (eClose) {}
       alert("이 사이즈는 body 영역에 한 칸도 안 들어갑니다. 더 작은 사이즈를 고르세요.");
@@ -351,6 +600,52 @@
     var cf = null;                                     // 사진 카드 서체 — 기울임(Merry Christmas) · 띄운 대문자 · 이름
     if (card) cf = { script: _resolveFontList(CARD_SCRIPT_FONTS), caps: _resolveFontList(CARD_CAPS_FONTS), name: _resolveFontList(MERRY_NAME_FONTS) };
     var dieShapes = {};                                // D — 사진마다 한 번 만든 칼선 모양 (칸마다 복제)
+    var ta = null;                                     // 큰 글자 그림 — XT_<key> (칸마다 복제)
+    if (typo) {
+      try { ta = _openTypoArt(doc, design.key); }
+      catch (eTa) {
+        _closeArtDocs();
+        try { doc.close(SaveOptions.DONOTSAVECHANGES); } catch (eCt) {}
+        throw eTa;
+      }
+    }
+    var sc = null;                                     // 장면 그림 — XC_TEXT · XC_FRONT (칸마다 복제)
+    if (scene) {
+      try { sc = _openSceneArt(doc, opt.sceneSnow); }
+      catch (eSc) {
+        _closeArtDocs();
+        try { doc.close(SaveOptions.DONOTSAVECHANGES); } catch (eCsc) {}
+        throw eSc;
+      }
+    }
+    var wa = null;                                     // 리스 그림 — XW_FRONT (칸마다 복제)
+    if (wreath) {
+      try { wa = _openWreathArt(doc); }
+      catch (eWa) {
+        _closeArtDocs();
+        try { doc.close(SaveOptions.DONOTSAVECHANGES); } catch (eCwa) {}
+        throw eWa;
+      }
+    }
+    var ha = null, hf = null;                          // 홀리데이 그림 — XH_BODY · XH_FRONT · XH_LOVE (칸마다 복제) · 이름 서체
+    if (holiday) {
+      hf = _resolveFontList(HOLIDAY_NAME_FONTS);
+      try { ha = _openHolidayArt(doc); }
+      catch (eHa) {
+        _closeArtDocs();
+        try { doc.close(SaveOptions.DONOTSAVECHANGES); } catch (eCha) {}
+        throw eHa;
+      }
+    }
+    var sa = null;                                     // 산타 그림 — XS_BODY · XS_HAT · 윤곽 둘 (칸마다 복제)
+    if (santa) {
+      try { sa = _openSantaArt(doc); }
+      catch (eSa) {
+        _closeArtDocs();
+        try { doc.close(SaveOptions.DONOTSAVECHANGES); } catch (eCs) {}
+        throw eSa;
+      }
+    }
     var mf = null;                                     // MERRY 그림 — XM_FRAME · 모자 PNG (칸마다 복제)
     if (merry) {
       try { mf = _openMerryArt(doc); }
@@ -360,21 +655,31 @@
       }
     }
     var sel = opt.selectedPairs;
-    var placed = 0, failed = 0, minFontPt = 1e9, fitNote = "", firstErr = "";
+    var placed = 0, failed = 0, minFontPt = 1e9, fitNote = "", firstErr = "", edgeMiss = {};
     for (var i = 0; i < cells.length; i++) {
       var pair = sel[i % sel.length];                 // 칸마다 돌아가며
       var swatch = PALETTE[0];
-      if (opt.colorMode === 1) swatch = PALETTE[(Math.floor(i / nCols) + i % nCols) % PALETTE.length];
+      var diag = Math.floor(i / nCols) + i % nCols;
+      if (opt.colorMode === 1) swatch = PALETTE[diag % PALETTE.length];
+      else if (opt.colorMode === 2) swatch = GINGHAM[0];
+      else if (opt.colorMode === 3) swatch = GINGHAM[1];
+      else if (opt.colorMode === 4) swatch = GINGHAM[diag % GINGHAM.length];
       var x0 = bL + padX + cells[i].x;               // 칼선 bbox 왼쪽 위 (y 위로)
       var y0 = bT - padY - cells[i].y;
       try {
         var r;
-        if (card) r = _composeCardAt(doc, printLayer, kissLayer, cutSpot, pair, opt, design.key, x0, y0, D, cf, dieShapes);
+        if (santa) r = _composeSantaAt(doc, printLayer, kissLayer, cutSpot, pair, opt, x0, y0, cellW, b, sk, sU, sa, dieShapes);
+        else if (scene) r = _composeSceneAt(doc, printLayer, kissLayer, cutSpot, pair, opt, x0, y0, D, sc);
+        else if (wreath) r = _composeWreathAt(doc, printLayer, kissLayer, cutSpot, pair, opt, x0, y0, D, wa);
+        else if (holiday) r = _composeHolidayAt(doc, printLayer, kissLayer, cutSpot, pair, opt, x0, y0, D, ha, hf);
+        else if (typo) r = _composeTypoAt(doc, printLayer, kissLayer, cutSpot, pair, opt, design.key, x0, y0, D, ta);
+        else if (card) r = _composeCardAt(doc, printLayer, kissLayer, cutSpot, pair, opt, design.key, x0, y0, D, cf, dieShapes);
         else if (oval) r = _composeOvalAt(doc, printLayer, kissLayer, cutSpot, pair, opt, x0, y0, D, of);
         else if (merry) r = _composeMerryAt(doc, printLayer, kissLayer, cutSpot, pair, opt, x0, y0, D, mf, nf);
         else r = _composeHeartAt(doc, printLayer, kissLayer, cutSpot, pair, opt, swatch, x0, y0, D, nf);
         if (r.fontPt < minFontPt) minFontPt = r.fontPt;
         if (r.fit && !fitNote) fitNote = r.fit;
+        if (r.edgeMiss) edgeMiss[pair.base] = true;
         placed++;
       } catch (eC) {
         failed++;
@@ -384,7 +689,7 @@
 
     _closeArtDocs();
     app.activeDocument = doc;
-    for (var dk in dieShapes) {                        // D 칼선 원본 (숨긴 채 쓰던 것) — 시트에 남기지 않는다
+    for (var dk in dieShapes) {                        // D·산타 칼선 원본 (숨긴 채 쓰던 것) — 시트에 남기지 않는다
       if (dieShapes.hasOwnProperty(dk) && dieShapes[dk]) { try { dieShapes[dk].shape.remove(); } catch (eDs) {} }
     }
     // z-order 위→아래 = KissCut → info(템플릿) → PrintData (CLAUDE.md 고정 컨벤션).
@@ -405,21 +710,24 @@
       saveErr = (eS && eS.message) ? eS.message : String(eS);
     }
 
-    var cols = _gridCols(binW, D, gap);
+    var cols = _gridCols(binW, cellW, gap);
     var rows = (cols > 0) ? Math.round(cells.length / cols) : 0;
     if (minFontPt > 1e8) minFontPt = 0;
     var capSpec = nf.spec;                             // 대문자 높이를 잴 서체 — 하트 = 이름, 오벌 = 아래 문구(세리프)
     if (oval) capSpec = of.serif.spec;
     if (card) capSpec = cf.name.spec;
+    if (holiday) capSpec = hf.spec;
     var capMm = (minFontPt * capSpec.cap) / MM_TO_PT;
 
     // 하트·오벌은 머리만 오린 얼굴 누끼용 — 다른 종류는 만들되 알린다
-    var notFace = [], wideHead = [];
+    var notFace = [], wideHead = [], faceOnly = [];
     for (var q = 0; q < sel.length; q++) {
       var st = _shotType(opt, sel[q].base);
-      if (card) {                                      // 사진 카드는 윗몸·전신도 된다 — 머리 띠가 너무 넓은 것만 알린다
+      if (holiday && HOLIDAY.santaInPhoto) continue;   // 홀리데이 = 포토샵에서 합친 산타 통째 — 사진 종류를 보지 않는다 (11-21)
+      if (card || typo || scene || wreath) {           // 사진 카드·큰 글자·장면·리스는 윗몸·전신도 된다 — 머리 띠가 너무 넓은 것만 알린다
         var sq = sel[q].silInfo;
         if ((st === "upper" || st === "full") && sq && sq.wFrac > 0 && sq.headWFrac / sq.wFrac > CARD_BAND.wideK) wideHead.push(sel[q].base);
+        if (scene && st !== "upper" && st !== "full") faceOnly.push(sel[q].base);   // 장면은 윗몸용 — 얼굴 누끼는 목에서 끊긴다
         continue;
       }
       if (st && st !== "face") notFace.push(sel[q].base);
@@ -427,7 +735,66 @@
 
     // 디자인별 줄 (사이즈 · 글자 · 서체 · 색) 과 경고
     var body, warn, check;
-    if (card) {
+    if (holiday) {
+      var hName = _merryNameText(opt.name), hSmall = HOLIDAY.smallCap * opt.sizeMm;
+      body =
+        "사이즈: " + opt.sizeMm + "mm (" + _sizeTag(opt.sizeMm) + ") = 칼선 폭  /  칼선 " + opt.sizeMm + " × " + (cutH / MM_TO_PT).toFixed(1) + "mm 세로 카드\n" +
+        "그림: " + HOLIDAY_ART + " (사용자 SVG 그대로) — " +
+        (HOLIDAY.santaInPhoto ? "산타는 사진(포토샵에서 합친 그림)에서 — 스크립트는 산타 몸을 안 그려요" : "얼굴이 산타 몸 앞 (턱이 칼라 위에 얹혀요)") +
+        " · 글자·반짝 선은 사진 앞\n";
+      var hC = _holidayColor(opt.holidayColor);
+      body += "바탕색: " + hC.label + " (#" + hC.bg + " · 글자 #" + hC.ink + ")\n";
+      if (hName) body += "이름: " + hName + "  /  서체 " + hf.spec.name + "  /  대문자 " + capMm.toFixed(1) + "mm" + (fitNote ? ("  /  " + fitNote) : "") + "\n";
+      else body += "이름: — (비워서 With love 줄도 뺐어요" + (HOLIDAY.santaInPhoto ? " · 산타를 " + (HOLIDAY.figHNoName / HOLIDAY.figH).toFixed(2) +
+        "배로 키워 아래로 내렸어요, 반짝 선도 따라감" : "") + ")\n";
+      body += "작은 글씨 (Warm Holiday Wishes · With love,): 대문자 " + hSmall.toFixed(1) + "mm\n";
+      warn = "";
+      if (hName) warn += _fontWarn(HOLIDAY_NAME_FONTS, hf);
+      if (hSmall < HOLIDAY.minSmallCapMm - 0.005) warn += "⚠ 작은 글씨 대문자 " + hSmall.toFixed(1) + "mm — 작아서 인쇄가 뭉갤 수 있어요. 사이즈를 올리는 게 좋아요.\n";
+      if (hC.light) warn += "⚠ 밝은 바탕 — 흰 눈사람·산타 흰 털처럼 흰 부분이 바탕에 묻힐 수 있어요. 사진을 확인하세요.\n";
+      if (HOLIDAY.santaInPhoto)
+        check = "확인: 칼선 = 카드 바깥 / 사진이 포토샵에서 합친 산타(몸 + 얼굴)인지 — 얼굴만 딴 사진이면 몸 없이 얼굴만 크게 나와요 / 산타가 위 글자·With love 에 닿지 않는지 / 이름이 카드 안에 들어갔는지.";
+      else
+        check = "확인: 칼선 = 카드 바깥 / 턱이 칼라 위에 자연스럽게 얹혔는지 (목까지 딴 사진은 잘린 선이 보여요) / 머리가 Warm Holiday Wishes·반짝 선에 닿지 않는지 / 이름이 카드 안에 들어갔는지.";
+    } else if (wreath) {
+      body =
+        "사이즈: " + opt.sizeMm + "mm (" + _sizeTag(opt.sizeMm) + ") = 칼선 폭  /  칼선 " + opt.sizeMm + " × " + opt.sizeMm + "mm 정사각 카드\n" +
+        "그림: " + WREATH_ART + " (사용자 SVG 리스 — MERRY 빨강 · CHRISTMAS 초록) — 사진은 리스 안 원, 맨 뒤\n" +
+        "사진: 원 지름 " + Math.round(2 * WREATH.dr * 100) + "% · 윗몸 머리 폭 " + Math.round(WREATH.headW * 100) + "% · 머리 위 " +
+          Math.round(WREATH.subjTop * 100) + "% · 얼굴 누끼는 원 가운데\n";
+      warn = "";
+      if (wideHead.length > 0) warn += "⚠ 머리 높이에 넓은 것(모자·의자·손 등)이 같이 있는 사진 " + wideHead.length + "장 (" + wideHead.join(", ") +
+        ") — 머리가 작게 나왔을 수 있어요. 사진을 바꾸거나 Illustrator 에서 키우세요.\n";
+      check = "확인: 칼선 = 카드 바깥 / 머리가 원 위에서 잘리지 않았는지 / 몸 아래가 원 끝까지 내려왔는지.";
+    } else if (scene) {
+      body =
+        "사이즈: " + opt.sizeMm + "mm (" + _sizeTag(opt.sizeMm) + ") = 칼선 폭  /  칼선 " + opt.sizeMm + " × " + opt.sizeMm + "mm 정사각 카드\n" +
+        "그림: " + SCENE_ART + " (사용자 SVG 그대로) — 사진은 맨 뒤 · MERRY CHRISTMAS·눈·트리·눈사람이 앞\n" +
+        "사진 (오른쪽 판): 머리 폭 " + Math.round(SCENE.headW * 100) + "% · 머리 위 " + Math.round(SCENE.subjTop * 100) + "% · 몸 아래는 카드 끝이 자름" +
+          "  /  " + _sceneSideText(opt, sel) + "\n" +
+        "눈 바닥: " + _sceneSnowLabel(opt.sceneSnow) + "\n";
+      warn = "";
+      if (faceOnly.length > 0) warn += "⚠ 윗몸·전신 누끼가 아닌 사진 " + faceOnly.length + "장 (" + faceOnly.join(", ") +
+        ") — 장면은 윗몸용이라 얼굴 누끼는 카드 아래에서 목이 끊겨 보여요.\n";
+      if (wideHead.length > 0) warn += "⚠ 머리 높이에 넓은 것(모자·의자·손 등)이 같이 있는 사진 " + wideHead.length + "장 (" + wideHead.join(", ") +
+        ") — 머리가 작게 나왔을 수 있어요. 사진을 바꾸거나 Illustrator 에서 키우세요.\n";
+      check = "확인: 칼선 = 카드 바깥 / 머리가 CHRISTMAS 끝에 닿지 않는지 / 몸 아래가 카드 끝까지 내려왔는지.";
+    } else if (santa) {
+      body =
+        "사이즈: 칼선 높이 " + opt.sizeMm + "mm (" + _sizeTag(opt.sizeMm) + ")  /  칸 " + (cellW / MM_TO_PT).toFixed(1) + " × " + opt.sizeMm +
+          "mm  /  흰 테두리 " + BORDER_MM + "mm\n" +
+        "그림: " + SANTA_ART + " (사용자 SVG 산타 몸·모자) — 얼굴은 칼라 위, 모자는 얼굴 폭에 맞춰 얹었어요\n";
+      warn = "";
+      check = "확인: 칼선 = 흰 테두리 바깥 (다리 사이 틈은 메움) / 모자가 머리 꼭대기를 덮는지 / 턱이 칼라 위에 앉았는지.";
+    } else if (typo) {
+      body =
+        "사이즈: " + opt.sizeMm + "mm (" + _sizeTag(opt.sizeMm) + ") = 칼선 폭  /  칼선 " + opt.sizeMm + " × " + opt.sizeMm + "mm 정사각 카드\n" +
+        "글자: " + TYPO_ART + " (사용자 SVG 그대로) — MERRY 는 사진 뒤 · CHRISTMAS 는 사진 앞\n";
+      warn = "";
+      if (wideHead.length > 0) warn += "⚠ 머리 높이에 넓은 것(모자·의자·손 등)이 같이 있는 사진 " + wideHead.length + "장 (" + wideHead.join(", ") +
+        ") — 머리가 작게 나왔을 수 있어요. 사진을 바꾸거나 Illustrator 에서 키우세요.\n";
+      check = "확인: 칼선 = 카드 바깥 / 머리가 MERRY 를 너무 많이 가리지 않는지 / 몸이 CHRISTMAS 쪽에서 자연스럽게 사라지는지.";
+    } else if (card) {
       body =
         "사이즈: " + opt.sizeMm + "mm (" + _sizeTag(opt.sizeMm) + ") = 칼선 폭  /  칼선 " + opt.sizeMm + " × " + (cutH / MM_TO_PT).toFixed(1) + "mm" +
           (design.key === "DIECUT" ? " 칸 (칼선 = 사진 윤곽 + 이름 판)" : "") + "\n" +
@@ -463,8 +830,12 @@
           (W / MM_TO_PT).toFixed(1) + "mm  /  " + BORDER_OPTIONS[opt.border] + "\n" +
         "이름: " + (_trim(_composeHangulNFC(opt.name || "")).toUpperCase() || "—") + "  /  서체 " + nf.spec.name + "  /  대문자 " + capMm.toFixed(1) + "mm" +
           (fitNote ? ("  /  " + fitNote) : "") + "\n" +
-        "색: " + COLOR_MODE_OPTIONS[opt.colorMode] + "\n";
+        "색: " + COLOR_MODE_OPTIONS[opt.colorMode] + "  /  사진 테두리: " + PHOTO_EDGES[opt.photoEdge || 0].label +
+          (PHOTO_EDGES[opt.photoEdge || 0].fill ? " " + opt.photoEdgeMm + "mm · " + PHOTO_EDGE_SMOOTH[opt.photoEdgeSmooth].label : "") + "\n";
       warn = _fontWarn(NAME_FONTS, nf);
+      var missList = [];
+      for (var mk in edgeMiss) if (edgeMiss.hasOwnProperty(mk)) missList.push(mk);
+      if (missList.length > 0) warn += "⚠ 누끼 윤곽(_sil)이 없어 사진 테두리를 못 그린 사진 " + missList.length + "장 (" + missList.join(", ") + ")\n";
       check = "확인: 칼선 = 흰 테두리 바깥 / 얼굴이 하트 안에 여백 두고 들어갔는지 / 이름이 턱에 붙지 않는지.";
     }
     var what = oval ? "아래 문구" : "이름";
@@ -472,6 +843,8 @@
     var dsgWord = "하트는";
     if (oval) dsgWord = "오벌은";
     if (merry) dsgWord = "MERRY 는";
+    if (santa) dsgWord = "산타는";
+    if (holiday) dsgWord = "홀리데이 카드는";
     if (notFace.length > 0) warn += "⚠ 얼굴 누끼가 아닌 사진 " + notFace.length + "장 (" + notFace.join(", ") + ") — " +
       dsgWord + " 머리만 오린 사진용이라 작게 떠 보일 수 있어요.\n";
     if (noSil > 0) warn += "⚠ _sil 없는 사진 " + noSil + "장 — 이미지 전체를 피사체로 봤어요 (여백 생길 수 있음)\n";
@@ -479,7 +852,7 @@
       warn += "⚠ " + what + " 글자가 " + minFontPt.toFixed(1) + "pt 까지 줄었습니다 — " + whatObj + " 줄이거나 사이즈를 올리세요.\n";
     if (oval && capMm > 0 && capMm < OVAL_LINE.minCapMm - 0.05)
       warn += "⚠ 아래 문구 대문자 " + capMm.toFixed(1) + "mm — 작아서 인쇄가 뭉갤 수 있어요. 문구를 줄이거나 사이즈를 올리는 게 좋아요.\n";
-    if (!oval && !merry && !card && capMm > 0 && capMm < NAME_ARC.minCapMm - 0.05)
+    if (!oval && !merry && !card && !typo && capMm > 0 && capMm < NAME_ARC.minCapMm - 0.05)
       warn += "⚠ 이름 대문자 " + capMm.toFixed(1) + "mm — " + NAME_ARC.minCapMm + "mm 아래는 인쇄가 뭉갤 수 있어요 (긴 이름이라 줄였어요). 사이즈를 올리는 게 좋아요.\n";
 
     _report(
@@ -493,6 +866,23 @@
                    ("저장 실패: " + (saveErr || "unknown") + " — 직접 저장하세요.")) + "\n\n" +
       check
     );
+  }
+
+  function _sceneSnowLabel(key) {
+    for (var i = 0; i < SCENE_SNOWS.length; i++) if (SCENE_SNOWS[i].key === key) return SCENE_SNOWS[i].label;
+    return SCENE_SNOWS[0].label;
+  }
+
+  // 장면 좌우 요약 — "사진 오른쪽 3장 · 왼쪽 2장 (하린_72 …)"
+  function _sceneSideText(opt, sel) {
+    var lefts = [], n = 0;
+    for (var i = 0; i < sel.length; i++) {
+      if (_sceneSide(opt, sel[i].base) === "L") lefts.push(sel[i].base); else n++;
+    }
+    var lw = "머리 폭 " + Math.round(SCENE.headWL * 100) + "% · 위 " + Math.round(SCENE.subjTopL * 100) + "%";
+    if (lefts.length === 0) return "사진 전부 오른쪽";
+    if (n === 0) return "사진 전부 왼쪽 (참고 이미지 배치 — " + lw + ")";
+    return "사진 오른쪽 " + n + "장 · 왼쪽 " + lefts.length + "장 (" + lefts.join(", ") + " — 참고 이미지 배치, " + lw + ")";
   }
 
   // 서체 표의 첫 서체를 못 찾았을 때 알림 (없으면 빈 문자열)
@@ -537,23 +927,39 @@
     if (white) b = BORDER_MM * MM_TO_PT;
     var W  = D - 2 * b;
     var hx = x0 + b, hy = y0 - b;                      // 하트 bbox 왼쪽 위
+    var HL = opt.heartLayers;                          // 사진 테두리가 있으면 하위 레이어 (없으면 전부 PrintData)
+    var baseLayer = HL ? HL.base : printLayer;
 
     // ① 판 — 흰 테두리(칼선까지) 또는 블리드(하트 색, 칼선 밖 1mm 까지)
     var plate;
     if (white) {
-      plate = _offsetPath(printLayer, hx, hy, W, b / W);
+      plate = _offsetPath(baseLayer, hx, hy, W, b / W);
       _fill(plate, WHITE_HEX);
+    } else if (swatch.img) {
+      _ginghamClip(doc, baseLayer, swatch, opt, _offsetPath(baseLayer, hx, hy, W, BLEED_MM * MM_TO_PT / W), hx + W / 2, hy - HEART.h * W / 2, W + 2 * BLEED_MM * MM_TO_PT);
     } else {
-      plate = _offsetPath(printLayer, hx, hy, W, BLEED_MM * MM_TO_PT / W);
+      plate = _offsetPath(baseLayer, hx, hy, W, BLEED_MM * MM_TO_PT / W);
       _fill(plate, swatch.bg);
     }
 
-    // ② 하트
-    _fill(_heartPath(printLayer, hx, hy, W), swatch.bg);
+    // ② 하트 — 단색, 또는 체크 원단 이미지를 하트로 클립 (블리드면 ①이 이미 칼선 밖까지 깔았다)
+    if (!swatch.img) _fill(_heartPath(baseLayer, hx, hy, W), swatch.bg);
+    else if (white) _ginghamClip(doc, baseLayer, swatch, opt, _heartPath(baseLayer, hx, hy, W), hx + W / 2, hy - HEART.h * W / 2, W);
 
     // ③ 얼굴 — 피사체 bbox 를 얼굴 상자에 통째로 담고 상자 가운데. _sil 이 없으면 이미지 전체를 피사체로 본다.
     var art = _placeFace(doc, printLayer, pair, opt, hx + W / 2, hy - (FACE_BOX.top + FACE_BOX.bottom) / 2 * W,
                          FACE_BOX.maxW * W, (FACE_BOX.bottom - FACE_BOX.top) * W);
+    // 사진 테두리 — PhotoEdge 레이어에 만들고 하트 모양으로 잘라 둔다 (윤곽이 없으면 건너뛰고 알린다)
+    var edges = [];
+    if (HL) {
+      edges = _photoEdgeItems(doc, HL.edge, pair, art, opt, swatch);
+      for (var ei = 0; ei < edges.length; ei++) {
+        var trimmed = _unwrapGroup(_pathfinder(doc, [edges[ei], _fill(_heartPath(HL.edge, hx, hy, W), "000000")], "Live Pathfinder Intersect"));
+        _fillDeep(trimmed, edges.hex[ei]);
+        trimmed.name = (ei === 0) ? "PHOTO_EDGE" : "PHOTO_EDGE_LINE";
+        if (ei > 0) trimmed.zOrder(ZOrderMethod.SENDTOBACK);   // 선은 판 아래
+      }
+    }
     // 하트로 클립 — 모자 챙처럼 넓은 피사체가 흰 테두리·칼선 위로 넘어가지 않게
     var grp = printLayer.groupItems.add();
     art.move(grp, ElementPlacement.PLACEATBEGINNING);
@@ -563,7 +969,8 @@
     grp.clipped = true;
 
     // ④ 이름
-    var nm = _addName(printLayer, opt.name, hx, hy, W, swatch.ink, nf);
+    var nm = _addName(printLayer, opt.name, hx, hy, W, swatch.ink, nf, swatch.edge);
+    if (edges.miss) nm.edgeMiss = true;
 
     // 칼선 — 흰 테두리면 테두리 바깥선, 블리드면 하트 윤곽
     var cut;
@@ -572,6 +979,95 @@
     _forceCutContourStroke(cut, cutSpot);
 
     return nm;
+  }
+
+  // 사진 테두리 판(+ 선) — 놓인 사진(art) bbox 에 _sil 윤곽을 맞춰 그리고 Offset Path 로 키운다. 반환 = [판, 선] + hex = [판 색, 선 색],
+  // 테두리 없음이면 [], 윤곽이 없으면 [] + miss = true
+  function _photoEdgeItems(doc, layer, pair, art, opt, swatch) {
+    var out = [];
+    var spec = PHOTO_EDGES[opt.photoEdge || 0];
+    if (!spec || !spec.fill) return out;
+    var mm = opt.photoEdgeMm || PHOTO_EDGE_MM[PHOTO_EDGE_MM_DEFAULT];
+    var si = pair.silInfo;
+    if (!si || !si.outline || si.outline.length < 3) { out.miss = true; return out; }
+    var gb = art.geometricBounds, L = gb[0], T = gb[1], pw = gb[2] - gb[0], ph = gb[1] - gb[3];
+    doc.activeLayer = layer;
+    var subj = layer.pathItems.add();
+    for (var i = 0; i < si.outline.length; i++) {
+      var q = si.outline[i], pp = subj.pathPoints.add();
+      pp.anchor         = [L + q[0] * pw, T - q[1] * ph];
+      pp.leftDirection  = [L + q[2] * pw, T - q[3] * ph];
+      pp.rightDirection = [L + q[4] * pw, T - q[5] * ph];
+      pp.pointType = PointType.CORNER;
+    }
+    subj.closed = true;
+    _fill(subj, "000000");
+    var sm = (PHOTO_EDGE_SMOOTH[opt.photoEdgeSmooth] || PHOTO_EDGE_SMOOTH[PHOTO_EDGE_SMOOTH_DEFAULT]).mm;
+    var plate;
+    if (sm > 0) {                                      // 키웠다 줄이기 — 홈을 메운다
+      var big = _offsetFx(doc, subj, (mm + sm) * MM_TO_PT);
+      plate = _offsetFx(doc, big, -sm * MM_TO_PT);
+      big.remove();
+    } else {
+      plate = _offsetFx(doc, subj, mm * MM_TO_PT);
+    }
+    subj.remove();
+    out.hex = [spec.fill];
+    out.push(_fillDeep(plate, spec.fill));
+    if (spec.line) {                                   // 선 = 다듬은 판 바깥
+      out.hex.push(swatch.line || swatch.ink);
+      out.push(_fillDeep(_offsetFx(doc, plate, spec.line * MM_TO_PT), swatch.line || swatch.ink));
+    }
+    return out;
+  }
+
+  // 확장 결과가 하나만 든 그룹이면 그룹을 풀어 안의 패스를 돌려준다 (PhotoEdge 레이어를 고르면 바로 패스가 잡히게)
+  function _unwrapGroup(item) {
+    while (item.typename === "GroupItem" && item.pageItems.length === 1) {
+      var child = item.pageItems[0];
+      child.move(item, ElementPlacement.PLACEBEFORE);
+      item.remove();
+      item = child;
+    }
+    return item;
+  }
+
+  // 확장 결과(패스·컴파운드·그룹)를 통째로 칠한다
+  function _fillDeep(item, hex) {
+    if (item.typename === "PathItem") return _fill(item, hex);
+    if (item.typename === "CompoundPathItem") {
+      for (var i = 0; i < item.pathItems.length; i++) _fill(item.pathItems[i], hex);
+    } else if (item.typename === "GroupItem") {
+      for (var k = 0; k < item.pageItems.length; k++) _fillDeep(item.pageItems[k], hex);
+    }
+    return item;
+  }
+
+  // 체크 원단 이미지 한 장을 (cx, cy) 가운데 정사각(span × GINGHAM_IMG_K)으로 놓고 clipPath 로 자른다. clipPath 는 만들어서 넘긴다.
+  function _ginghamClip(doc, layer, swatch, opt, clipPath, cx, cy, span) {
+    var f = _templateFile(swatch.img);
+    if (!f) throw new Error("체크 원단 이미지가 없어요: templates/" + swatch.img);
+    doc.activeLayer = layer;
+    var img = layer.placedItems.add();
+    img.file = f;
+    var s = span * GINGHAM_IMG_K;
+    img.width = s;
+    img.height = s;
+    img.left = cx - s / 2;
+    img.top = cy + s / 2;
+    var art = img;
+    if (opt.embed) {
+      var pL = img.left, pT = img.top;
+      img.embed();
+      art = _findEmbeddedNear(layer, pL, pT, s, s);
+      if (!art) throw new Error("embed 재탐색 실패 (" + swatch.img + ")");
+    }
+    var grp = layer.groupItems.add();
+    art.move(grp, ElementPlacement.PLACEATBEGINNING);
+    clipPath.move(grp, ElementPlacement.PLACEATBEGINNING);
+    clipPath.clipping = true;
+    grp.clipped = true;
+    return grp;
   }
 
   // 얼굴 누끼를 상자(boxW × boxH, 가운데 bcx·bcy — y 위로)에 — 피사체 bbox(_sil) 를 통째로 담고 가운데.
@@ -914,7 +1410,9 @@
   function _cardPhotoGeo(pair, opt, T, W, cx, cy, bottom, asp) {
     var st = _shotType(opt, pair.base), si = pair.silInfo;
     if ((st === "upper" || st === "full") && si && si.headWFrac > 0) {
-      var pw = T.headW * W / si.headWFrac, ph = pw * asp;
+      var hw = T.headW;
+      if (st === "full" && T.fullHeadW) hw = T.fullHeadW;   // 전신만 따로 (큰 글자 7~9). 없으면 윗몸과 같다
+      var pw = hw * W / si.headWFrac, ph = pw * asp;
       return { left: cx - si.centerXFrac * pw, top: -T.subjTop * W + (si.centerYFrac - si.hFrac / 2) * ph, w: pw, h: ph };
     }
     var fw = 1, fh = 1, fcx = 0.5, fcy = 0.5;
@@ -926,13 +1424,14 @@
   }
 
   // 사진을 놓고 clip 으로 자른 그룹을 만든다. geo 가 있으면 그 자리 (D — 칼선 모양과 같은 자리), 없으면 _cardPhotoGeo
-  // (cx·cy = 칸 기준 창 가운데). 반환 = 클립 그룹
+  // (cx·cy = 칸 기준 창 가운데). geo 가 함수면 놓은 사진의 비율(높이/폭)을 받아 자리를 돌려준다 (장면 11). 반환 = 클립 그룹
   function _cardPhoto(doc, layer, pair, opt, T, W, x0, y0, cx, cy, geo, clip) {
     doc.activeLayer = layer;
     var photo = layer.placedItems.add();
     photo.file = pair.clean;
     var asp = photo.height / photo.width;
     var g = geo;
+    if (typeof g === "function") g = g(asp);          // 장면 11 — 자리가 사진 비율에 따라 정해진다
     if (!g) {
       var bottom = null;
       if (T.faceBottom != null) bottom = -T.faceBottom * W;
@@ -990,6 +1489,460 @@
     try { outer.hidden = true; } catch (eHid) {}
     cache[pair.base] = { shape: outer, geo: geo };
     return cache[pair.base];
+  }
+
+  // ═══════════════════════════════════════════════════════
+  //  큰 글자 MERRY CHRISTMAS 7~9 (2026-11-05 사용자 참고 1~3번 + 사용자 SVG) — 생성 순서가 곧 z-order
+  //  카드(바탕색, 둥근 사각) → 그림 XT_<key> 복제 [위→아래 CHRISTMAS · 지우개 · 사진 · MERRY · (FRAME)]
+  //  칼선 (KissCut) = 카드 바깥 둥근 사각
+  // ═══════════════════════════════════════════════════════
+  function _typoSpec(key) {
+    if (key === "BIGTYPE") return TYPO_RED;
+    if (key === "REDBOX") return TYPO_BOX;
+    if (key === "OUTLINE") return TYPO_LINE;
+    return null;
+  }
+
+  // 그림 문서를 한 번 열고 디자인 그룹을 돌려준다 (칸마다 복제). 문서는 _closeArtDocs 가 닫는다
+  function _openTypoArt(sheetDoc, key) {
+    var artF = _templateFile(TYPO_ART);
+    if (!artF) throw new Error("templates/" + TYPO_ART + " 가 없습니다 — scripts/art_library/build_xmas_typo.jsx 로 만든다");
+    var art = app.open(artF);
+    ART_DOCS.push(art);
+    var g;
+    try { g = art.groupItems.getByName("XT_" + key); }
+    catch (eG) { throw new Error(TYPO_ART + " 에 그룹 XT_" + key + " 이 없습니다"); }
+    app.activeDocument = sheetDoc;
+    return { group: g };
+  }
+
+  // (x0, y0) = 카드 왼쪽 위 (y 위로), D = 카드 한 변 = 칼선 폭. ta = _openTypoArt 결과.  반환 { fontPt, fit }
+  function _composeTypoAt(doc, printLayer, kissLayer, cutSpot, pair, opt, key, x0, y0, D, ta) {
+    var T = _typoSpec(key), C = TYPO_COLORS, W = D, s = D / TYPO_UNIT;
+    var bgHex = C[T.bg], ci = T.clipIn * W;
+    app.activeDocument = doc;
+    doc.activeLayer = printLayer;
+    // 사진·지우개를 자르는 모양 — 카드(둥근 사각) 또는 안쪽 테두리 안 사각 (8번)
+    function area() {
+      if (ci > 0) return printLayer.pathItems.rectangle(y0 - ci, x0 + ci, W - 2 * ci, W - 2 * ci);
+      return _rrect(printLayer, x0, y0, W, W, T.r * W);
+    }
+
+    // ① 카드
+    _fill(_rrect(printLayer, x0, y0, W, W, T.r * W), bgHex);
+
+    // ② 그림 — 다른 문서에서는 레이어로만 복제된다 (그룹 안으로 바로 넣으면 MRAP). 기준 사각 CARD 로 크기·자리를 맞춘다
+    var fr = ta.group.duplicate(printLayer, ElementPlacement.PLACEATBEGINNING);
+    fr.resize(s * 100, s * 100, true, true, true, true, 100, Transformation.TOPLEFT);
+    var card = fr.pageItems.getByName("CARD");
+    var cb = card.geometricBounds;
+    fr.translate(x0 - cb[0], y0 - cb[1]);
+    card.remove();
+    _typoPaint(fr, C[T.ink], C[T.fill], false);
+    if (T.merryK && T.merryK !== 1) {                   // MERRY 크기 — 위 가운데 고정 (보드는 서버가 SHAPES 로 같은 점을 잰다)
+      var mk = T.merryK * 100;
+      fr.pageItems.getByName("MERRY").resize(mk, mk, true, true, true, true, mk, Transformation.TOP);
+    }
+    var xmas = fr.pageItems.getByName("CHRISTMAS");
+
+    // ③ 사진 — 윗몸·전신 = 머리 띠 폭, 얼굴 = 얼굴 상자 (사진 카드 규칙, 칸 기준 가운데 0.5 · faceCy)
+    var photo = _cardPhoto(doc, printLayer, pair, opt, T, W, x0, y0, 0.5 * W, -T.faceCy * W, null, area());
+
+    // ④ 지우개 — 사진 아래를 바탕색으로 (fade0 투명 → fade1 바탕색, 그 아래는 바탕색)
+    var fade = _typoFade(doc, printLayer, x0, y0 - T.fade0 * W, W, (T.fade1 - T.fade0) * W, y0 - W, bgHex, area());
+
+    // CHRISTMAS 바로 뒤로 (지우개 → 사진 순) — 사진이 MERRY 를 가리고 CHRISTMAS 는 사진을 가린다
+    fade.move(xmas, ElementPlacement.PLACEAFTER);
+    photo.move(fade, ElementPlacement.PLACEAFTER);
+
+    // 칼선 — 카드 바깥
+    _forceCutContourStroke(_rrect(kissLayer, x0, y0, W, W, T.r * W), cutSpot);
+    return { fontPt: 1e9, fit: "" };
+  }
+
+  // 그림 조각 칠하기 — 이름이 _FILL 로 끝나는 그룹 안 = fill 색, 나머지 = ink 색
+  function _typoPaint(item, inkHex, fillHex, inFill) {
+    if (item.typename === "GroupItem") {
+      var f = inFill || /_FILL$/.test(item.name);
+      for (var i = 0; i < item.pageItems.length; i++) _typoPaint(item.pageItems[i], inkHex, fillHex, f);
+      return;
+    }
+    if (item.typename === "CompoundPathItem") {
+      for (var j = 0; j < item.pathItems.length; j++) _fill(item.pathItems[j], inFill ? fillHex : inkHex);
+      return;
+    }
+    if (item.typename === "PathItem") _fill(item, inFill ? fillHex : inkHex);
+  }
+
+  // 지우개 — 위 top 에서 fh 동안 투명 → hex, 그 아래 bottom 까지 hex. clip 으로 자른 그룹을 돌려준다.
+  //   그라데이션은 가로로만 깔리므로 세로로 긴 판(폭 = fh)에 왼쪽 투명 → 오른쪽 hex 를 칠하고 −90° 돌린다 (왼쪽이 위로).
+  function _typoFade(doc, layer, left, top, w, fh, bottom, hex, clip) {
+    var grp = layer.groupItems.add();
+    var g = doc.gradients.add();
+    g.type = GradientType.LINEAR;
+    g.gradientStops[0].rampPoint = 0;   g.gradientStops[0].color = _hexToRGB(hex); g.gradientStops[0].opacity = 0;
+    g.gradientStops[1].rampPoint = 100; g.gradientStops[1].color = _hexToRGB(hex); g.gradientStops[1].opacity = 100;
+    var cx = left + w / 2, cy = top - fh / 2;
+    var r = grp.pathItems.rectangle(cy + w / 2, cx - fh / 2, fh, w);
+    r.stroked = false; r.filled = true;
+    var gc = new GradientColor(); gc.gradient = g;
+    r.fillColor = gc;
+    r.rotate(-90, true, true, true, true, Transformation.CENTER);
+    var solidTop = top - fh + 0.2;                     // 그라데이션 끝과 살짝 겹쳐 틈이 안 보이게
+    _fill(grp.pathItems.rectangle(solidTop, left, w, solidTop - bottom), hex);
+    clip.move(grp, ElementPlacement.PLACEATBEGINNING);
+    clip.clipping = true;
+    grp.clipped = true;
+    return grp;
+  }
+
+  // ═══════════════════════════════════════════════════════
+  //  장면 11 (2026-11-12 사용자 SVG) — 생성 순서가 곧 z-order: 카드 → 사진(카드로 자름) → 눈 바닥(XC_SNOW_*, 고르면 · 카드로 자름)
+  //  → 글자(XC_TEXT) → 그림(XC_FRONT). 사진은 항상 맨 뒤 (11-13 사용자).
+  //  칼선 = 카드 바깥 둥근 사각
+  // ═══════════════════════════════════════════════════════
+  // 그림 문서를 한 번 열고 그룹들을 돌려준다 (칸마다 복제). 눈 바닥은 고른 것만 (snowKey = SCENE_SNOWS key, NONE 이면 없음).
+  //   문서는 _closeArtDocs 가 닫는다
+  function _openSceneArt(sheetDoc, snowKey) {
+    var artF = _templateFile(SCENE_ART);
+    if (!artF) throw new Error("templates/" + SCENE_ART + " 가 없습니다 — scripts/art_library/build_xmas_scene.jsx 로 만든다");
+    var art = app.open(artF);
+    ART_DOCS.push(art);
+    var names = { text: "XC_TEXT", front: "XC_FRONT", textR: "XC_TEXT_R", frontR: "XC_FRONT_R" }, out = {};
+    if (snowKey && snowKey !== "NONE") { names.snow = "XC_SNOW_" + snowKey; names.snowR = "XC_SNOW_" + snowKey + "_R"; }
+    for (var k in names) {
+      if (!names.hasOwnProperty(k)) continue;
+      try { out[k] = art.groupItems.getByName(names[k]); }
+      catch (eG) { throw new Error(SCENE_ART + " 에 그룹 " + names[k] + " 이 없습니다 — build_xmas_scene.jsx 로 다시 만든다"); }
+    }
+    app.activeDocument = sheetDoc;
+    return out;
+  }
+
+  // 사진 자리 — "L" = 사진 왼쪽 판, 아니면 "R" (사진별 값 > 시트 전체 값 > 오른쪽)
+  function _sceneSide(opt, base) {
+    var v = opt.sceneSides ? opt.sceneSides[base] : null;
+    if (v === "L" || v === "R") return v;
+    return (opt.sceneSide === "L") ? "L" : "R";
+  }
+
+  // 사진 자리 (스티커 폭 W = 1, 카드 위·왼쪽 = 0, y 아래) — 머리 주석 SCENE 표.  반환 { left, top, w, h }
+  function _sceneGeo(pair, opt, asp) {
+    var T = SCENE, st = _shotType(opt, pair.base), si = pair.silInfo;
+    var cx = T.headCx, hw = T.headW, sTop = T.subjTop, fk = 1;
+    if (_sceneSide(opt, pair.base) === "L") {                     // 사진 왼쪽 판 — 참고 이미지처럼 더 크고 높게
+      cx = T.headCxL; hw = T.headWL; sTop = T.subjTopL; fk = T.headWL / T.headW;
+    }
+    var pw, ph, left, top;
+    if ((st === "upper" || st === "full") && si && si.headWFrac > 0) {
+      pw = hw / si.headWFrac; ph = pw * asp;
+      left = cx - si.headCxFrac * pw;
+      top = sTop - (si.centerYFrac - si.hFrac / 2) * ph;
+      var bottom = top + (si.centerYFrac + si.hFrac / 2) * ph;   // 피사체 아래
+      if (bottom < 1 + T.bleed) top += (1 + T.bleed) - bottom;   // 짧은 사진 — 아래를 카드 끝에 맞춘다
+      return { left: left, top: top, w: pw, h: ph };
+    }
+    var fw = 1, fh = 1, fcx = 0.5, fcy = 0.5;
+    if (si) { fw = si.wFrac; fh = si.hFrac; fcx = si.centerXFrac; fcy = si.centerYFrac; }
+    pw = Math.min(T.faceW * fk / fw, T.faceH * fk / (fh * asp)); ph = pw * asp;
+    return { left: cx - fcx * pw, top: 1 + T.bleed - (fcy + fh / 2) * ph, w: pw, h: ph };
+  }
+
+  // (x0, y0) = 카드 왼쪽 위 (y 위로), D = 카드 한 변 = 칼선 폭. sc = _openSceneArt 결과.  반환 { fontPt, fit }
+  function _composeSceneAt(doc, printLayer, kissLayer, cutSpot, pair, opt, x0, y0, D, sc) {
+    var T = SCENE, W = D, rr = T.r * W, left = (_sceneSide(opt, pair.base) === "L");
+    app.activeDocument = doc;
+    doc.activeLayer = printLayer;
+    // 쌓는 순서 (11-13 사용자 "겹치면 항상 사진이 제일 뒤 — 텍스트나 오브젝트가 더 앞"): 카드 → 사진 → 눈 바닥 → 글자 → 그림.
+    //   예전엔 글자가 사진 뒤라 머리(모자 챙·거품)가 MERRY·CHRISTMAS 첫 글자를 가렸다. 되돌리지 말 것.
+    _fill(_rrect(printLayer, x0, y0, W, W, rr), T.bg);                  // ① 카드 (SVG 바탕색)
+    // ② 사진 — 자리는 놓은 사진의 비율로 정한다 (_cardPhoto 가 비율을 재서 넘긴다), 카드 모양으로 자른다
+    _cardPhoto(doc, printLayer, pair, opt, null, W, x0, y0, 0, 0, function (asp) {
+      var g = _sceneGeo(pair, opt, asp);
+      return { left: g.left * W, top: -g.top * W, w: g.w * W, h: g.h * W };
+    }, _rrect(printLayer, x0, y0, W, W, rr));
+    var snowSrc = left ? sc.snowR : sc.snow;
+    if (snowSrc) {                                                      // ③ 눈 바닥 (사진 앞) — 카드 모양으로 자른다
+      var sg = _santaPlace(snowSrc, printLayer, W, 1, x0, y0), sgrp = printLayer.groupItems.add();
+      sg.move(sgrp, ElementPlacement.PLACEATBEGINNING);
+      var sclip = _rrect(printLayer, x0, y0, W, W, rr);
+      sclip.move(sgrp, ElementPlacement.PLACEATBEGINNING);
+      sclip.clipping = true;
+      sgrp.clipped = true;
+    }
+    _santaPlace(left ? sc.textR : sc.text, printLayer, W, 1, x0, y0);   // ④ 글자 (사진 앞) — REF 폭 = W, 왼쪽 위 = 카드
+    _santaPlace(left ? sc.frontR : sc.front, printLayer, W, 1, x0, y0); // ⑤ 그림 (사진 앞)
+    _forceCutContourStroke(_rrect(kissLayer, x0, y0, W, W, rr), cutSpot);
+    return { fontPt: 1e9, fit: "" };
+  }
+
+  // ═══════════════════════════════════════════════════════
+  //  리스 12 (2026-11-14 사용자 SVG) — 생성 순서가 곧 z-order: 카드 → 원 바탕 → 사진(원으로 자름) → 리스·리본·글자(XW_FRONT).
+  //  사진은 맨 뒤 (11-13 사용자 "겹치면 사진이 제일 뒤"). 칼선 = 카드 바깥 둥근 사각
+  // ═══════════════════════════════════════════════════════
+  // 그림 문서를 한 번 열고 XW_FRONT 를 돌려준다 (칸마다 복제). 문서는 _closeArtDocs 가 닫는다
+  function _openWreathArt(sheetDoc) {
+    var artF = _templateFile(WREATH_ART);
+    if (!artF) throw new Error("templates/" + WREATH_ART + " 가 없습니다 — scripts/art_library/build_xmas_wreath.jsx 로 만든다");
+    var art = app.open(artF);
+    ART_DOCS.push(art);
+    var g;
+    try { g = art.groupItems.getByName("XW_FRONT"); }
+    catch (eG) { throw new Error(WREATH_ART + " 에 그룹 XW_FRONT 가 없습니다 — build_xmas_wreath.jsx 로 다시 만든다"); }
+    app.activeDocument = sheetDoc;
+    return { front: g };
+  }
+
+  // 사진 자리 (스티커 폭 W = 1, 카드 위·왼쪽 = 0, y 아래) — 머리 주석 WREATH 표.  반환 { left, top, w, h }
+  function _wreathGeo(pair, opt, asp) {
+    var T = WREATH, st = _shotType(opt, pair.base), si = pair.silInfo;
+    if ((st === "upper" || st === "full") && si && si.headWFrac > 0) {
+      var pw = T.headW / si.headWFrac, ph = pw * asp;
+      var top = T.subjTop - (si.centerYFrac - si.hFrac / 2) * ph;
+      var bottom = top + (si.centerYFrac + si.hFrac / 2) * ph;    // 피사체 아래
+      var lim = T.cy + T.dr + T.bleed;
+      if (bottom < lim) top += lim - bottom;                      // 짧은 사진 — 아래를 원 끝에 맞춘다
+      return { left: T.cx - si.headCxFrac * pw, top: top, w: pw, h: ph };
+    }
+    var fw = 1, fh = 1, fcx = 0.5, fcy = 0.5;
+    if (si) { fw = si.wFrac; fh = si.hFrac; fcx = si.centerXFrac; fcy = si.centerYFrac; }
+    var pw2 = Math.min(T.faceW / fw, T.faceH / (fh * asp)), ph2 = pw2 * asp;
+    return { left: T.cx - fcx * pw2, top: T.cy - fcy * ph2, w: pw2, h: ph2 };
+  }
+
+  // (x0, y0) = 카드 왼쪽 위 (y 위로), D = 카드 한 변 = 칼선 폭. wa = _openWreathArt 결과.  반환 { fontPt, fit }
+  function _composeWreathAt(doc, printLayer, kissLayer, cutSpot, pair, opt, x0, y0, D, wa) {
+    var T = WREATH, W = D, rr = T.r * W;
+    var dcx = x0 + T.cx * W, dcy = y0 - T.cy * W, dr = T.dr * W;
+    app.activeDocument = doc;
+    doc.activeLayer = printLayer;
+    _fill(_rrect(printLayer, x0, y0, W, W, rr), T.bg);                 // ① 카드 (SVG 바탕색)
+    _fill(_ellipse(printLayer, dcx, dcy, dr, dr), T.disc);             // ② 사진 원 바탕
+    _cardPhoto(doc, printLayer, pair, opt, null, W, x0, y0, 0, 0, function (asp) {   // ③ 사진 — 원으로 자른다
+      var g = _wreathGeo(pair, opt, asp);
+      return { left: g.left * W, top: -g.top * W, w: g.w * W, h: g.h * W };
+    }, _ellipse(printLayer, dcx, dcy, dr, dr));
+    _santaPlace(wa.front, printLayer, W, 1, x0, y0);                    // ④ 리스·리본·글자 (사진 앞) — REF 폭 = W, 왼쪽 위 = 카드
+    _forceCutContourStroke(_rrect(kissLayer, x0, y0, W, W, rr), cutSpot);
+    return { fontPt: 1e9, fit: "" };
+  }
+
+  // ═══════════════════════════════════════════════════════
+  //  홀리데이 카드 13 (2026-11-19 사용자 SVG) — 생성 순서가 곧 z-order:
+  //  카드 → 사진(카드 모양으로 자름) → 글자·반짝 선(XH_FRONT) → "With love,"(XH_LOVE) · 이름.
+  //  11-21 사용자 "산타에 얼굴 붙이는 작업은 빼고 … 일러스트에선 산타 빼고 나머지만" (HOLIDAY.santaInPhoto) — 사진 = 포토샵에서 합친
+  //  산타 통째, 스크립트는 산타 몸(XH_BODY)을 안 그린다. 예전 방식(santaInPhoto = false)은 카드 → 산타 몸 → 얼굴 사진 → … 순서 —
+  //  얼굴이 산타 몸 앞 (11-20 사용자 "얼굴이 산타 일러스트보다 앞에 레이어에 있어야"). 칼선 = 카드 바깥 둥근 사각
+  // ═══════════════════════════════════════════════════════
+  // 그림 문서를 한 번 열고 XH_BODY · XH_FRONT · XH_LOVE 를 돌려준다 (칸마다 복제). 문서는 _closeArtDocs 가 닫는다
+  function _openHolidayArt(sheetDoc) {
+    var artF = _templateFile(HOLIDAY_ART);
+    if (!artF) throw new Error("templates/" + HOLIDAY_ART + " 가 없습니다 — scripts/art_library/build_xmas_holiday.jsx 로 만든다");
+    var art = app.open(artF);
+    ART_DOCS.push(art);
+    var names = { body: "XH_BODY", front: "XH_FRONT", love: "XH_LOVE" }, out = {};
+    for (var k in names) {
+      if (!names.hasOwnProperty(k)) continue;
+      try { out[k] = art.groupItems.getByName(names[k]); }
+      catch (eG) { throw new Error(HOLIDAY_ART + " 에 그룹 " + names[k] + " 이 없습니다 — build_xmas_holiday.jsx 로 다시 만든다"); }
+    }
+    app.activeDocument = sheetDoc;
+    return out;
+  }
+
+  // 사진 자리 (스티커 폭 W = 1, 카드 위·왼쪽 = 0, y 아래) — 머리 주석 HOLIDAY 표. 피사체 bbox 를 headW × headH 상자에 맞추고
+  // 가운데 x = cx · 피사체 아래 = chin (얼굴 누끼 · 목까지 누끼 같은 규칙).  반환 { left, top, w, h }
+  // santaInPhoto (11-21) 면 상자 = 무대 figW × figH · 가운데 x = figCx · 아래 = figBottom (포토샵에서 합친 산타 통째)
+  // named = 이름이 있나 — 없으면 이름 없을 때 무대 (*NoName, 11-24)
+  function _holidayGeo(pair, asp, named) {
+    var T = HOLIDAY, si = pair.silInfo, fw = 1, fh = 1, fcx = 0.5, fcy = 0.5;
+    if (si) { fw = si.wFrac; fh = si.hFrac; fcx = si.centerXFrac; fcy = si.centerYFrac; }
+    var bw = T.headW, bh = T.headH, bcx = T.cx, bot = T.chin;
+    if (T.santaInPhoto) { var S = _holidayStage(named); bw = S.w; bh = S.h; bcx = S.cx; bot = S.bot; }
+    var pw = Math.min(bw / fw, bh / (fh * asp)), ph = pw * asp;
+    return { left: bcx - fcx * pw, top: bot - (fcy + fh / 2) * ph, w: pw, h: ph };
+  }
+  // 바탕색 표 줄 (HOLIDAY_COLORS) — 모르는 key 면 기본
+  function _holidayColor(key) {
+    for (var i = 0; i < HOLIDAY_COLORS.length; i++) if (HOLIDAY_COLORS[i].key === key) return HOLIDAY_COLORS[i];
+    return HOLIDAY_COLORS[HOLIDAY_COLOR_DEFAULT];
+  }
+  // 그림 조각을 다시 칠한다 — 밝은 조각(크림 글자·선) = C.ink · 어두운 조각(청록 글자 구멍) = C.bg. 문서 색 공간이 RGB 든 CMYK 든
+  // 밝기로만 가른다 (그림은 두 색뿐: 크림 FBEACF · 청록 023949). 반환 = [밝은 조각 수, 어두운 조각 수]
+  function _holidayRecolor(item, C) {
+    var n = [0, 0];
+    function walk(it) {
+      var t = it.typename, i;
+      if (t === "GroupItem") { for (i = 0; i < it.pageItems.length; i++) walk(it.pageItems[i]); return; }
+      var paths = [];
+      if (t === "CompoundPathItem") { for (i = 0; i < it.pathItems.length; i++) paths.push(it.pathItems[i]); }
+      else if (t === "PathItem") paths.push(it);
+      if (!paths.length || !paths[0].filled) return;
+      var light = _colorLightness(paths[0].fillColor) > 0.5;
+      for (i = 0; i < paths.length; i++) { paths[i].filled = true; paths[i].fillColor = _hexToRGB(light ? C.ink : C.bg); }
+      n[light ? 0 : 1]++;
+    }
+    walk(item);
+    return n;
+  }
+  function _colorLightness(c) {                                      // 0 = 검정 · 1 = 흰색 (대략)
+    var t = c.typename;
+    if (t === "RGBColor") return (c.red + c.green + c.blue) / 765;
+    if (t === "CMYKColor") return 1 - Math.min(1, (c.cyan + c.magenta + c.yellow) / 300 + c.black / 100);
+    if (t === "GrayColor") return 1 - c.gray / 100;
+    if (t === "SpotColor") return _colorLightness(c.spot.color);
+    return 1;
+  }
+  // 산타 무대 (스티커 폭 = 1) — 이름 있을 때 fig* · 없을 때 fig*NoName (11-24)
+  function _holidayStage(named) {
+    var T = HOLIDAY;
+    return named ? { cx: T.figCx, bot: T.figBottom, w: T.figW, h: T.figH }
+                 : { cx: T.figCxNoName, bot: T.figBottomNoName, w: T.figWNoName, h: T.figHNoName };
+  }
+  // 반짝 선을 이름 있을 때 무대 → 이름 없을 때 무대로 옮긴다 (같은 배율 k = 무대 높이 비, 무대 위 가운데 기준 — 머리와 거리 그대로).
+  // front = 시트에 놓인 XH_FRONT 복제 (그 안 하위 그룹 SPARK) · (x0, y0) = 카드 왼쪽 위 (y 위로) · W = 카드 폭
+  function _holidayMoveSpark(front, x0, y0, W) {
+    var S0 = _holidayStage(true), S1 = _holidayStage(false), k = S1.h / S0.h;
+    var sp;
+    try { sp = front.groupItems.getByName("SPARK"); }
+    catch (eS) { throw new Error(HOLIDAY_ART + " 의 XH_FRONT 안에 SPARK 그룹이 없습니다 — build_xmas_holiday.jsx 로 다시 만든다"); }
+    var b = sp.geometricBounds;                                         // [L, T, R, B] y 위
+    var u = (b[0] - x0) / W, v = (y0 - b[1]) / W;                       // 왼쪽 위 (카드 단위, y 아래)
+    var u2 = S1.cx + (u - S0.cx) * k, v2 = (S1.bot - S1.h) + (v - (S0.bot - S0.h)) * k;
+    sp.resize(k * 100, k * 100, true, true, true, true, k * 100, Transformation.TOPLEFT);
+    var b2 = sp.geometricBounds;
+    sp.translate(x0 + u2 * W - b2[0], (y0 - v2 * W) - b2[1]);
+  }
+
+  // (x0, y0) = 카드 왼쪽 위 (y 위로), D = 카드 폭 = 칼선 폭. ha = _openHolidayArt 결과 · hf = 이름 서체.  반환 { fontPt, fit }
+  function _composeHolidayAt(doc, printLayer, kissLayer, cutSpot, pair, opt, x0, y0, D, ha, hf) {
+    var T = HOLIDAY, W = D, H = T.h * W, rr = T.r * W, C = _holidayColor(opt.holidayColor);
+    var recolor = (C.bg !== T.bg || C.ink !== T.ink);                  // 그림 원래 색이 아니면 글자·반짝 선·With love 를 다시 칠한다
+    app.activeDocument = doc;
+    doc.activeLayer = printLayer;
+    _fill(_rrect(printLayer, x0, y0, W, H, rr), C.bg);                 // ① 카드 (바탕색 — 기본 = SVG 청록)
+    var named = !!_merryNameText(opt.name) || !T.santaInPhoto;         // 이름 없을 때 무대(11-24)는 합친 산타 방식에서만
+    if (!T.santaInPhoto) _santaPlace(ha.body, printLayer, W, 1, x0, y0);   // ② 산타 몸 (사진 뒤) — 예전 방식만. 지금은 사진에 산타가 들어 있다 (11-21)
+    _cardPhoto(doc, printLayer, pair, opt, null, W, x0, y0, 0, 0, function (asp) {   // ③ 사진 (합친 산타 통째 · 예전 방식 = 얼굴, 몸 앞) — 카드 모양으로 자른다
+      var g = _holidayGeo(pair, asp, named);
+      return { left: g.left * W, top: -g.top * W, w: g.w * W, h: g.h * W };
+    }, _rrect(printLayer, x0, y0, W, H, rr));
+    var front = _santaPlace(ha.front, printLayer, W, 1, x0, y0);        // ④ 글자·반짝 선 (사진 앞)
+    if (!named) _holidayMoveSpark(front, x0, y0, W);                    //    이름 없으면 반짝 선이 산타를 따라간다 (11-24)
+    if (recolor) _holidayRecolor(front, C);                             //    바탕색 (11-24) — 글자 구멍 조각까지
+    var nm = { fontPt: 1e9, fit: "" };
+    if (_merryNameText(opt.name)) {                                     // ⑤ 이름이 있을 때만 "With love," + 이름
+      var love = _santaPlace(ha.love, printLayer, W, 1, x0, y0);
+      if (recolor) _holidayRecolor(love, C);
+      nm = _cardName(printLayer, opt.name, hf, T.nameSize * W, T.nameMaxW * W, x0 + T.nameCx * W, y0 - T.nameBase * W, C.ink);
+    }
+    _forceCutContourStroke(_rrect(kissLayer, x0, y0, W, H, rr), cutSpot);
+    return nm;
+  }
+
+  // ═══════════════════════════════════════════════════════
+  //  산타 10 (2026-11-06 사용자 SVG) — 생성 순서가 곧 z-order: 흰 판(칼선 모양) → 얼굴 → 몸 → 모자.  칼선 = 흰 판 바깥선
+  // ═══════════════════════════════════════════════════════
+  // 그림 문서를 한 번 열고 그룹 넷을 돌려준다 (칸마다 복제). 문서는 _closeArtDocs 가 닫는다
+  function _openSantaArt(sheetDoc) {
+    var artF = _templateFile(SANTA_ART);
+    if (!artF) throw new Error("templates/" + SANTA_ART + " 가 없습니다 — scripts/art_library/build_xmas_santa.jsx 로 만든다");
+    var art = app.open(artF);
+    ART_DOCS.push(art);
+    var names = { body: "XS_BODY", hat: "XS_HAT", bodySil: "XS_BODY_SIL", hatSil: "XS_HAT_SIL" }, out = {};
+    for (var k in names) {
+      if (!names.hasOwnProperty(k)) continue;
+      try { out[k] = art.groupItems.getByName(names[k]); }
+      catch (eG) { throw new Error(SANTA_ART + " 에 그룹 " + names[k] + " 이 없습니다"); }
+    }
+    app.activeDocument = sheetDoc;
+    return out;
+  }
+
+  // 사진·모자 자리 (몸 SVG 단위, 위·왼쪽 = 0, y 아래) — 머리 주석 SANTA 표.
+  // 반환 { photo: {left, top, w, h}, hs (모자 단위 → 몸 단위), hatL, hatT, clipT (사진을 자르는 챙 윗선), box: [x0, y0, x1, y1] }
+  function _santaGeo(pair) {
+    var T = SANTA, si = pair.silInfo, fw = 1, fh = 1, fcx = 0.5, fcy = 0.5, asp = 1;
+    if (si) { fw = si.wFrac; fh = si.hFrac; fcx = si.centerXFrac; fcy = si.centerYFrac; asp = si.aspect || 1; }
+    var pw = Math.min(T.headW / fw, T.headHMax / (fh * asp)), ph = pw * asp;
+    var silW = fw * pw, silH = fh * ph, silTop = T.chin - silH;
+    var hs = T.brimK * silW / T.brimArcW;
+    var hatL = T.cx - T.brimX * hs, hatT = silTop + T.brimAt * silH - T.brimY * hs;
+    var clipT = hatT + T.brimTopY * hs;
+    return { photo: { left: T.cx - fcx * pw, top: T.chin - (fcy + fh / 2) * ph, w: pw, h: ph }, hs: hs, hatL: hatL, hatT: hatT, clipT: clipT,
+             box: [Math.min(0, hatL, T.cx - silW / 2), Math.min(hatT, clipT), Math.max(T.bodyW, hatL + T.hatW * hs, T.cx + silW / 2), T.bodyH] };
+  }
+
+  // 그림 그룹을 복제해 기준 사각 REF 폭 = refUnits × kk, REF 왼쪽 위 = (tx, ty) 에 놓는다 (REF 는 지운다)
+  function _santaPlace(src, layer, refUnits, kk, tx, ty) {
+    var g = src.duplicate(layer, ElementPlacement.PLACEATBEGINNING);   // 다른 문서 → 레이어로만 (그룹 안으로 바로 넣으면 MRAP)
+    var ref = g.pageItems.getByName("REF"), rb = ref.geometricBounds;
+    var f = refUnits * kk / (rb[2] - rb[0]) * 100;
+    g.resize(f, f, true, true, true, true, f, Transformation.TOPLEFT);
+    rb = ref.geometricBounds;
+    g.translate(tx - rb[0], ty - rb[1]);
+    ref.remove();
+    return g;
+  }
+
+  // 칼선 모양 — (몸 윤곽 ∪ 모자 윤곽 ∪ 얼굴 윤곽 중 챙 윗선 아래) → 흰 테두리 b + 틈 메우기. 몸 원점 = (0, 0) 에 숨겨 두고 사진마다 한 번
+  function _santaCutShape(doc, layer, pair, g, k, b, sa, cache) {
+    if (cache[pair.base]) return cache[pair.base].shape;
+    var T = SANTA, si = pair.silInfo, P = g.photo;
+    if (!si || !si.outline || si.outline.length < 3) throw new Error("_sil 윤곽이 없어 산타 칼선을 못 만들어요 (" + pair.base + ")");
+    doc.activeLayer = layer;
+    var parts = [_santaPlace(sa.bodySil, layer, T.bodyW, k, 0, 0),
+                 _santaPlace(sa.hatSil, layer, T.hatW, g.hs * k, g.hatL * k, -g.hatT * k)];
+    var subj = layer.pathItems.add();
+    for (var i = 0; i < si.outline.length; i++) {
+      var q = si.outline[i], pp = subj.pathPoints.add();
+      pp.anchor         = [(P.left + q[0] * P.w) * k, -(P.top + q[1] * P.h) * k];
+      pp.leftDirection  = [(P.left + q[2] * P.w) * k, -(P.top + q[3] * P.h) * k];
+      pp.rightDirection = [(P.left + q[4] * P.w) * k, -(P.top + q[5] * P.h) * k];
+      pp.pointType = PointType.CORNER;
+    }
+    subj.closed = true;
+    _fill(subj, "000000");
+    var below = layer.pathItems.rectangle(-g.clipT * k, (P.left - 10) * k, (P.w + 20) * k, (P.top + P.h + 10 - g.clipT) * k);
+    _fill(below, "000000");
+    parts.push(_pathfinder(doc, [subj, below], "Live Pathfinder Intersect"));
+    var uni = _pathfinder(doc, parts, "Live Pathfinder Add");
+    var c = T.closeMm * MM_TO_PT;
+    var grown = _offsetFx(doc, uni, b + c);
+    uni.remove();
+    var g1 = _largestPath(grown, layer);
+    grown.remove();
+    var shrunk = _offsetFx(doc, g1, -c);
+    g1.remove();
+    var outer = _largestPath(shrunk, layer);
+    shrunk.remove();
+    try { outer.hidden = true; } catch (eHid) {}
+    cache[pair.base] = { shape: outer };
+    return outer;
+  }
+
+  // (x0, y0) = 칸 왼쪽 위 (y 위로) · cw = 칸 폭 · b = 흰 테두리 · k = pt / 몸 단위 · U = 고른 사진들 bbox 합 (몸 단위).
+  // 몸은 칸마다 같은 자리 (U 위·왼쪽 = 칸 안쪽 b) — 사진마다 모자 크기만 다르다.  반환 { fontPt, fit }
+  function _composeSantaAt(doc, printLayer, kissLayer, cutSpot, pair, opt, x0, y0, cw, b, k, U, sa, cache) {
+    var T = SANTA, g = _santaGeo(pair), P = g.photo;
+    var ox = x0 + b - U[0] * k, oy = y0 - b + U[1] * k;   // 몸 (u, v) → (ox + u·k, oy − v·k)
+    doc.activeLayer = printLayer;
+    var shape = _santaCutShape(doc, printLayer, pair, g, k, b, sa, cache);
+    var plate = shape.duplicate(printLayer, ElementPlacement.PLACEATBEGINNING);   // ① 흰 판
+    try { plate.hidden = false; } catch (eH) {}
+    plate.translate(ox, oy);
+    _fill(plate, WHITE_HEX);
+    // ② 얼굴 — 챙 윗선 아래만 (몸이 턱 아래를, 모자가 머리 꼭대기를 덮는다)
+    var clipTop = oy - g.clipT * k, clipBot = oy - (P.top + P.h) * k - 1;
+    _cardPhoto(doc, printLayer, pair, opt, null, 0, ox, oy, 0, 0, { left: P.left * k, top: -P.top * k, w: P.w * k, h: P.h * k },
+               printLayer.pathItems.rectangle(clipTop, ox + P.left * k - 1, P.w * k + 2, clipTop - clipBot));
+    _santaPlace(sa.body, printLayer, T.bodyW, k, ox, oy);                                  // ③ 몸
+    _santaPlace(sa.hat, printLayer, T.hatW, g.hs * k, ox + g.hatL * k, oy - g.hatT * k);   // ④ 모자
+    var cut = shape.duplicate(kissLayer, ElementPlacement.PLACEATBEGINNING);
+    try { cut.hidden = false; } catch (eH2) {}
+    cut.translate(ox, oy);
+    _forceCutContourStroke(cut, cutSpot);
+    return { fontPt: 1e9, fit: "" };
   }
 
   // Offset Path 이펙트 (jntp 0 = 라운드 — 캘리그래피 실측) → 확장. 원본은 그대로 두고 확장 결과를 돌려준다
@@ -1269,7 +2222,7 @@
   }
 
   // 반환 { fontPt, fit } — fit = 길어서 줄인 내용 (완료 창 표시용)
-  function _addName(layer, rawName, hx, hy, W, inkHex, nf) {
+  function _addName(layer, rawName, hx, hy, W, inkHex, nf, edgeHex) {
     var text = _trim(_composeHangulNFC(String(rawName || ""))).toUpperCase();
     if (!text) return { fontPt: 0, fit: "" };
     var capPt = Math.max(NAME_ARC.cap * W, NAME_ARC.minCapMm * MM_TO_PT);
@@ -1319,6 +2272,14 @@
     rng.characterAttributes.strokeWeight = 0;
     try { rng.paragraphAttributes.justification = Justification.CENTER; } catch (eJ) {}
     _applyHangulFontOverride(frame, _resolveHangulFont());
+    // 체크 바탕이면 같은 글자를 뒤에 하나 더 깔고 크림 선을 두른다 — 선이 앞 글자를 먹지 않게 (글자 굵기는 그대로)
+    if (edgeHex) {
+      var back = frame.duplicate(frame, ElementPlacement.PLACEAFTER);
+      var ba = back.textRange.characterAttributes;
+      ba.fillColor = _hexToRGB(edgeHex);
+      ba.strokeColor = _hexToRGB(edgeHex);
+      ba.strokeWeight = fs * NAME_EDGE_K;
+    }
     return { fontPt: fs, fit: fit };
   }
 
@@ -1498,7 +2459,9 @@
   function _findEmbeddedNear(layer, L, T, W, H) {
     for (var i = 0; i < layer.groupItems.length; i++) {
       var g = layer.groupItems[i];
-      if (g.clipped) continue;
+      // 이미 만든 클립 그룹(이름 없음)은 건너뛴다. PSD 가져오기 옵션에 따라 embed 결과도 잘린 그룹
+      // [캔버스 클립 + 래스터, 이름 = PSD 파일 이름]으로 나온다 (2026-11-12 실측, Illustrator 30.8.2) — 그건 받는다.
+      if (g.clipped && !/\.psd$/i.test(g.name)) continue;
       if (_boundsMatch(g.geometricBounds, L, T, W, H)) { _stripPSDPaths(g); return g; }
     }
     for (var k = 0; k < layer.rasterItems.length; k++) {
@@ -1821,6 +2784,17 @@
     if (raw.colorMode >= 0 && raw.colorMode < COLOR_MODE_OPTIONS.length) colorMode = raw.colorMode;
     var border = BORDER_DEFAULT;
     if (raw.border >= 0 && raw.border < BORDER_OPTIONS.length) border = raw.border;
+    var photoEdge = PHOTO_EDGE_DEFAULT;
+    for (var pe = 0; pe < PHOTO_EDGES.length; pe++) if (PHOTO_EDGES[pe].key === raw.photoEdge) photoEdge = pe;
+    var photoEdgeMm = PHOTO_EDGE_MM[PHOTO_EDGE_MM_DEFAULT];
+    for (var pm = 0; pm < PHOTO_EDGE_MM.length; pm++) if (PHOTO_EDGE_MM[pm] === raw.photoEdgeMm) photoEdgeMm = raw.photoEdgeMm;
+    var photoEdgeSmooth = PHOTO_EDGE_SMOOTH_DEFAULT;
+    for (var ps = 0; ps < PHOTO_EDGE_SMOOTH.length; ps++) if (PHOTO_EDGE_SMOOTH[ps].key === raw.photoEdgeSmooth) photoEdgeSmooth = ps;
+
+    var sceneSnow = SCENE_SNOWS[SCENE_SNOW_DEFAULT].key;   // 장면 눈 바닥 — 모르는 값이면 기본
+    var holidayColor = HOLIDAY_COLORS[HOLIDAY_COLOR_DEFAULT].key;   // 홀리데이 바탕색 — 모르는 값이면 기본 (11-24)
+    for (var hc = 0; hc < HOLIDAY_COLORS.length; hc++) if (HOLIDAY_COLORS[hc].key === raw.holidayColor) holidayColor = raw.holidayColor;
+    for (var sn = 0; sn < SCENE_SNOWS.length; sn++) if (SCENE_SNOWS[sn].key === raw.sceneSnow) sceneSnow = raw.sceneSnow;
 
     return {
       designIdx:    designIdx,
@@ -1829,10 +2803,17 @@
       sizeMm:       sizeMm,
       colorMode:    colorMode,
       border:       border,
+      photoEdge:    photoEdge,
+      photoEdgeMm:  photoEdgeMm,
+      photoEdgeSmooth: photoEdgeSmooth,
       embed:        (raw.embed !== false),
       customerName: (raw.customerName != null ? String(raw.customerName) : _deriveDefaultCustomerName(folder)),
       orderDate:    (raw.orderDate ? String(raw.orderDate) : _todayStr()),
       shotTypes:    (raw.shotTypes || null),
+      sceneSide:    (raw.sceneSide === "L" ? "L" : "R"),   // 장면 — 시트 전체 (사진별 값이 없을 때)
+      sceneSides:   (raw.sceneSides || null),               // 장면 — 사진별 {사진: "L"|"R"} (보드 사진 칸)
+      sceneSnow:    sceneSnow,                              // 장면 — 눈 바닥 (SCENE_SNOWS key, 시트 전체)
+      holidayColor: holidayColor,                           // 홀리데이 — 바탕색 (HOLIDAY_COLORS key, 시트 전체)
       selectedPairs: chosen
     };
   }
@@ -1884,6 +2865,24 @@
     var sizeDd = gSize.add("dropdownlist", undefined, SIZE_OPTIONS);
     sizeDd.selection = SIZE_DEFAULT; sizeDd.preferredSize = [200, 24];
 
+    var gSide = pD.add("group");                         // 장면 11 — 시트 전체 좌우 (보드에서는 사진마다 고른다)
+    gSide.add("statictext", undefined, "사진 자리    ");
+    var sideDd = gSide.add("dropdownlist", undefined, SCENE_SIDE_OPTIONS);
+    sideDd.selection = 0; sideDd.preferredSize = [260, 24];
+    var gSnow = pD.add("group");                         // 장면 11 — 눈 바닥 (11-13)
+    gSnow.add("statictext", undefined, "눈 바닥       ");
+    var snowLabels = [];
+    for (var snl = 0; snl < SCENE_SNOWS.length; snl++) snowLabels.push(SCENE_SNOWS[snl].label);
+    var snowDd = gSnow.add("dropdownlist", undefined, snowLabels);
+    snowDd.selection = SCENE_SNOW_DEFAULT; snowDd.preferredSize = [300, 24];
+
+    var gHColor = pD.add("group");                       // 홀리데이 카드 13 — 바탕색 (11-24)
+    gHColor.add("statictext", undefined, "바탕색       ");
+    var hColorLabels = [];
+    for (var hcl = 0; hcl < HOLIDAY_COLORS.length; hcl++) hColorLabels.push(HOLIDAY_COLORS[hcl].label);
+    var hColorDd = gHColor.add("dropdownlist", undefined, hColorLabels);
+    hColorDd.selection = HOLIDAY_COLOR_DEFAULT; hColorDd.preferredSize = [260, 24];
+
     var gColor = pD.add("group");
     gColor.add("statictext", undefined, "색              ");
     var colorDd = gColor.add("dropdownlist", undefined, COLOR_MODE_OPTIONS);
@@ -1893,6 +2892,21 @@
     gBorder.add("statictext", undefined, "테두리       ");
     var borderDd = gBorder.add("dropdownlist", undefined, BORDER_OPTIONS);
     borderDd.selection = BORDER_DEFAULT; borderDd.preferredSize = [300, 24];
+
+    var gEdge = pD.add("group");
+    gEdge.add("statictext", undefined, "사진 테두리 ");
+    var edgeLabels = [];
+    for (var el = 0; el < PHOTO_EDGES.length; el++) edgeLabels.push(PHOTO_EDGES[el].label);
+    var edgeDd = gEdge.add("dropdownlist", undefined, edgeLabels);
+    edgeDd.selection = PHOTO_EDGE_DEFAULT; edgeDd.preferredSize = [170, 24];
+    var edgeMmLabels = [];
+    for (var em = 0; em < PHOTO_EDGE_MM.length; em++) edgeMmLabels.push(PHOTO_EDGE_MM[em] + "mm");
+    var edgeMmDd = gEdge.add("dropdownlist", undefined, edgeMmLabels);
+    edgeMmDd.selection = PHOTO_EDGE_MM_DEFAULT; edgeMmDd.preferredSize = [80, 24];
+    var smLabels = [];
+    for (var sl = 0; sl < PHOTO_EDGE_SMOOTH.length; sl++) smLabels.push(PHOTO_EDGE_SMOOTH[sl].label);
+    var edgeSmDd = gEdge.add("dropdownlist", undefined, smLabels);
+    edgeSmDd.selection = PHOTO_EDGE_SMOOTH_DEFAULT; edgeSmDd.preferredSize = [110, 24];
 
     var gFont = pD.add("group");
     gFont.add("statictext", undefined, "서체            ");
@@ -1904,15 +2918,46 @@
       var isOval = (dsg.key === "OVAL");
       var isMerry = (dsg.key === "MERRY");
       var isCard = !!_cardSpec(dsg.key);
+      var isTypo = !!_typoSpec(dsg.key);
+      var isSanta = (dsg.key === "SANTA");
+      var isScene = (dsg.key === "SCENE");
+      var isWreath = (dsg.key === "WREATH");
+      var isHoliday = (dsg.key === "HOLIDAY");
+      var heartOnly = !isOval && !isMerry && !isCard && !isTypo && !isSanta && !isScene && !isWreath && !isHoliday;
       sizeDd.selection = dsg.size;
-      colorDd.enabled = !isOval && !isMerry && !isCard;   // 하트만 색·테두리를 고른다
-      borderDd.enabled = !isOval && !isMerry && !isCard;
+      colorDd.enabled = heartOnly;                       // 하트만 색·테두리를 고른다
+      borderDd.enabled = heartOnly;
+      edgeDd.enabled = heartOnly;
+      edgeMmDd.enabled = heartOnly;
+      edgeSmDd.enabled = heartOnly;
+      fName.enabled = !dsg.noName;                       // 큰 글자 7~9 는 이름이 없다
+      sideDd.enabled = isScene;                          // 사진 자리 = 장면만
+      snowDd.enabled = isScene;                          // 눈 바닥 = 장면만
+      hColorDd.enabled = isHoliday;                      // 바탕색 = 홀리데이 카드만
       fLine.enabled = isOval;
       presetDd.enabled = isOval;
       if (isOval && !_trim(fLine.text) && _trim(fName.text))
         fLine.text = OVAL_LINE_PRESETS[OVAL_LINE_PRESET_DEFAULT].replace(/\{name\}/g, _trim(fName.text));
       var txt;
-      if (isCard) {
+      if (isHoliday) {
+        var hDlg = _resolveFontList(HOLIDAY_NAME_FONTS);
+        txt = "그림 = 사용자 SVG 카드 (" + HOLIDAY_ART + ")" + (HOLIDAY.santaInPhoto ? " · 사진 = 포토샵에서 합친 산타" : "") +
+              " · 이름 " + hDlg.spec.name + " (비우면 With love 줄도 빠짐)";
+        if (hDlg.fallback) txt = txt + "  ⚠ " + HOLIDAY_NAME_FONTS[0].name + " 없음";
+        if (!_templateFile(HOLIDAY_ART)) txt = txt + "  ⚠ templates/" + HOLIDAY_ART + " 없음";
+      } else if (isWreath) {
+        txt = "그림 = 사용자 SVG 리스 (" + WREATH_ART + ") · 리스 안 원에 누끼 · MERRY 빨강 · CHRISTMAS 초록";
+        if (!_templateFile(WREATH_ART)) txt = txt + "  ⚠ templates/" + WREATH_ART + " 없음";
+      } else if (isScene) {
+        txt = "그림 = 사용자 SVG 장면 (" + SCENE_ART + ") · 윗몸 누끼를 오른쪽에 크게";
+        if (!_templateFile(SCENE_ART)) txt = txt + "  ⚠ templates/" + SCENE_ART + " 없음";
+      } else if (isSanta) {
+        txt = "그림 = 사용자 SVG 산타 몸·모자 (" + SANTA_ART + ") · 사이즈 = 칼선 높이";
+        if (!_templateFile(SANTA_ART)) txt = txt + "  ⚠ templates/" + SANTA_ART + " 없음";
+      } else if (isTypo) {
+        txt = "글자 = 사용자 SVG 그림 (" + TYPO_ART + ")";
+        if (!_templateFile(TYPO_ART)) txt = txt + "  ⚠ templates/" + TYPO_ART + " 없음";
+      } else if (isCard) {
         var cnDlg = _resolveFontList(MERRY_NAME_FONTS), csDlg = _resolveFontList(CARD_SCRIPT_FONTS), ccDlg = _resolveFontList(CARD_CAPS_FONTS);
         txt = cnDlg.spec.name + " (이름) + " + csDlg.spec.name + " · " + ccDlg.spec.name;
         if (cnDlg.fallback || csDlg.fallback || ccDlg.fallback) txt = txt + "  ⚠ 없는 서체 있음 (Adobe Fonts 확인)";
@@ -1964,7 +3009,7 @@
     lb.selection = 0;
 
     var hint = dlg.add("statictext", undefined,
-      "하트·MERRY·오벌은 머리만 오린 얼굴 누끼용이에요. 사진 카드(A·C·D)는 윗몸·전신(_MED·_BIG)이면 머리 크기를 맞추고 아래는 창이 잘라요.");
+      "하트·MERRY·오벌·산타·홀리데이 카드는 머리만(또는 목까지) 오린 얼굴 누끼용이에요. 사진 카드(A·C·D)·큰 글자는 윗몸·전신(_MED·_BIG)이면 머리 크기를 맞추고 아래는 창·글자가 가려요.");
     try {
       hint.graphics.foregroundColor =
         hint.graphics.newPen(hint.graphics.PenType.SOLID_COLOR, [0.45, 0.45, 0.45], 1);
@@ -1981,7 +3026,7 @@
         return;
       }
       var okOval = (DESIGNS[designDd.selection.index].key === "OVAL");
-      if (!okOval && !_trim(fName.text)) {
+      if (!okOval && !DESIGNS[designDd.selection.index].noName && !DESIGNS[designDd.selection.index].optName && !_trim(fName.text)) {
         alert("스티커에 들어갈 이름을 적어 주세요.");
         return;
       }
@@ -2009,10 +3054,17 @@
       sizeMm:       SIZE_MM[sizeDd.selection.index],
       colorMode:    colorDd.selection.index,
       border:       borderDd.selection.index,
+      photoEdge:    edgeDd.selection.index,
+      photoEdgeMm:  PHOTO_EDGE_MM[edgeMmDd.selection.index],
+      photoEdgeSmooth: edgeSmDd.selection.index,
       embed:        embedChk.value,
       customerName: _trim(fCust.text),
       orderDate:    _trim(fDate.text),
       shotTypes:    null,
+      sceneSide:    (sideDd.selection.index === 1 ? "L" : "R"),
+      sceneSides:   null,
+      sceneSnow:    SCENE_SNOWS[snowDd.selection.index].key,
+      holidayColor: HOLIDAY_COLORS[hColorDd.selection.index].key,
       selectedPairs: selectedPairs
     };
   }

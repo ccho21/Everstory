@@ -140,6 +140,33 @@ try:
     chk("할 일 없으면 그렇게 말함",
         webui.summary_note([row("done", 1, 1, 1)]) == "주문 1건 · 전부 처리됨")
 
+    print("\n══ 합치기 — 02_cutout 누끼를 Photoshop 으로 ══")
+    d = make_project(root, "H", originals=["01_SML_a.jpg", "02_SML_b.jpg"],
+                     cutouts=pair("H_10_BIG") + pair("H_02_SML") + pair("H_01_SML") + ["H_03_SML_clean.psd"])
+    got = [os.path.basename(p) for p in webui.pair_cleans(d)]
+    chk("페어 누끼만 번호 순 (한쪽만 있는 03 제외 · 10 은 02 뒤)",
+        got == ["H_01_SML_clean.psd", "H_02_SML_clean.psd", "H_10_BIG_clean.psd"], got)
+    chk("페어 없으면 빈 목록", webui.pair_cleans(make_project(root, "I", originals=["01_a.jpg"])) == [])
+
+    opened = []
+    real_popen, real_app = webui.subprocess.Popen, webui.photoshop_app
+    webui.subprocess.Popen = lambda cmd, **kw: opened.append(cmd)
+    webui.photoshop_app = lambda: "/Applications/PS.app"
+    try:
+        webui.STATE.rows = [{"name": "#H", "folderPath": d},
+                            {"name": "#I", "folderPath": os.path.join(root, "I")}]
+        webui.act_combine("#H")
+        chk("합치기 = 페어 누끼 전부를 Photoshop 으로",
+            len(opened) == 1 and opened[0][:3] == ["open", "-a", "/Applications/PS.app"]
+            and [os.path.basename(p) for p in opened[0][3:]] == got, opened)
+        webui.act_combine("#I")
+        chk("페어 없는 주문은 안 연다", len(opened) == 1, len(opened))
+        webui.act_combine("#없음")
+        chk("모르는 주문은 안 연다", len(opened) == 1, len(opened))
+    finally:
+        webui.subprocess.Popen, webui.photoshop_app = real_popen, real_app
+        webui.STATE.rows = []
+
     print("\n══ progress_label — CLI --list 표기 ══")
     chk("사진 0장은 —", intake.progress_label({"originals": 0, "pairs": 0, "sheets": 0}) == "—")
     chk("시트 전", intake.progress_label({"originals": 3, "pairs": 3, "sheets": 0}) == "누끼 3/3 · 시트 —",

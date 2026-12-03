@@ -243,11 +243,25 @@
   var COMPOSED_BUBBLE_SPACING_MM = 45;     // 말풍선끼리 중심 최소 거리
   // 작은 이름 (2026-09-23 사용자 — 코드에선 name2 · "두 번째 이름"): 첫 이름과 같은 알파벳을 **붙인 글자**로 한 장 더
   // (이름 전체 칼선 하나). 사용자 "떨어진 글씨가 메인이고, 붙은 글씨는 보조" — 두 스타일 모두 첫 이름 = 떨어진 글자
-  // (스타일 표: 레트로 16mm · 버블 15mm), 작은 이름 = 붙인 글자 10mm ("10mm 는 붙은 글자, 15mm 는 떨어진 글자").
+  // (스타일 표: 레트로 16mm · 버블 12.5mm), 작은 이름 = 붙인 글자 10mm ("10mm 는 붙은 글자, 15mm 는 떨어진 글자" —
+  // 버블은 2026-10-20 12.5mm 로 줄였다, 스타일 표 주석).
   // 주문 보드에서 넣고 뺀다 (options.smallName === false → _composedHero 가 스펙에 싣는다). 자리 = 시트 아래, 첫 이름 반대쪽.
   var COMPOSED_NAME2_JOIN_UNIT_MM = 10;
   var COMPOSED_NAME2_JOIN_GAP = -0.03;       // 붙인 글자 — 글자 틀 겹침 (유닛 비율, 예전 버블 첫 이름과 같다)
   var COMPOSED_NAME2_JOIN_LINE_GAP = 0.1;    // 붙인 글자 두 줄 사이 (유닛 비율, 예전 버블 첫 이름과 같다)
+  // 리본 띠 (2026-11-27 사용자 — 크리스마스 캐릭터 상품, 문구 시안 "C 리본 띠"): 큰 사진 스티커 아래에 글씨가 든 리본을 두른다.
+  // 주문 보드에서 고른다 (options.ribbon = 키, 없으면 안 두른다 · 대화창 실행은 없음). 배치 엔진은 그대로 —
+  // 리본·흰 판은 **칼선 박스 안**(아래 끝, 좌우 꽉)에만 그려서 칼선 박스 = 셀 계약(출력 검사)이 안 바뀐다.
+  // 칼선 = 원래 칼선 ∪ 흰 판. 그림 = templates/<lib> 의 그룹 (scripts/art_library/build_ribbon_art.jsx), aspect = 그림 폭 / 높이.
+  var COMPOSED_RIBBONS = [
+    { key: "merry", label: "Merry Christmas", lib: "ribbon_art_v1.ai", group: "RIBBON MERRY", art: "RIBBON_MERRY", aspect: 176 / 57 }
+  ];
+  var COMPOSED_RIBBON_MIN_IN = 1.5;        // 등급(긴 변 인치)이 이보다 작은 스티커엔 안 두른다 — 글씨가 안 읽힌다
+  // 가장자리 0 = 리본이 칼선 박스에 닿는다 — Composed 칼선은 사진 윤곽 그대로이고 흰 테두리는 운영자가 마지막에 칼선을
+  // 바깥으로 오프셋해 만든다 (완료 창 안내). 리본만 안쪽으로 들이면 오프셋 뒤 리본 둘레만 테두리가 두 배가 된다 (11-27 실측).
+  var COMPOSED_RIBBON_EDGE_MM = 0;         // 리본 그림 ↔ 칼선 박스 가장자리 (좌·우·아래)
+  var COMPOSED_RIBBON_MAX_H = 0.24;        // 리본 그림 높이 상한 (칼선 박스 높이 대비) — 가로로 넓은 사진에서 리본이 사진을 덮지 않게
+  var COMPOSED_RIBBON_RADIUS_MM = 0;       // 흰 판 모서리 (0 = 각진 사각 — 오프셋하면 둥글어진다)
   var COMPOSED_CUT_REL_MIN = 0.2;          // 칼선 캐시 relW/relH 가 이보다 작으면 손상으로 본다
   var COMPOSED_FIT_TOL_MM = 0.05;          // 출력 검사: 실제 칼선 박스 = 계획 셀 허용 오차
 
@@ -421,8 +435,11 @@
   };
   // 스타일 표 = 첫 이름(큰 이름). unitMm = 한 줄 높이. gap · lineGap · halo = 한 줄 높이 비율.
   // 2026-09-23 사용자 "떨어진 글씨가 메인": 두 스타일 모두 첫 이름은 떨어진 글자(글자마다 칼선) — bubble 도 retro 간격 ·
-  // 15mm ("15mm 는 떨어진 글자") · 옆 장식 없음(coreOnly) · joined false. 예전 bubble 첫 이름(붙인 글자 · 겹침 −0.03 ·
+  // 12.5mm · 옆 장식 없음(coreOnly) · joined false. 예전 bubble 첫 이름(붙인 글자 · 겹침 −0.03 ·
   // 줄 사이 0.1 · 옆 장식)은 이제 작은 이름이다 (COMPOSED_NAME2_JOIN_*, _composedName2Spec).
+  // bubble 유닛 12.5mm (2026-10-20 사용자 — 15mm 였을 때 레트로보다 커 보였다): retro 는 글자가 색 바탕 모양 안에 들어 있어
+  //   16mm 유닛에서 글자 몸통이 11.3mm, bubble 은 글자가 조각 전체라 15mm 면 몸통 13.8mm(+22%). 12.5mm = 몸통 11.5mm 로 맞춘다
+  //   (OLIVIA 기준 — 유닛 ÷ 높이 계수 = 몸통, _letterArtWCoef). 조각 높이는 레트로보다 작아진다 (11–12.5mm).
   // halo = 이름 전체 흰 테두리 (인쇄 + 칼선). bubble 은 0 — 칼선 = 글자 윤곽 (2026-09-22 사용자: 1.04mm 테두리가 미리 들어가 있어
   // 마지막 오프셋과 겹쳐 두 배가 됐다). rimBox = 칼선 여백만큼 이름 박스를 넓히고 데코·말풍선은 박스 안쪽으로 줄여 그린다 —
   // 나중에 칼선을 여백만큼 바깥으로 오프셋해도 이웃 사진 칼선과 간격이 남게 (retro 는 예전 배치를 지키려고 끈 채로 둔다).
@@ -439,7 +456,7 @@
       decoBorder: false, paints: null, paintCycle: null },
     { key: "bubble", label: "버블", whole: true, letterLib: "alphabet_art_v2.ai", decoLib: "deco_art_v2.ai",
       metrics: LETTER_ART_METRICS_V2, decoOrder: DECO_ORDER_V2, bubbleOrder: DECO_BUBBLES_V2, bubbleAspect: DECO_BUBBLE_ASPECT_V2,
-      unitMm: 15, gap: LETTER_GAP_RATIO, lineGap: LETTER_GAP_RATIO, joined: false, coreOnly: true,
+      unitMm: 12.5, gap: LETTER_GAP_RATIO, lineGap: LETTER_GAP_RATIO, joined: false, coreOnly: true,
       halo: 0, rimBox: true, decoArt: COMPOSED_DECO_ART_V2_MM,
       decoBorder: true, paints: LETTER_ART_PAINTS_V2, paintCycle: LETTER_PAINT_CYCLE_V2 }
   ];
@@ -3534,6 +3551,80 @@
     return { emb: embG, cut: dup };
   }
 
+  // 리본 띠 표에서 키로 찾는다 (없으면 null).
+  function _composedRibbon(key) {
+    if (key === undefined || key === null || key === "") return null;
+    for (var i = 0; i < COMPOSED_RIBBONS.length; i++) if (COMPOSED_RIBBONS[i].key === key) return COMPOSED_RIBBONS[i];
+    return null;
+  }
+
+  // 리본 자리 (순수 계산 — 스크립트와 주문 보드 미리보기가 같이 쓴다).
+  // cutW · cutH = 칼선 박스, inch = 그 스티커 등급(긴 변 인치), edge = 가장자리 여백 (cutW 와 같은 단위).
+  // 반환 { art, plate } — 각각 { x, y, w, h }, 칼선 박스 왼쪽 위에서부터 (y 아래로). 안 두르는 스티커면 null.
+  // 그림 = 좌우 꽉(여백만 빼고) · 아래 끝. 높이 상한을 넘으면 줄여서 가운데. 흰 판 = 그림 + 여백 (아래·좌우는 칼선 박스에 닿는다).
+  function _composedRibbonBox(key, cutW, cutH, inch, edge) {
+    var rb = _composedRibbon(key);
+    if (!rb || !(inch >= COMPOSED_RIBBON_MIN_IN) || !(cutW > 0) || !(cutH > 0) || !(edge >= 0)) return null;
+    var aw = cutW - 2 * edge, ah = aw / rb.aspect, maxH = cutH * COMPOSED_RIBBON_MAX_H;
+    if (ah > maxH) { ah = maxH; aw = ah * rb.aspect; }
+    if (!(aw > 0) || !(ah > 0)) return null;
+    var ax = (cutW - aw) / 2, ay = cutH - edge - ah;
+    return { art: { x: ax, y: ay, w: aw, h: ah }, plate: { x: ax - edge, y: ay - edge, w: aw + 2 * edge, h: ah + 2 * edge } };
+  }
+
+  // 시트에서 리본을 두를 스티커 수 (계획 단계 — 완료 창·미리보기 비교용).
+  function _composedRibbonCount(key, placed) {
+    var n = 0, i;
+    if (!_composedRibbon(key) || !placed) return 0;
+    for (i = 0; i < placed.length; i++) if (placed[i].inch >= COMPOSED_RIBBON_MIN_IN) n++;
+    return n;
+  }
+
+  // 리본 띠 한 장 — 이미 놓고 맞춘 사진·칼선(record) 위에 그린다 (칼선 맞춤 ⑥ 뒤에 부를 것 — 실제 칼선 박스를 잰다).
+  // 흰 판 → 리본 그림 (둘 다 사진 위) → 칼선 = 원래 칼선 ∪ 흰 판 의 바깥 윤곽 (record.cut 을 바꿔 놓는다 — 출력 검사가 새 칼선을 잰다).
+  // 안 두르는 스티커(작은 등급)면 null. 반환 { art, plate }.
+  function _drawRibbonBand(sheetDoc, record, key, printL, kissL, cutSpot) {
+    var rb = _composedRibbon(key);
+    if (!rb) throw new Error("알 수 없는 리본: " + key);
+    var cb = record.cut.geometricBounds;                       // [L, T, R, B] (y 위로)
+    var box = _composedRibbonBox(key, cb[2] - cb[0], cb[1] - cb[3], record.placement.inch, COMPOSED_RIBBON_EDGE_MM * MM_TO_PT);
+    if (!box) return null;
+    var lib = _artLibDoc(rb.lib, "리본");
+    app.activeDocument = sheetDoc;
+    sheetDoc.activeLayer = printL;
+    var src;
+    try { src = lib.groupItems.getByName(rb.group); }
+    catch (eN) { throw new Error("리본 그림 '" + rb.group + "' 이 라이브러리에 없습니다 (" + rb.lib + ")"); }
+    var rad = COMPOSED_RIBBON_RADIUS_MM * MM_TO_PT, white = new RGBColor();
+    white.red = 255; white.green = 255; white.blue = 255;
+    var plate;
+    if (rad > 0) plate = printL.pathItems.roundedRectangle(cb[1] - box.plate.y, cb[0] + box.plate.x, box.plate.w, box.plate.h, rad, rad);
+    else plate = printL.pathItems.rectangle(cb[1] - box.plate.y, cb[0] + box.plate.x, box.plate.w, box.plate.h);
+    plate.stroked = false; plate.filled = true; plate.fillColor = white;
+    plate.move(printL, ElementPlacement.PLACEATBEGINNING);     // 사진 위
+    var art = src.duplicate(printL, ElementPlacement.PLACEATBEGINNING);   // 흰 판 위
+    var gb = art.geometricBounds, sw = gb[2] - gb[0];
+    if (!(sw > 0)) throw new Error("리본 그림 크기가 0 입니다 (" + rb.lib + ")");
+    art.resize(box.art.w / sw * 100, box.art.w / sw * 100);
+    gb = art.geometricBounds;                                  // resize 후 반드시 다시 읽는다
+    art.translate(cb[0] + box.art.x - gb[0], cb[1] - box.art.y - gb[1]);
+    var cutName = "";
+    try { cutName = record.cut.name; } catch (eNm0) {}
+    var u = _artOuterUnion(sheetDoc, [record.cut, plate], 0, printL);
+    if (u.pieces !== 1) {
+      try { u.shape.remove(); } catch (eRm) {}
+      throw new Error("리본 칼선이 한 조각이 아닙니다 (" + u.pieces + "조각) — 칼선과 리본이 안 닿았습니다");
+    }
+    u.shape.move(kissL, ElementPlacement.PLACEATBEGINNING);
+    try { record.cut.remove(); } catch (eOld) {}
+    record.cut = u.shape;
+    try { if (cutName) u.shape.name = cutName; } catch (eNm1) {}
+    try { plate.name = "RibbonPlate"; art.name = "Ribbon_" + rb.key; } catch (eNm2) {}
+    _forceCutContourStroke(u.shape, cutSpot);
+    sheetDoc.selection = null;
+    return { art: art, plate: plate };
+  }
+
   // 출력 검사 — 실제 칼선(PathItem, bounds 가 항상 정확) 을 재서 계획과 대조한다.
   // v3 감사와 같은 규약이지만 **크기까지** 본다: Composed 는 칼선 박스 = 셀이 계약이다.
   function _composedAuditOutput(records, plan, ctx, gap, inset) {
@@ -3604,7 +3695,7 @@
     kissLayer.name = "KissCut";
     var cutSpot = _ensureCutContour(doc);
     var packResult = null, packMs = 0, records = [], failedItems = [], fitCount = 0, decoDrawn = 0, decoMulti = [];
-    var nameInfo = null, name2Info = null, drawnDesigns = 0, drawnBases = {};
+    var nameInfo = null, name2Info = null, drawnDesigns = 0, drawnBases = {}, ribbonDrawn = 0;
     var prevInteraction = app.userInteractionLevel;
     app.userInteractionLevel = UserInteractionLevel.DONTDISPLAYALERTS;
     try {
@@ -3699,6 +3790,16 @@
           failedItems.push({ base: FX.placement.payload.base, error: "칼선 맞춤 실패: " + ((eFix && eFix.message) ? eFix.message : String(eFix)) });
         }
       }
+      // ⑦ 리본 띠 (주문 보드에서 골랐을 때만) — 맞춘 칼선 박스 안 아래 끝에 그리고 칼선을 합친다.
+      if (_composedRibbon(options.ribbon)) {
+        for (i = 0; i < records.length; i++) {
+          try {
+            if (_drawRibbonBand(doc, records[i], options.ribbon, printLayer, kissLayer, cutSpot)) ribbonDrawn++;
+          } catch (eRib) {
+            failedItems.push({ base: records[i].placement.payload.base, error: "리본 띠 실패: " + ((eRib && eRib.message) ? eRib.message : String(eRib)) });
+          }
+        }
+      }
     } finally {
       for (i = 0; i < records.length; i++) {
         var rb = records[i].placement.payload.base;
@@ -3744,7 +3845,8 @@
     return { doc: doc, pairs: sheetPairs, mainIndex: mainIndex, packResult: packResult, packMs: packMs, records: records,
              savedPath: savedPath, saveError: saveError, failedItems: failedItems, fitCount: fitCount,
              decoDrawn: decoDrawn, decoWant: decoWant, decoMulti: decoMulti, nameSpec: heroSpec, nameSkipped: nameSkipped,
-             name2Info: name2Info,
+             name2Info: name2Info, ribbonDrawn: ribbonDrawn,
+             ribbonWant: packResult ? _composedRibbonCount(options.ribbon, packResult.placed) : 0,
              nameInfo: nameInfo, drawnDesigns: drawnDesigns, cutCacheHits: cutCacheHits, symbolOk: symbolOk };
   }
 
@@ -4069,6 +4171,14 @@
       }
     }
     if (notes && notes.body) msg += "⚠ " + notes.body + "\n";
+    var ribbonSpec = _composedRibbon(options.ribbon);
+    if (ribbonSpec) {
+      var ribDrawn = 0, ribWant = 0;
+      for (s = 0; s < outs.length; s++) { ribDrawn += outs[s].ribbonDrawn || 0; ribWant += outs[s].ribbonWant || 0; }
+      msg += "리본 띠: " + ribbonSpec.label + " · " + ribDrawn + "장 (" + COMPOSED_RIBBON_MIN_IN + "\" 이상 스티커 · 칼선 = 사진 윤곽 + 리본)";
+      if (ribDrawn !== ribWant) msg += "  ⚠ 계획 " + ribWant + "장과 다름";
+      msg += "\n";
+    }
     var failed = [];
     for (s = 0; s < outs.length; s++) {
       var out = outs[s], sp = out.pairs, pr = out.packResult, parts = [], ladder = [];
@@ -4470,6 +4580,14 @@
       }
       smallName = cfg.smallName;
     }
+    // 리본 띠 (없으면 안 두른다, 2026-11-27). 모르는 값이면 만들지 않는다.
+    var ribbon = "";
+    if (cfg.ribbon !== undefined && cfg.ribbon !== null && cfg.ribbon !== "") {
+      if (typeof cfg.ribbon !== "string" || !_composedRibbon(cfg.ribbon)) {
+        return { error: "알 수 없는 리본 띠: " + cfg.ribbon + " — 보드에서 미리보기를 새로 고친 뒤 다시 만드세요." };
+      }
+      ribbon = cfg.ribbon;
+    }
     // 시트마다 고른 배치 (없으면 기본). 이상한 값이면 만들지 않는다 — 미리보기와 다른 시트가 조용히 나오면 안 된다.
     if (cfg.layouts !== undefined && cfg.layouts !== null) {
       if (!(cfg.layouts instanceof Array)) return { error: "배치 선택 값이 이상합니다." };
@@ -4486,6 +4604,7 @@
       stickerName: _trim(cfg.stickerName || ""),
       nameStyle: nameStyle,
       smallName: smallName,
+      ribbon: ribbon,
       material: material,
       orderNumber: _trim(cfg.orderNumber || ""),
       orderDate: _trim(cfg.orderDate || "") || _todayIso(),

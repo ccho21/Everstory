@@ -1383,7 +1383,9 @@
   function _findEmbeddedNear(layer, L, T, W, H) {
     for (var i = 0; i < layer.groupItems.length; i++) {
       var g = layer.groupItems[i];
-      if (g.clipped) continue;
+      // 이미 만든 클립 그룹(이름 없음)은 건너뛴다. PSD 가져오기 옵션에 따라 embed 결과도 잘린 그룹
+      // [캔버스 클립 + 래스터, 이름 = PSD 파일 이름]으로 나온다 (2026-11-12 실측, Illustrator 30.8.2) — 그건 받는다.
+      if (g.clipped && !/\.psd$/i.test(g.name)) continue;
       if (_boundsMatch(g.geometricBounds, L, T, W, H)) { _stripPSDPaths(g); return g; }
     }
     for (var k = 0; k < layer.rasterItems.length; k++) {

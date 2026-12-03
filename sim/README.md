@@ -28,6 +28,11 @@ Illustrator 호출은 모의 구현이므로 실제 Adobe 출력·인쇄 검증�
 `labeltest.js` 만은 예외다 — `Everstory_address_labels.jsx` 를 검증하고, **추출을 자기가 직접**
 임시 폴더에 한다. 저장소에 사본이 남지 않아 낡은 사본으로 통과할 수가 없다. 그냥 `node labeltest.js`.
 
+`Everstory_photoprint.jsx`(누끼 없는 사각 사진 인화 · 여러 크기 섞기 · 빈 곳 채우기)의 배치는 저장소 루트에서
+`node sim/photoprint_pack_test.js` 로 검증한다. 추출은 메모리에서만 해 사본이 남지 않는다. 칸 겹침·간격, 여백 침범,
+칸 크기(그대로 또는 90°), 정한 장수, 끝에서 끝으로 자르기만으로 떼어낼 수 있는지(재단기), 격자 수준으로 들어가는지
+(2.5×3.5″ Letter 8칸 · 4×6 인화지 2×3 4칸 · 증명사진 3×4cm Letter 36칸 — 칸 방향 자유만 쓰던 첫 버전은 7칸·3칸이었다, 2026-11-14), 무작위 200번을 본다.
+
 ## node 로 못 보는 것 — Illustrator 실행 검증
 
 여기 하니스는 **순수 계산만** 본다. 실제로 도형이 그려지는지(`textFrames`·`pathItems`·스팟

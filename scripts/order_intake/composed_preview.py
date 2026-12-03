@@ -17,6 +17,7 @@
 """
 
 import datetime
+import glob
 import hashlib
 import json
 import math
@@ -40,15 +41,16 @@ STYLE_KEYS = ("center", "sides", "cluster", "frame", "bottom", "grid")     # COM
 NAME_POSITIONS = ("left", "center", "right")                       # COMPOSED_NAME_POSITIONS
 SHUFFLE_MAX = 999                                                  # COMPOSED_SHUFFLE_MAX
 NAME_STYLE_KEYS = ("retro", "bubble")                              # COMPOSED_NAME_STYLES (이름 스타일)
+RIBBON_KEYS = ("merry",)                                           # COMPOSED_RIBBONS (리본 띠, 2026-11-27)
 COPIES_MAX = 24                                                    # COMPOSED_COPIES_MAX (사진별 장수 상한)
-# 이 서버가 받는 값 — 화면은 이 목록에 있는 기능만 보여 준다 (예전 서버가 배치 선택·크기·이름 스타일·장수·작은 이름을 조용히 버리지 않게).
-FEATURES = ("layouts", "sizes", "nameStyles", "counts", "smallName")
+# 이 서버가 받는 값 — 화면은 이 목록에 있는 기능만 보여 준다 (예전 서버가 배치 선택·크기·이름 스타일·장수·작은 이름·리본 띠를 조용히 버리지 않게).
+FEATURES = ("layouts", "sizes", "nameStyles", "counts", "smallName", "ribbon")
 
 # 이름 글자·데코 미리보기 그림 (라이브러리 그룹을 투명 PNG 로 뽑은 것 — templates/art_preview/README.md).
 ART_DIR = os.path.normpath(os.path.join(HERE, "..", "..", "templates", "art_preview"))
-ART_LIB_RE = re.compile(r"^(alphabet|deco)_art_v\d{1,3}$")
-# LTR_A · LTR_C_R(옆 장식) · LTR_A_PINK(색 그룹) · LTR_C_PINK_R · DECO_SMILE (templates/art_preview/README.md)
-ART_NAME_RE = re.compile(r"^(LTR_[A-Z](_[A-Z]{3,12})?(_[LR])?|DECO_[A-Z0-9]{1,24})$")
+ART_LIB_RE = re.compile(r"^(alphabet|deco|ribbon)_art_v\d{1,3}$")
+# LTR_A · LTR_C_R(옆 장식) · LTR_A_PINK(색 그룹) · LTR_C_PINK_R · DECO_SMILE · RIBBON_MERRY (templates/art_preview/README.md)
+ART_NAME_RE = re.compile(r"^(LTR_[A-Z](_[A-Z]{3,12})?(_[LR])?|DECO_[A-Z0-9]{1,24}|RIBBON_[A-Z0-9]{1,24})$")
 DECO_NAME_RE = re.compile(r"[A-Z0-9]{1,24}")
 
 THUMB_PX = 320
@@ -242,7 +244,7 @@ def order_prefill(folder):
     """
     out = {"nameText": "", "orderNumber": "", "material": "", "stickerName": "", "nameStyle": "", "noName": False, "notes": [], "orderFrom": "",
            "pack": None, "photosOrdered": None, "sheets": None, "quantity": None, "extraSheets": None, "options": [],
-           "specialDay": None}
+           "specialDay": None, "xmas": None}
     doc = None
     try:
         with open(os.path.join(folder, "_order.json"), "r", encoding="utf-8") as f:
@@ -278,6 +280,11 @@ def order_prefill(folder):
                              "topLine": str(sd.get("top_line") or "").strip(),
                              "bottomLine": str(sd.get("bottom_line") or "").strip(),
                              "sizeMm": job.get("size_mm") if isinstance(job.get("size_mm"), (int, float)) else None}
+    # Santa Photo 주문 (intake job.xmas, 2026-11-28) — plain·merry = Composed (merry 는 리본 띠를 켠다) · card = Christmas 홀리데이 카드.
+    # 스타일이 한 개로 안 좁혀진 주문은 넘기지 않는다 (이유는 notes 에).
+    xm = job.get("xmas")
+    if isinstance(xm, dict) and xm.get("style") in ("PLAIN", "MERRY", "CARD"):
+        out["xmas"] = {"style": str(xm["style"]).lower()}
     num, rest = order_from_folder(os.path.basename(folder))
     if not out["orderNumber"] and num:
         out["orderNumber"] = num
@@ -567,6 +574,12 @@ def build_launch(projects_dir, body):
         if not isinstance(small, bool):
             raise ValueError("작은 이름 값이 이상해요: %s" % small)
         composed["smallName"] = small
+    # 리본 띠 (range.jsx COMPOSED_RIBBONS 키). 없거나 빈 문자열이면 보내지 않는다 = 안 두른다.
+    ribbon = body.get("ribbon")
+    if ribbon is not None and ribbon != "":
+        if not isinstance(ribbon, str) or ribbon not in RIBBON_KEYS:
+            raise ValueError("알 수 없는 리본 띠예요: %s" % ribbon)
+        composed["ribbon"] = ribbon
     summary = "사진 %d장 · 시트 %d장 예상" % (len(picked), len(expect["sheets"]))
     return {"inputFolder": cut, "composed": composed}, summary
 
@@ -713,10 +726,14 @@ def xmas_choices(jsx_path):
     fonts = jsx_table(src, "NAME_FONTS")
     oval_script = jsx_table(src, "OVAL_SCRIPT_FONTS")
     oval_fonts = jsx_table(src, "OVAL_FONTS")
+    em = re.search(r"var PHOTO_EDGE_MM\s*=\s*\[(.*?)\];", src)
     card_script = jsx_table(src, "CARD_SCRIPT_FONTS")
     card_caps = jsx_table(src, "CARD_CAPS_FONTS")
     for ft in fonts + oval_script + oval_fonts + card_script + card_caps:
         ft["have"] = bool(font_file(ft.get("ps")))
+    holiday_fonts = jsx_table(src, "HOLIDAY_NAME_FONTS")
+    for ft in holiday_fonts:                             # 가변 서체는 파일 이름(vf)으로 찾는다 — 화면도 vf 로 읽어 굵기(wght)를 준다
+        ft["have"] = bool(font_file(ft.get("vf") or ft.get("ps")))
     return {
         "designs": jsx_table(src, "DESIGNS"),
         "designDefault": int(_jsx_number(src, "DESIGN_DEFAULT") or 0),
@@ -727,6 +744,19 @@ def xmas_choices(jsx_path):
         "colorDefault": int(_jsx_number(src, "COLOR_MODE_DEFAULT") or 0),
         "borders": _jsx_strings(src, "BORDER_OPTIONS"),
         "borderDefault": int(_jsx_number(src, "BORDER_DEFAULT") or 0),
+        # 하트 사진 테두리 (10-20) — [{key, label, mm, fill, line}], 만들기 값은 key
+        "photoEdges": jsx_table(src, "PHOTO_EDGES"),
+        "photoEdgeDefault": int(_jsx_number(src, "PHOTO_EDGE_DEFAULT") or 0),
+        "photoEdgeMm": [float(x) for x in re.findall(r"-?\d+(?:\.\d+)?", em.group(1))] if em else [],
+        "photoEdgeMmDefault": int(_jsx_number(src, "PHOTO_EDGE_MM_DEFAULT") or 0),
+        "photoEdgeSmooth": jsx_table(src, "PHOTO_EDGE_SMOOTH"),
+        "photoEdgeSmoothDefault": int(_jsx_number(src, "PHOTO_EDGE_SMOOTH_DEFAULT") or 0),
+        # 장면 눈 바닥 (11-13) — [{key, label}], 만들기 값은 key (시트 전체)
+        "sceneSnows": jsx_table(src, "SCENE_SNOWS"),
+        "sceneSnowDefault": int(_jsx_number(src, "SCENE_SNOW_DEFAULT") or 0),
+        # 홀리데이 카드 바탕색 (11-24) — [{key, label, bg, ink, light?}], 만들기 값은 key (시트 전체). 첫 줄 = 그림 원래 색
+        "holidayColors": jsx_table(src, "HOLIDAY_COLORS"),
+        "holidayColorDefault": int(_jsx_number(src, "HOLIDAY_COLOR_DEFAULT") or 0),
         # 오벌 아래 문구 틀 ({name} = 이름) — 보드 칸을 주문 이름으로 미리 채운다
         "linePresets": _jsx_strings(src, "OVAL_LINE_PRESETS"),
         "linePresetDefault": int(_jsx_number(src, "OVAL_LINE_PRESET_DEFAULT") or 0),
@@ -739,6 +769,10 @@ def xmas_choices(jsx_path):
             "name": jsx_object(src, "NAME_ARC"),
             "fonts": fonts,
             "palette": jsx_table(src, "PALETTE"),
+            # 체크 원단 이미지 (10-20) — img = templates/ 파일 이름, 미리보기는 /api/composed/xmasart?name=img
+            "gingham": jsx_table(src, "GINGHAM"),
+            "edgeK": _jsx_number(src, "NAME_EDGE_K") or 0,
+            "imgK": _jsx_number(src, "GINGHAM_IMG_K") or 1,
             "borderMm": _jsx_number(src, "BORDER_MM") or 0,
             "bleedMm": _jsx_number(src, "BLEED_MM") or 0,
             "samples": int(_jsx_number(src, "OFFSET_SAMPLES") or 8),
@@ -753,6 +787,16 @@ def xmas_choices(jsx_path):
                 "scriptFonts": oval_script,
                 "fonts": oval_fonts,
             },
+            # 큰 글자 MERRY CHRISTMAS 7~9 (2026-11-05) — 사진·지우개 표 + 색 + 글자 모양(사용자 SVG 를 뽑은 SHAPES.json)
+            "typo": _typo_draw(src),
+            # 산타 10 (2026-11-06) — 얼굴·모자 자리 표 + 몸·모자 그림 (assets SVG 의 path 그대로)
+            "santa": _santa_draw(src),
+            # 장면 11 (2026-11-12) — 카드·사진 자리 표 + 글자·그림 PNG (art_preview/xmas_scene_v1)
+            "scene": _scene_draw(src),
+            # 리스 12 (2026-11-14) — 카드·사진 원 자리 표 + 리스·리본·글자 PNG (art_preview/xmas_wreath_v1)
+            "wreath": _wreath_draw(src),
+            # 홀리데이 카드 13 (2026-11-19) — 카드·사진·이름 자리 표 + 그림 PNG (art_preview/xmas_holiday_v1) + 이름 서체
+            "holiday": _holiday_draw(src, holiday_fonts),
             # 사진 카드 A·C·D (10-07) — 이름 서체는 MERRY 와 같다 (merry.fonts)
             "cards": {
                 "CARD": jsx_object(src, "CARD"),
@@ -856,12 +900,142 @@ XMAS_MERRY_DIR = os.path.join(ART_DIR, "xmas_merry_v1")
 XMAS_ART_NAMES = ("FRAME", "HAT")
 
 
+XMAS_GINGHAM_RE = re.compile(r"xmas_gingham_[a-z]+_v\d+\.png")
+
+
 def xmas_art_file(name, art_dir=None):
-    """MERRY 미리보기 그림 경로 (FRAME · HAT 만). 없으면 None."""
+    """MERRY 미리보기 그림 경로 (FRAME · HAT) · 장면 11 그림 (SCENE_TEXT · SCENE_FRONT → xmas_scene_v1/TEXT.png · FRONT.png)
+    · 리스 12 그림 (WREATH_FRONT → xmas_wreath_v1/FRONT.png)
+    · 홀리데이 카드 13 그림 (HOLIDAY_BODY · HOLIDAY_FRONT · HOLIDAY_TEXT · HOLIDAY_SPARK · HOLIDAY_LOVE → xmas_holiday_v1/*.png)
+    또는 하트 체크 원단 이미지 (templates/xmas_gingham_*_v*.png). 없으면 None."""
+    if name and XMAS_GINGHAM_RE.fullmatch(name):
+        path = os.path.join(os.path.dirname(ART_DIR), name)
+        return path if os.path.isfile(path) else None
+    if name and name.startswith("SCENE_") and name[6:] in XMAS_SCENE_ART_NAMES:
+        path = os.path.join(art_dir or XMAS_SCENE_DIR, name[6:] + ".png")
+        return path if os.path.isfile(path) else None
+    if name and name.startswith("WREATH_") and name[7:] in XMAS_WREATH_ART_NAMES:
+        path = os.path.join(art_dir or XMAS_WREATH_DIR, name[7:] + ".png")
+        return path if os.path.isfile(path) else None
+    if name and name.startswith("HOLIDAY_") and name[8:] in XMAS_HOLIDAY_ART_NAMES:
+        path = os.path.join(art_dir or XMAS_HOLIDAY_DIR, name[8:] + ".png")
+        return path if os.path.isfile(path) else None
     if name not in XMAS_ART_NAMES:
         return None
     path = os.path.join(art_dir or XMAS_MERRY_DIR, name + ".png")
     return path if os.path.isfile(path) else None
+
+
+XMAS_TYPO_DIR = os.path.join(ART_DIR, "xmas_typo_v1")
+# 장면 11 (2026-11-12) — build_xmas_scene.jsx 가 뽑은 그림: TEXT.png (MERRY CHRISTMAS) · FRONT.png (트리·눈사람) — 둘 다 사진 앞 (11-13 사진은 맨 뒤).
+# 둘 다 SVG viewBox 정사각 전체 (투명 바탕) — 미리보기는 카드 정사각에 그대로 깐다.
+# _R = 사진 왼쪽 판 (2026-11-13 — 글자 오른쪽 정렬 · 그림 오른쪽 아래). 사진마다 고른다 (sceneSides).
+# SNOW_<kind>(_R) = 눈 바닥 (2026-11-13, 사진과 그림 사이 — .jsx SCENE_SNOWS, 보드 칸에서 시트 전체로 고른다).
+XMAS_SCENE_DIR = os.path.join(ART_DIR, "xmas_scene_v1")
+XMAS_SCENE_SNOW_KINDS = ("MW", "FW")   # 흰 눈만 (11-13 — 하늘색 판은 뺐다)
+XMAS_SCENE_ART_NAMES = ("TEXT", "FRONT", "TEXT_R", "FRONT_R") + tuple(
+    "SNOW_" + k + s for s in ("", "_R") for k in XMAS_SCENE_SNOW_KINDS)
+# 리스 12 (2026-11-14) — build_xmas_wreath.jsx 가 뽑은 그림: FRONT.png (줄무늬 리스 + 리본 + MERRY 빨강 · CHRISTMAS 초록, 사진 앞).
+# SVG viewBox 정사각 전체 (투명 바탕) — 미리보기는 카드 정사각에 그대로 깐다. 사진 원 자리는 .jsx WREATH 표.
+XMAS_WREATH_DIR = os.path.join(ART_DIR, "xmas_wreath_v1")
+XMAS_WREATH_ART_NAMES = ("FRONT",)
+# 홀리데이 카드 13 (2026-11-19) — build_xmas_holiday.jsx 가 뽑은 그림: BODY.png (산타 몸 — **11-21 부터 미리보기·시트에 안 깐다**:
+# 사용자 "산타에 얼굴 붙이는 작업은 빼고 … 일러스트에선 산타 빼고 나머지만" = 사진이 포토샵에서 합친 산타 통째, .jsx
+# HOLIDAY.santaInPhoto. 예전 방식(false)에서만 사진 뒤에 깐다 — 포토샵에서 합칠 때 일러스트 파일로 써도 된다) ·
+# TEXT.png (MERRY CHRISTMAS · Warm Holiday Wishes — 사진 앞) · SPARK.png (반짝 선 — 사진 앞, 이름이 없으면 산타를 따라 옮긴다
+# 11-24 .jsx HOLIDAY *NoName) · LOVE.png ("With love," — 이름이 있을 때만) · FRONT.png (= TEXT + SPARK, 미리보기는 안 씀 — 확인용).
+# 모두 SVG viewBox 세로 카드 전체 (투명 바탕, 1122 × 1402) — 미리보기는 카드에 그대로 깐다. 사진·이름 자리는 .jsx HOLIDAY 표.
+XMAS_HOLIDAY_DIR = os.path.join(ART_DIR, "xmas_holiday_v1")
+XMAS_HOLIDAY_ART_NAMES = ("BODY", "FRONT", "TEXT", "SPARK", "LOVE")
+XMAS_SANTA_DIR = os.path.normpath(os.path.join(HERE, "..", "..", "assets", "xmas_santa"))
+XMAS_SANTA_ART = os.path.normpath(os.path.join(ART_DIR, "..", "xmas_santa_art_v1.ai"))
+
+
+def _santa_draw(src):
+    """산타 10 그리기 값 — .jsx SANTA 표 (몸 SVG 단위) + 사용자 SVG 두 장(assets/xmas_santa)의 path(d · fill, 문서 순서 = 아래→위)
+    + viewBox. Illustrator 는 같은 SVG 로 만든 templates/xmas_santa_art_v1.ai 를 쓴다 (art = 그 파일이 있나). 그림이 없으면 None."""
+    out = {"spec": jsx_object(src, "SANTA"), "art": os.path.isfile(XMAS_SANTA_ART)}
+    for key, fn in (("body", "santa_body.svg"), ("hat", "santa_hat.svg")):
+        try:
+            with open(os.path.join(XMAS_SANTA_DIR, fn), "r", encoding="utf-8") as f:
+                svg = f.read()
+        except OSError:
+            out[key] = None
+            continue
+        vb = re.search(r'viewBox="([^"]+)"', svg)
+        paths = []
+        for tag in re.findall(r"<path\b[^>]*>", svg):
+            d = re.search(r'\sd="([^"]+)"', tag)
+            fill = re.search(r'\sfill="([^"]+)"', tag)
+            if d:
+                paths.append({"d": d.group(1), "fill": fill.group(1) if fill else "#000000"})
+        out[key] = {"vb": [float(x) for x in vb.group(1).split()] if vb else None, "paths": paths}
+    return out
+
+
+def _scene_draw(src):
+    """장면 11 그리기 값 — .jsx SCENE 표(카드 색·모서리·사진 자리, 스티커 폭 단위) + 미리보기 그림 시각 (art = {TEXT: mtime, FRONT: mtime},
+    없는 그림은 빠진다 — 보드 주소에 시각이 붙어 다시 만들면 새로 읽는다)."""
+    art = {}
+    for n in XMAS_SCENE_ART_NAMES:
+        path = xmas_art_file("SCENE_" + n)
+        if path:
+            art[n] = int(os.path.getmtime(path))
+    return {"spec": jsx_object(src, "SCENE"), "art": art}
+
+
+def _wreath_draw(src):
+    """리스 12 그리기 값 — .jsx WREATH 표(카드·원 바탕 색 · 모서리 · 사진 원 · 사진 자리, 스티커 폭 단위) + 미리보기 그림 시각
+    (art = {FRONT: mtime}, 없으면 빠진다 — 보드 주소에 시각이 붙어 다시 만들면 새로 읽는다)."""
+    art = {}
+    for n in XMAS_WREATH_ART_NAMES:
+        path = xmas_art_file("WREATH_" + n)
+        if path:
+            art[n] = int(os.path.getmtime(path))
+    return {"spec": jsx_object(src, "WREATH"), "art": art}
+
+
+def _holiday_draw(src, fonts):
+    """홀리데이 카드 13 그리기 값 — .jsx HOLIDAY 표(카드 색·비율·모서리 · santaInPhoto·무대 fig* (11-21 — 사진 = 포토샵에서 합친 산타
+    통째) · 예전 얼굴 상자 · 이름 자리, 스티커 폭 단위) + 미리보기 그림 시각
+    (art = {BODY: mtime, FRONT: mtime, LOVE: mtime}, 없으면 빠진다) + 이름 서체 표 (HOLIDAY_NAME_FONTS — have · vf · wght)."""
+    art = {}
+    for n in XMAS_HOLIDAY_ART_NAMES:
+        path = xmas_art_file("HOLIDAY_" + n)
+        if path:
+            art[n] = int(os.path.getmtime(path))
+    return {"spec": jsx_object(src, "HOLIDAY"), "art": art, "fonts": fonts}
+
+
+def _typo_draw(src):
+    """큰 글자 7~9 그리기 값 — .jsx TYPO_* 표(사진 자리·지우개·색 이름) + TYPO_COLORS + 빌드 그림 모양
+    (build_xmas_typo.jsx → SHAPES.json: 디자인 → 조각 → [{d, role}], 카드 1000 단위). 그림이 없으면 shapes = None."""
+    shapes = None
+    try:
+        with open(os.path.join(XMAS_TYPO_DIR, "SHAPES.json"), "r", encoding="utf-8") as f:
+            shapes = json.load(f)
+    except (OSError, ValueError):
+        shapes = None
+    out = {"BIGTYPE": jsx_object(src, "TYPO_RED"), "REDBOX": jsx_object(src, "TYPO_BOX"),
+           "OUTLINE": jsx_object(src, "TYPO_LINE"), "colors": jsx_object(src, "TYPO_COLORS"),
+           "unit": _jsx_number(src, "TYPO_UNIT") or 1000, "shapes": shapes}
+    # merryK 기준점 = MERRY 조각 전체의 위 가운데 (1000 단위) — .jsx 는 Illustrator resize(Transformation.TOP) 로 같은 점
+    for key in ("BIGTYPE", "REDBOX", "OUTLINE"):
+        box = _typo_box((shapes or {}).get(key) or {}, ("MERRY", "MERRY_LINE", "MERRY_FILL"))
+        if box:
+            out[key]["merryAt"] = [round((box[0] + box[2]) / 2, 2), round(box[1], 2)]
+    return out
+
+
+def _typo_box(parts, names):
+    """SHAPES 조각들의 [x0, y0, x1, y1] — d 는 절대 좌표 M·C·Z 만 (build_xmas_typo.jsx), 숫자를 x·y 쌍으로 읽는다."""
+    xs, ys = [], []
+    for nm in names:
+        for e in parts.get(nm) or []:
+            nums = [float(v) for v in re.findall(r"-?\d+(?:\.\d+)?", e.get("d") or "")]
+            xs += nums[0::2]
+            ys += nums[1::2]
+    return [min(xs), min(ys), max(xs), max(ys)] if xs and ys else None
 
 
 def _merry_draw(src):
@@ -893,7 +1067,9 @@ FONT_DIRS = (
     os.path.expanduser("~/Library/Application Support/Adobe/CoreSync/plugins/livetype/.w"),
     os.path.expanduser("~/Library/Application Support/Adobe/CoreSync/plugins/livetype/.r"),
     os.path.expanduser("~/Library/Application Support/Adobe/CoreSync/plugins/livetype/.t"),
-)
+) + tuple(sorted(glob.glob("/Applications/Adobe Illustrator*/Adobe Illustrator*.app/Contents/Required/Fonts"), reverse=True))
+# 마지막 줄 = Illustrator 에 같이 깔리는 서체 (Minion Variable Concept — 홀리데이 카드 13 이름, 2026-11-19). 가변 서체라 파일의
+# PostScript 이름(MinionVariableConcept-Italic)이 Illustrator 가 쓰는 굵기 이름(MinionConceptItalic-Bold)과 다르다 → .jsx 서체 표의 vf.
 _FONT_INDEX = {}
 _FONT_LOCK = threading.Lock()   # 보드 서버는 요청마다 스레드 — 처음 훑는 동안 다른 요청이 반만 찬 표를 읽지 않게
 
@@ -953,6 +1129,23 @@ def _index(body, key, n):
 
 
 RING_SHOT_TYPES = ("face", "upper", "full", "whole")
+
+
+def _scene_sides(raw, picked):
+    """장면 11 사진별 좌우 (2026-11-13) → 고른 사진만, "L"·"R" 만. 안 보내면 {} (.jsx 기본 = 오른쪽). 이상하면 ValueError."""
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise ValueError("사진 좌우 형식이 이상해요.")
+    out = {}
+    for k, v in raw.items():
+        k = nfc(str(k))
+        if k not in picked:
+            continue
+        if v not in ("L", "R"):
+            raise ValueError("알 수 없는 사진 좌우예요: %s" % v)
+        out[k] = v
+    return out
 
 
 def _ring_shot_types(raw, picked):
@@ -1061,7 +1254,8 @@ def build_script_launch(projects_dir, body, ring=None, xmas=None, bday=None):
         line = _text(body, "line", limit=60) if oval else ""   # 오벌 아래 문구 (원호 — 길면 .jsx 가 자간 → 크기로 줄인다)
         if oval and not line:
             raise ValueError("오벌 아래 문구를 적어 주세요.")
-        if not oval and not name:
+        # 큰 글자 7~9 등은 이름이 없다 (noName) · 홀리데이 카드는 비워도 된다 (optName — With love 줄이 같이 빠진다)
+        if not oval and not name and not design.get("noName") and not design.get("optName"):
             raise ValueError("스티커에 들어갈 이름을 적어 주세요.")
         opts = {
             "photoNames": picked,
@@ -1071,11 +1265,29 @@ def build_script_launch(projects_dir, body, ring=None, xmas=None, bday=None):
             "sizeMm": xmas["sizesMm"][_index(body, "sizeIdx", len(xmas["sizesMm"]))],
             "colorMode": _index(body, "colorMode", len(xmas["colorModes"])),
             "border": _index(body, "borderIdx", len(xmas["borders"])),
+            # 하트 사진 테두리 — 안 보내면 기본 (예전 화면·요청과 같음)
+            "photoEdge": xmas["photoEdges"][_index(body, "photoEdgeIdx", len(xmas["photoEdges"]))
+                                            if "photoEdgeIdx" in body else xmas["photoEdgeDefault"]].get("key"),
+            "photoEdgeMm": xmas["photoEdgeMm"][_index(body, "photoEdgeMmIdx", len(xmas["photoEdgeMm"]))
+                                               if "photoEdgeMmIdx" in body else xmas["photoEdgeMmDefault"]],
+            "photoEdgeSmooth": xmas["photoEdgeSmooth"][_index(body, "photoEdgeSmoothIdx", len(xmas["photoEdgeSmooth"]))
+                                                       if "photoEdgeSmoothIdx" in body else xmas["photoEdgeSmoothDefault"]].get("key"),
             # 사진 종류 — 하트·오벌은 얼굴 누끼용. 다른 종류면 .jsx 완료 창이 알린다
             "shotTypes": _ring_shot_types(body.get("shotTypes"), picked),
             "customerName": _text(body, "customerName", limit=60),
             "orderDate": _text(body, "orderDate", limit=10),
         }
+        if design.get("key") == "SCENE":   # 장면 — 사진마다 좌우 (사진 왼쪽 판 = "L") · 눈 바닥 (시트 전체, 안 보내면 기본)
+            opts["sceneSides"] = _scene_sides(body.get("sceneSides"), picked)
+            snows = xmas.get("sceneSnows") or []
+            if snows:
+                opts["sceneSnow"] = snows[_index(body, "sceneSnowIdx", len(snows))
+                                          if "sceneSnowIdx" in body else xmas.get("sceneSnowDefault", 0)].get("key")
+        if design.get("key") == "HOLIDAY":   # 홀리데이 카드 — 바탕색 (시트 전체, 안 보내면 기본 = 청록, 11-24)
+            hcs = xmas.get("holidayColors") or []
+            if hcs:
+                opts["holidayColor"] = hcs[_index(body, "holidayColorIdx", len(hcs))
+                                           if "holidayColorIdx" in body else xmas.get("holidayColorDefault", 0)].get("key")
         summary = "Christmas %s · 사진 %d장" % (opts["design"], len(picked))
         return script, cut, {"__EVERSTORY_XMAS_OPTS__": opts}, summary
     if script == "bday":

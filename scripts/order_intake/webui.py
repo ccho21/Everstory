@@ -121,6 +121,17 @@ def unpaired_originals(project_dir):
     return todo
 
 
+def pair_cleans(project_dir):
+    """02_cutout 페어의 누끼(_clean.psd) 경로 — 번호 순. 행 버튼 '합치기' 가 연다.
+    한쪽만 있는 _clean.psd 는 뺀다 (페어 = intake.cutout_pairs 와 같은 기준)."""
+    def num(base):
+        m = re.search(r"_(\d+)(?:_[A-Za-z]+)?$", base)
+        return (int(m.group(1)) if m else float("inf"), base)
+    cut_dir = os.path.join(project_dir, "02_cutout")
+    return [os.path.join(cut_dir, b + "_clean.psd")
+            for b in sorted(intake.cutout_pairs(project_dir), key=num)]
+
+
 class Args(object):
     def __init__(self, **kw):
         self.shop = os.environ.get("SHOPIFY_SHOP", intake.DEFAULT_SHOP)
@@ -359,6 +370,28 @@ def act_photoshop(name):
                % (name, len(todo)))
 
 
+def act_combine(name):
+    """행 버튼 '합치기' — 02_cutout 의 누끼(_clean.psd)를 Photoshop 으로 연다. 일러스트를
+    골라 나란히 놓고 01_original 에 새 원본으로 저장하는 건 UXP 패널의 '일러스트 합치기'
+    버튼이 한다 — 보드는 Photoshop 을 조작하지 못해 '누끼' 버튼처럼 여는 것까지만."""
+    folder = find_folder(name)
+    if not folder:
+        STATE.emit("⚠ %s — 폴더가 없다 (먼저 주문을 받을 것)." % name)
+        return
+    app = photoshop_app()
+    if not app:
+        STATE.emit("⚠ Photoshop 을 /Applications 에서 못 찾았다.")
+        return
+    cleans = pair_cleans(folder)
+    if not cleans:
+        STATE.emit("%s — 누끼 페어가 없다 (먼저 누끼)." % name)
+        return
+    subprocess.Popen(["open", "-a", app] + cleans,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    STATE.emit("%s — 누끼 %d장을 Photoshop 으로 열었다. 얼굴 탭에서 패널의 '일러스트 합치기'"
+               " → 01_original 에 새 원본." % (name, len(cleans)))
+
+
 def act_sheet(name):
     """행 버튼 '시트' — Everstory_mixed.jsx 를 Illustrator 로 열되 폴더 선택을
     건너뛰게 대상 02_cutout 을 $.global 로 넘긴다. 이후 다이얼로그는 기존 그대로."""
@@ -530,7 +563,7 @@ PAGE = """<!doctype html>
   <thead><tr><th></th><th>주문</th><th>고객</th><th>날짜</th><th>사진</th><th>상태</th>
     <th title="02_cutout 의 _clean.psd + _sil.png 페어 / 01_original 사진">누끼</th>
     <th title="03_output 의 .ai 시트 수">시트</th>
-    <th title="누끼 = 안 된 사진을 Photoshop 으로 · 시트 = Everstory_mixed.jsx 를 폴더까지 골라서 Illustrator 로 · 구성 = Composed 미리보기 후 Everstory_range.jsx 로">작업</th>
+    <th title="누끼 = 안 된 사진을 Photoshop 으로 · 합치기 = 누끼(_clean.psd)를 Photoshop 으로 열어 패널의 '일러스트 합치기' 로 · 시트 =Everstory_mixed.jsx 를 폴더까지 골라서 Illustrator 로 · 구성 = Composed 미리보기 후 Everstory_range.jsx 로">작업</th>
     <th>폴더</th></tr></thead>
   <tbody id="rows"></tbody>
 </table></div>
@@ -563,6 +596,8 @@ function render(rows) {
     <td class="prog ${r.sheetKind}">${r.sheetText}</td>
     <td class="act">${r.folderPath ? `
       <button class="mini" data-act="photoshop" data-name="${esc(r.name)}">누끼</button>
+      <button class="mini" data-act="combine" data-name="${esc(r.name)}" ${r.pairs ? "" : "disabled"}
+        title="누끼(_clean.psd)를 Photoshop 으로 연다 — 얼굴 탭에서 패널의 '일러스트 합치기' 를 누르면 01_original 에 새 원본">합치기</button>
       <button class="mini" data-act="sheet" data-name="${esc(r.name)}">시트</button>
       <button class="mini" data-act="composed" data-folder="${esc(r.folder)}" ${r.pairs ? "" : "disabled"}
         title="Composed 미리보기 — 누끼 페어가 있어야 한다">구성</button>` : ""}</td>
@@ -727,6 +762,7 @@ class Handler(BaseHTTPRequestHandler):
             return True
         if route == "/api/composed/xmasart":
             # Christmas MERRY 미리보기 그림 (templates/art_preview/xmas_merry_v1 — FRAME · HAT 만)
+            # · 장면 11 (xmas_scene_v1 — SCENE_TEXT · SCENE_FRONT) · 하트 체크 원단 (composed.xmas_art_file 이 이름을 거른다)
             path = composed.xmas_art_file(self._q1("name"))
             data = None
             if path:
@@ -807,6 +843,8 @@ class Handler(BaseHTTPRequestHandler):
                 os.system("open '%s'" % t.replace("'", "'\\''"))
         elif route == "/api/photoshop":
             act_photoshop(str(body.get("name") or ""))
+        elif route == "/api/combine":
+            act_combine(str(body.get("name") or ""))
         elif route == "/api/sheet":
             act_sheet(str(body.get("name") or ""))
         elif route == "/api/labels":

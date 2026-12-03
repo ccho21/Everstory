@@ -844,8 +844,8 @@ console.log('\n══ 이름 스타일 (레트로 · 버블 통짜) ══');
   const u = bs.unit, boxes = P._artLetterBoxes(bs);
   // 2026-09-22 사용자: 이름에 1.04mm(유닛 × 0.08) 흰 테두리가 미리 들어가 마지막 오프셋과 겹쳤다 → 칼선 = 글자 윤곽 (여백 0).
   // 2026-09-23 사용자 "떨어진 글씨가 메인" · "15mm 는 떨어진 글자" — 버블 첫 이름도 떨어진 글자 (레트로 간격 · 옆 장식 없음).
-  chk('버블 첫 이름 스펙: 떨어진 글자 · 유닛 15mm · 레트로 간격 · 옆 장식 없음 · 칼선 여백 0 · 블록 = 글자',
-      bs.whole && bs.nameStyle === 'bubble' && bs.unitMm === 15 && bs.halo === 0 && !P._nameJoined(bs) && bs.coreOnly &&
+  chk('버블 첫 이름 스펙: 떨어진 글자 · 유닛 12.5mm (10-20) · 레트로 간격 · 옆 장식 없음 · 칼선 여백 0 · 블록 = 글자',
+      bs.whole && bs.nameStyle === 'bubble' && bs.unitMm === 12.5 && bs.halo === 0 && !P._nameJoined(bs) && bs.coreOnly &&
       Math.abs(bs.cellW - u * bs.artWCoef) < 1e-9 && Math.abs(bs.cellH - u) < 1e-9 &&
       Math.abs(bs.innerGap - P.LETTER_GAP_RATIO * u) < 1e-9 && boxes.every(b => b.variant === 'core'),
       `${(bs.cellW / M).toFixed(1)} × ${(bs.cellH / M).toFixed(1)}mm · 테두리 ${(bs.halo / M).toFixed(2)}mm`);
@@ -877,7 +877,7 @@ console.log('\n══ 이름 스타일 (레트로 · 버블 통짜) ══');
   const long = P._composedHero('Maximilianwolfgang', W, G, 'bubble').spec;
   const maxW = Math.min(P.RANGE_HERO_MAX_W_MM, W / M - 2 * P.RANGE_MARGIN_X_MM) * M;
   chk('긴 이름은 유닛을 낮춰 폭 상한에 딱 맞춘다 (흰 테두리 없음)',
-      long.unitMm < 15 && Math.abs(long.cellW - maxW) < 1e-6 && long.halo === 0,
+      long.unitMm < 12.5 && Math.abs(long.cellW - maxW) < 1e-6 && long.halo === 0,
       `유닛 ${long.unitMm.toFixed(2)}mm · 폭 ${(long.cellW / M).toFixed(2)}mm`);
   chk('한글·숫자 이름은 버블도 건너뛴다 (같은 이유)', P._composedHero('하린', W, G, 'bubble').spec === null &&
       P._composedHero('하린', W, G, 'bubble').skipped === P._composedHero('하린', W, G).skipped);
@@ -921,7 +921,9 @@ console.log('\n══ 이름 스타일 (레트로 · 버블 통짜) ══');
       `빈 곳 ${b1.evaluation.hole}mm · 데코 ${b1.decos.length} (말풍선 ${b1.bubbles} + 작은 ${b1s.length})`);
   // 말풍선 두 개 (22 · 19mm) · 순서 끝에서 처음으로 넘어가는 판 — Vivian 은 말풍선 순서 5(XOXO)부터
   const vb = P._composedHero('Vivian', W, G, 'bubble').spec;
-  const bb = P._packComposed(pairsOf([0.75, 0.8, 1.2, 0.9]), 0, W, H, G,
+  // 사진 0.75 → 0.7 (2026-10-20 버블 첫 이름 15 → 12.5mm 로 판이 바뀌어 예전 사진 묶음은 말풍선 자리가 없어졌다 —
+  // 216판 평균 말풍선 수는 1.63 → 1.66 으로 줄지 않았다)
+  const bb = P._packComposed(pairsOf([0.7, 0.8, 1.2, 0.9]), 0, W, H, G,
     { ...P._composedPackExtras(vb, RIM, { style: 'bottom', namePos: 'center', mirror: false, seed: 0 }), name2: null });
   const b1b = bb.decos.filter(d => d.payload.bubble);
   const bubStyle = P.COMPOSED_NAME_STYLES[1], retStyle = P.COMPOSED_NAME_STYLES[0];
@@ -942,7 +944,7 @@ console.log('\n══ 이름 스타일 (레트로 · 버블 통짜) ══');
       `버블 박스 ${bubBoxes.join(' / ')}mm · 그림 ${bubArt.join(' / ')}mm (예전 ${oldArt.join(' / ')}mm)`);
   chk('버블 말풍선 = 말풍선 순서 자리부터 · 박스 = 그림 비율 + 안쪽 여백 (긴 변 22 또는 19mm)',
       b1b.length === P.COMPOSED_BUBBLE_MAX && bb.bubbleStart === P._composedBubbleStart(vb, 0) && bb.bubbles === b1b.length &&
-      // 크기 19,19 → 22,22: 2026-09-23 버블 첫 이름이 떨어진 글자 15mm (Vivian 82 × 15mm) 로 바뀐 판
+      // 크기 19,19 → 22,22: 2026-09-23 버블 첫 이름이 떨어진 글자 15mm 로 바뀐 판 · 10-20 12.5mm (Vivian 68.6 × 12.5mm) 에서도 22,22
       b1b.map(d => d.payload.deco).join() === 'YAY,BESTDAY' && b1b.map(d => d.payload.sizeMm).join() === '22,22' &&
       b1b.map(d => d.payload.deco).join() === rotated(P.DECO_BUBBLES_V2, bb.bubbleStart, b1b.length) &&
       b1b.every(d => {
@@ -1275,8 +1277,8 @@ console.log('\n══ 작은 이름 = 두 번째 이름 (2026-09-23 사용자 �
 {
   const UJ = P.COMPOSED_NAME2_JOIN_UNIT_MM, EPS2 = 1e-6;
   const heroOf = (n, st) => P._composedHero(n, W, G, st).spec;
-  chk('글자 높이 = 붙인 글자 10mm · 떨어진 글자 = 첫 이름 (레트로 16 · 버블 15mm) ("10mm 는 붙은 글자, 15mm 는 떨어진 글자")',
-      UJ === 10 && P._nameStyle('bubble').unitMm === 15 && P._nameStyle('retro').unitMm === P.RANGE_HERO_UNIT_MM &&
+  chk('글자 높이 = 붙인 글자 10mm · 떨어진 글자 = 첫 이름 (레트로 16 · 버블 12.5mm — 10-20 몸통 맞춤)',
+      UJ === 10 && P._nameStyle('bubble').unitMm === 12.5 && P._nameStyle('retro').unitMm === P.RANGE_HERO_UNIT_MM &&
       P.COMPOSED_NAME2_APART_UNIT_MM === undefined);
   // 레트로 이름 → 붙인 글자 (글자 틀이 겹친다 · 이름 전체 칼선 하나)
   const r2 = P._composedName2Spec(heroOf('Yijun', 'retro')), rb = P._artLetterBoxes(r2);
@@ -1412,6 +1414,42 @@ console.log('\n══ 격자 스타일 (2026-10-18 사용자 — 정렬 맞춰 �
                                 Math.abs(p.y + p.h / 2 - a.placed[i].y - a.placed[i].h / 2) < 1e-6) &&
       (!withName2.name2Box || withName2.placed.every(p => p.y + p.h <= withName2.name2Box.y - G + 1e-3)),
       n2 ? `작은 이름 ${withName2.name2Box ? '있음' : '없음'}` : '작은 이름 스펙 없음');
+}
+
+console.log('══ 리본 띠 (2026-11-27) — 칼선 박스 안 아래 끝 · 큰 스티커에만 ══');
+{
+  const E = P.COMPOSED_RIBBON_EDGE_MM, rb = P._composedRibbon('merry');
+  chk('리본 표에 merry 가 있고 모르는 키·빈 값은 null', !!rb && rb.aspect > 1 && P._composedRibbon('nope') === null &&
+      P._composedRibbon('') === null && P._composedRibbon(undefined) === null);
+  // 세로 캐릭터 (폭 29 × 높이 52.8mm, 2″) — 좌우 꽉 · 아래 끝
+  const b = P._composedRibbonBox('merry', 29, 52.8, 2, E);
+  chk('세로 스티커: 그림 = 좌우 꽉(여백만 빼고) · 아래 여백 · 그림 비율 그대로',
+      !!b && Math.abs(b.art.x - E) < 1e-9 && Math.abs(b.art.w - (29 - 2 * E)) < 1e-9 &&
+      Math.abs(b.art.y + b.art.h - (52.8 - E)) < 1e-9 && Math.abs(b.art.w / b.art.h - rb.aspect) < 1e-9,
+      b && `그림 ${b.art.w.toFixed(1)}×${b.art.h.toFixed(1)}mm · 위에서 ${b.art.y.toFixed(1)}`);
+  chk('흰 판 = 칼선 박스 안 (좌·우·아래에 딱 닿는다) → 칼선 박스가 안 바뀐다',
+      Math.abs(b.plate.x) < 1e-9 && Math.abs(b.plate.w - 29) < 1e-9 && Math.abs(b.plate.y + b.plate.h - 52.8) < 1e-9 && b.plate.y > 0);
+  // 여백을 주면(예전 값 1mm) 그림만 그만큼 안으로 — 흰 판은 여전히 박스에 닿는다
+  const e1 = P._composedRibbonBox('merry', 29, 52.8, 2, 1);
+  chk('여백 1mm 를 주면 그림은 1mm 안쪽 · 흰 판은 박스 가장자리 그대로',
+      Math.abs(e1.art.x - 1) < 1e-9 && Math.abs(e1.art.w - 27) < 1e-9 && Math.abs(e1.plate.x) < 1e-9 && Math.abs(e1.plate.w - 29) < 1e-9 &&
+      Math.abs(e1.plate.y + e1.plate.h - 52.8) < 1e-9);
+  // 가로로 넓은 사진 — 높이 상한에 걸려 줄고 가운데
+  const w = P._composedRibbonBox('merry', 50.8, 30, 2, E);
+  chk('넓은 스티커: 리본 높이 ≤ 박스 높이 × 상한 · 가운데 · 흰 판은 박스 안',
+      !!w && w.art.h <= 30 * P.COMPOSED_RIBBON_MAX_H + 1e-9 && Math.abs(w.art.x + w.art.w / 2 - 25.4) < 1e-9 &&
+      w.plate.x >= -1e-9 && w.plate.x + w.plate.w <= 50.8 + 1e-9 && Math.abs(w.plate.y + w.plate.h - 30) < 1e-9,
+      w && `그림 ${w.art.w.toFixed(1)}×${w.art.h.toFixed(1)}mm`);
+  chk('작은 등급·모르는 키·이상한 크기에는 안 두른다',
+      P._composedRibbonBox('merry', 15, 31, 1.25, E) === null && P._composedRibbonBox('merry', 10, 19, 0.75, E) === null &&
+      P._composedRibbonBox('nope', 29, 52.8, 2, E) === null && P._composedRibbonBox('', 29, 52.8, 2, E) === null &&
+      P._composedRibbonBox('merry', 0, 52.8, 2, E) === null && !!P._composedRibbonBox('merry', 21, 38.1, 1.5, E));
+  const sheet = pack([0.53, 0.55, 0.52, 0.56]);
+  const big = sheet.placed.filter(p => p.inch >= P.COMPOSED_RIBBON_MIN_IN).length;
+  chk('시트에서 두를 장수 = 1.5″ 이상 스티커 수 · 리본 없으면 0 · 배치는 리본과 무관',
+      P._composedRibbonCount('merry', sheet.placed) === big && big > 0 && big < sheet.placed.length &&
+      P._composedRibbonCount('', sheet.placed) === 0 && P._composedRibbonCount('merry', null) === 0,
+      `${big}/${sheet.placed.length}장`);
 }
 
 assert(Buffer.compare(before, fs.readFileSync(SOURCE)) === 0, 'Everstory_range.jsx 가 테스트 중 바뀌었다');

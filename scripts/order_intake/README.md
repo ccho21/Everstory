@@ -43,6 +43,10 @@ x-amz-expiration: expiry-date="...", rule-id="ExpireAllObjectsAfterNinetyDays"
 - **행별 작업 버튼** — 보드가 다음 단계 앱을 대상까지 챙겨서 열어준다. 작업 자체는 앱 안에서 수동:
   - `누끼` = 그 주문의 **누끼 안 된 원본만** Photoshop 으로 연다 (페어 있는 사진은 건너뜀.
     순번 `NN` 을 못 읽는 옛 파일명은 판정 불가라 전부 연다 — 빠뜨리는 쪽보다 낫다)
+  - `합치기` = 그 주문의 **누끼 페어 `_clean.psd` 전부**를 번호 순으로 Photoshop 으로 연다 (페어가 0장이면 꺼짐).
+    얼굴 탭에서 UXP 패널의 `일러스트 합치기` 를 누르면 일러스트와 나란히 Place Embedded 해서 `01_original` 에
+    새 원본으로 저장한다 — 보드는 Photoshop 을 조작하지 못해 여는 것까지만 (2026-11-21,
+    [플러그인 README](../../plugins/everstory_save/README.md#일러스트-합치기-2026-11-21))
   - `시트` = `Everstory_mixed.jsx` 를 Illustrator 로 열되 **폴더 선택 다이얼로그를 건너뛰고**
     그 주문의 `02_cutout` 이 이미 골라져 있다. 페어가 0장이면 앱을 띄우지 않고 로그로 알린다.
     폴더 전달은 osascript 가 `$.global.__EVERSTORY_LAUNCH__` 에 넣는다 — .jsx 가 읽자마자
@@ -67,11 +71,15 @@ x-amz-expiration: expiry-date="...", rule-id="ExpireAllObjectsAfterNinetyDays"
   **레트로** = 예전 그대로(v1 알파벳, 글자마다 따로 떼는 스티커 · 레트로 데코). **버블** = `알파벳 샘플_6` 글자
   (칼선 = 글자 윤곽, 여백 0 — 2026-09-22) · 데코는 `sticker sample 4` 두들(칼선 = 그림 윤곽, 여백 0 — 2026-09-22 · 글씨 두들은 큰 칸에만).
   **이름은 두 장** (2026-09-23 사용자 "떨어진 글씨가 메인이고, 붙은 글씨는 보조"): 두 스타일 모두 첫 이름(위) = 떨어진 글자
-  (레트로 16mm · 버블 15mm, 버블은 옆 장식 없음) + **작은 이름** = 붙인 글자 10mm(이름 전체 칼선 하나, 시트 아래 첫 이름 반대쪽).
+  (레트로 16mm · 버블 12.5mm — 글자 몸통을 맞춘 값, 버블은 옆 장식 없음) + **작은 이름** = 붙인 글자 10mm(이름 전체 칼선 하나, 시트 아래 첫 이름 반대쪽).
   **작은 이름 `넣기 · 빼기`** 버튼(이름 스타일 아래)으로 주문마다 넣고 뺀다 — 새 주문을 열면 다시 넣기. 서버 기능 `smallName` 이라
   **처음 한 번은 보드 앱을 다시 켜야** 버튼이 보인다 (예전 서버면 버튼이 숨고 늘 넣는다). 미리보기 요약 줄에 작은 이름 크기(또는 "작은 이름 뺌")가 나온다.
   두 단어 이름은 두 줄이 한 스티커로 이어진다. 주문에 `Name style` 이 있으면(`job.name_style`) 그 스타일이 먼저 골라지고 안내 문구가 뜬다 (2026-09-19);
   없으면 마지막에 고른 스타일(브라우저 저장)을 쓴다. 규칙은 `sim/README.md` "이름 스타일".
+- **Santa Photo 주문** (2026-11-28, `job.xmas`): 스타일대로 연다 — `plain`(캐릭터만) · `merry`(Merry Christmas) = **Composed**
+  그대로, `merry` 는 `리본 띠` 를 Merry Christmas 로 켠다(1.5″ 이상 스티커 아래에 리본 — `Everstory_range.jsx` `COMPOSED_RIBBONS`).
+  `card`(홀리데이 카드) = 헤더 스크립트 **Christmas** · 디자인 홀리데이 카드 · 이름 = 주문 `Name` · 사진 전부. 직전 주문의 스크립트·리본은
+  물려받지 않는다. 사진은 운영자가 포토샵에서 얼굴을 캐릭터 몸에 얹은 합성본 페어다. 칸 정의 = `docs/shopify/xmas_easify.md`.
 - **Special Day 주문** (2026-10-13, `job.special_day`): 주문을 열면 헤더 스크립트가 **Special Day**, 디자인이 주문대로
   (사진 스티커 → 팝 사진 · 링 배지 → Ring) 골라지고 문구·이름(사진 스티커) 또는 윗줄·아랫줄(링 배지)과 **1.5″** 가 채워진다.
   고객 사진(1–3장)은 전부 넣는다 (다른 주문은 첫 장만). 프레임 모양·색·팝은 운영자가 사진을 보고 고른다.
@@ -277,6 +285,8 @@ projects/{고객명 주문번호}/
 - `mode` = `single` (그때만 `size_mm`) · `package` (그때만 `sheets`) · `all`(Mixed → 전 사이즈) ·
   `pack` (그때 `pack`·`photos_ordered`·`sheets` — `EVS-NAME-5-WM` = Name & Photo Sticker Sheet, 사진 5 · 1시트) ·
   `special_day` (`EVS-SDAY-{PHOTO|RING|STRIPE}-WM` = Special Day Sticker Sheet — `size_mm` 38.1 · `sheets` 1, 사이즈는 상품이 고정)
+- `xmas` (2026-11-28) = Santa Photo 주문만 `{style}` (`EVS-XMAS-{PLAIN|MERRY|CARD}-WM` — `mode` `xmas` · `sheets` 1 · `size_mm` 없음), 그 외 `null`.
+  이름 `Name` 은 `CARD` 에서만 받는다 — 다른 스타일에 따라오면 비우고 노트. 10자 초과·사진 1–4장 밖은 노트만. line item 마다 스타일이 다르면 `style` = `null` + 노트.
 - `special_day` (2026-10-13) = Special Day 주문만 `{design, message, top_line, bottom_line}`, 그 외 `null`. `design` = SKU 가운데
   `PHOTO`(사진 스티커 = Everstory_birthday.jsx POP) · `RING`(링 배지 = Everstory_ring.jsx) · `STRIPE`(스트라이프 배지 = Everstory_ring.jsx STRIPE 레이아웃, 윗줄만 — 아랫줄이 따라오면 비우고 노트, 2026-10-15). 글자 = Easify 칸 `Message` · `Top line` ·
   `Bottom line` (이름 `Name` 은 다른 상품처럼 `sticker_name`, 칸 정의 = `docs/shopify/special_day_easify.md`). 다른 디자인의 칸 값이
@@ -390,7 +400,7 @@ SKU 사이즈 코드 ↔ 티어: `19`→XS(0.75") · `25`→S(1") · `32`→M(1.
 ## 검증
 
 ```bash
-python3 progress_test.py     # 진행 표시 (임시 폴더에 실파일 생성, 네트워크 없음)
+python3 progress_test.py     # 진행 표시 + 합치기 버튼이 여는 파일 (임시 폴더에 실파일 생성, 네트워크 없음)
 python3 job_test.py          # job 백필 왕복 + 배송지 추출 + Special Day SKU·문구 칸 → job.special_day
 node composed_ui_test.js     # 구성 화면 동작 (실제 HTML 함수 · 합성 DOM) — NAME 계약 · 작은 이름 · Special Day 주문 자동 선택·채우기
 python3 label_test.py        # 주소 라벨 — 빈 필드 조합·국내/국제·선택 순서

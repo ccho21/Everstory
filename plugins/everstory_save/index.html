@@ -5,34 +5,48 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <sp-heading size="S">Everstory 누끼 저장</sp-heading>
-
-  <sp-detail class="hint">
-    PSD 컨벤션:<br>
-    · 맨 위 = 실루엣<br>
-    · 그 아래 모든 레이어 = 누끼 (+보정 레이어 OK)<br>
-    · 사이즈 버튼 = 출력 tier (파일명 끝 _XS/_S/_M/_L/_XL/_XXL)<br>
-    · <b>자동</b> = 주문 인테이크가 붙인 파일명(01_BIG_…)에서 버킷을 읽음<br>
-    · 버킷이 없으면 사진 종류로 고름 — range Composed 가 이 표시로 크기 범위를 정함
-  </sp-detail>
-
-  <sp-divider size="m"></sp-divider>
-
+  <!-- 2026-11-21 사용자 "창보다 내용이 너무 길어서 스크롤 없이 보기 힘들다" — 버튼을 한 줄에 여러 개씩 놓고
+       안내문은 맨 아래 '도움말' 로 접었다 (기본 접힘). 320px 폭 패널에서 스크롤 없이 다 보이는 게 기준. -->
   <sp-button class="tier-btn" data-tier="AUTO" variant="cta">자동 — 파일명에서</sp-button>
 
-  <sp-detail class="hint">버킷 (직접 지정) · Composed 크기 범위</sp-detail>
-  <sp-button class="tier-btn" data-tier="BIG" variant="secondary">BIG — 전신 1.25~2.5″</sp-button>
-  <sp-button class="tier-btn" data-tier="MED" variant="secondary">MED — 상반신 1~2″</sp-button>
-  <sp-button class="tier-btn" data-tier="SML" variant="secondary">SML — 얼굴 0.75~1.5″</sp-button>
+  <div class="group">
+    <div class="group-label">버킷 직접 지정 · 사진 종류</div>
+    <div class="row">
+      <div class="btn tier-btn" data-tier="BIG" title="전신 · Composed 1.25~2.5″"><span class="b-main">BIG</span><span class="b-sub">전신</span></div>
+      <div class="btn tier-btn" data-tier="MED" title="상반신 · Composed 1~2″"><span class="b-main">MED</span><span class="b-sub">상반신</span></div>
+      <div class="btn tier-btn last" data-tier="SML" title="얼굴 · Composed 0.75~1.5″"><span class="b-main">SML</span><span class="b-sub">얼굴</span></div>
+    </div>
+  </div>
 
-  <sp-detail class="hint">단일 · 전 사이즈 tier</sp-detail>
-  <sp-button class="tier-btn" data-tier="XS" variant="secondary">XS — 0.75″</sp-button>
-  <sp-button class="tier-btn" data-tier="S" variant="secondary">S — 1″</sp-button>
-  <sp-button class="tier-btn" data-tier="M" variant="secondary">M — 1.25″</sp-button>
-  <sp-button class="tier-btn" data-tier="L" variant="secondary">L — 1.5″</sp-button>
-  <sp-button class="tier-btn" data-tier="XL" variant="secondary">XL — 2″</sp-button>
-  <sp-button class="tier-btn" data-tier="XXL" variant="secondary">XXL — 2.5″</sp-button>
+  <div class="group">
+    <div class="group-label">단일 · 전 사이즈 tier</div>
+    <div class="row">
+      <div class="btn tier-btn" data-tier="XS"><span class="b-main">XS</span><span class="b-sub">0.75″</span></div>
+      <div class="btn tier-btn" data-tier="S"><span class="b-main">S</span><span class="b-sub">1″</span></div>
+      <div class="btn tier-btn" data-tier="M"><span class="b-main">M</span><span class="b-sub">1.25″</span></div>
+      <div class="btn tier-btn" data-tier="L"><span class="b-main">L</span><span class="b-sub">1.5″</span></div>
+      <div class="btn tier-btn" data-tier="XL"><span class="b-main">XL</span><span class="b-sub">2″</span></div>
+      <div class="btn tier-btn last" data-tier="XXL"><span class="b-main">XXL</span><span class="b-sub">2.5″</span></div>
+    </div>
+  </div>
+
+  <sp-button id="combine-btn" variant="secondary">일러스트 합치기</sp-button>
 
   <sp-body id="status" class="status"></sp-body>
+
+  <div id="help-toggle" class="help-toggle">도움말 보기</div>
+  <div id="help" class="hint help-closed">
+    <b>누끼 저장</b> — PSD 컨벤션:<br>
+    · 맨 위 = 실루엣 · 그 아래 모든 레이어 = 누끼 (+보정 레이어 OK)<br>
+    · <b>자동</b> = 주문 인테이크가 붙인 파일명(01_BIG_…)에서 버킷을 읽음<br>
+    · 버킷이 없으면 사진 종류로 고름 (BIG 전신 1.25~2.5″ · MED 상반신 1~2″ · SML 얼굴 0.75~1.5″) — range Composed 가 이 표시로 크기 범위를 정함<br>
+    · 사이즈 버튼 = 출력 tier (파일명 끝 _XS/_S/_M/_L/_XL/_XXL)<br>
+    <br>
+    <b>일러스트 합치기</b> — 02_cutout 의 얼굴 누끼(_clean.psd)를 연 채로:<br>
+    · 일러스트 파일을 고르면 (여러 장 가능 — 몸 + 모자) 전부 한 문서에 나란히 Place Embedded<br>
+    · 레이어 = 모자 → face → 나머지 일러스트 (이름 = 파일 이름)<br>
+    · 같은 주문 01_original 에 NN_illust_faceNN.psd 로 저장 = 새 원본<br>
+    · 위치 다듬기 → 맨 위 실루엣 → ⌘S → 버킷 버튼
+  </div>
 </body>
 </html>

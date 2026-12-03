@@ -138,6 +138,33 @@ async function main() {
   await read('loadFolder("SYNTHETIC", true)');
   check('다른 주문을 새로 열면 다시 넣기', read('S.smallName') === true && read('S.results[0].r.name2Box !== null'));
 
+  // 리본 띠 (2026-11-27) — 서버가 받을 때만 보이고, 골랐을 때만 보낸다. 배치(지문)는 안 바뀐다. 주문을 새로 열면 없음.
+  read('S.busy = false');
+  await read('make()');
+  check('예전 서버(ribbon 기능 없음)면 리본 띠 버튼을 숨기고 값도 안 보낸다',
+    element('#fRibbon').hidden === true && !('ribbon' in submitted) && read('ribbonOn()') === '');
+  read('S.busy = false');
+  payload = {...fixture(5, {}), features: ['layouts', 'sizes', 'nameStyles', 'counts', 'smallName', 'ribbon']};
+  await read('loadFolder("SYNTHETIC", true)');
+  await read('make()');
+  const ribbonOffSig = submitted.expect.sigs.join();
+  check('리본 띠 기본 = 없음 · 버튼 보임 · launch 에 ribbon 없음',
+    element('#fRibbon').hidden === false && read('S.ribbon') === '' && !('ribbon' in submitted));
+  read('S.busy = false; S.ribbon = "merry"; compute()');
+  await read('make()');
+  const ribbonCount = read('E._composedRibbonCount("merry", S.results[0].r.placed)');
+  check('Merry Christmas → launch 에 ribbon "merry" · 배치 지문은 그대로 · 1.5″ 이상 스티커에만 그림',
+    submitted.ribbon === 'merry' && submitted.expect.sigs.join() === ribbonOffSig && ribbonCount > 0 &&
+    ribbonCount < read('S.results[0].r.placed.length') &&
+    read('ribbonHtml(29, 52.8, 2, mm => mm + "px")').includes('class="rb"') && read('ribbonHtml(15, 31, 1, mm => mm + "px")') === '',
+    `${ribbonCount}장`);
+  read('S.busy = false; S.ribbon = "nope"; compute()');
+  await read('make()');
+  check('엔진이 모르는 리본 값은 그리지도 보내지도 않는다', !('ribbon' in submitted) && read('ribbonOn()') === '');
+  read('S.busy = false');
+  await read('loadFolder("SYNTHETIC", true)');
+  check('다른 주문을 새로 열면 리본 띠 없음', read('S.ribbon') === '');
+
   // Special Day 주문 (EVS-SDAY-…, 2026-10-13): 새 주문을 열면 스크립트·디자인·글자·1.5″·사진 전부를 주문대로.
   // 선택지는 실제 .jsx 표에서 서버 함수로 만든다 (fixture 로 베끼지 않는다). 그리기·목록은 빼고 칸 값만 본다.
   const choices = kind => JSON.parse(execFileSync('python3', ['-B', '-c',
@@ -190,6 +217,38 @@ async function main() {
   check('일반 주문은 스크립트를 바꾸지 않고 (운영자 선택) 첫 장만 · 안내 줄 숨김', read('A.script') === 'ring' &&
     read('A.sd') === null && read('A.pairs.filter(p => p.on).length') === 1 && element('#sdOrder').hidden === true);
 
+  // Santa Photo 주문 (EVS-XMAS-…, 2026-11-28): Merry Christmas = Composed + 리본 띠 자동 · 캐릭터만 = 리본 없음 ·
+  // 홀리데이 카드 = 스크립트 Christmas · 디자인 HOLIDAY · 이름 = 주문 Name · 사진 전부.
+  routes['/api/composed/xmas'] = choices('xmas');
+  const withRibbon = (n, prefill) => ({...fixture(n, prefill), features: ['layouts', 'sizes', 'nameStyles', 'counts', 'smallName', 'ribbon']});
+  read('setScript("composed")');
+  payload = withRibbon(4, {stickerName: '', xmas: {style: 'merry'}, notes: []});
+  await read('loadFolder("XM MERRY EVS-6", true)');
+  check('Santa Photo Merry Christmas 주문 → Composed 그대로 · 리본 띠 켜짐 · 계약 줄·안내 줄에 표시',
+    read('S.ribbon') === 'merry' && read('ribbonOn()') === 'merry' && element('#script').value !== 'xmas' &&
+    element('#orderContract').textContent.includes('Santa Photo Merry Christmas 리본') &&
+    element('#formHint').textContent.includes('리본 띠는 주문 스타일'));
+  payload = withRibbon(4, {stickerName: '', xmas: {style: 'plain'}, notes: []});
+  await read('loadFolder("XM PLAIN EVS-7", true)');
+  check('Santa Photo 캐릭터만 주문 → 리본 띠 없음 (직전 주문의 리본을 물려받지 않는다)',
+    read('S.ribbon') === '' && element('#orderContract').textContent.includes('Santa Photo 캐릭터만') &&
+    !element('#formHint').textContent.includes('리본 띠'));
+  payload = {...fixture(4, {stickerName: '', xmas: {style: 'merry'}, notes: []}), features: ['layouts', 'sizes', 'nameStyles', 'counts', 'smallName']};
+  await read('loadFolder("XM MERRY OLD EVS-8", true)');
+  check('예전 서버(ribbon 기능 없음)에서 Merry Christmas 주문 → 리본 못 켬을 경고로 알린다',
+    read('S.ribbon') === '' && element('#formHint').textContent.includes('리본 띠를 못 켰어요') && element('#formHint').className === 'hint warn');
+  payload = withRibbon(4, {stickerName: 'Harin', xmas: {style: 'card'}, notes: []});
+  await read('loadFolder("XM CARD EVS-9", true)');
+  const holidayIdx = routes['/api/composed/xmas'].designs.findIndex(d => d.key === 'HOLIDAY');
+  check('Santa Photo 홀리데이 카드 주문 → 스크립트 Christmas · 디자인 홀리데이 카드 · 이름 = 주문 Name · 사진 4장 전부',
+    read('A.script') === 'xmas' && element('#script').value === 'xmas' && holidayIdx >= 0 &&
+    element('#xDesign').value === String(holidayIdx) && element('#xName').value === 'Harin' &&
+    read('A.pairs.length === 4 && A.pairs.every(p => p.on)') && read('S.ribbon') === '');
+  payload = withRibbon(4, {stickerName: '', xmas: {style: 'merry'}, notes: []});
+  await read('loadFolder("XM MERRY EVS-10", true)');
+  check('카드 주문 다음 Merry Christmas 주문 → 스크립트가 Composed 로 돌아오고 리본 띠 켜짐',
+    read('A.script') === 'composed' && element('#script').value === 'composed' && read('S.ribbon') === 'merry');
+
   // 실제 보드 render를 실행한 뒤 표 HTML을 표준 HTML 파서로 읽어 텍스트·속성 값을 확인한다.
   const boardSource = fs.readFileSync(path.join(__dirname, 'webui.py'), 'utf8');
   const boardScript = boardSource.match(/<script>([\s\S]*?)<\/script>/)[1];
@@ -221,7 +280,14 @@ p=Rows(); p.feed(sys.stdin.read()); print(json.dumps({'tags':p.tags,'cells':p.ce
   check('보드 텍스트 셀에 <·따옴표·&를 그대로 표시', parsed.cells[1] === board.input.name && parsed.cells[2] === board.input.customer && parsed.cells[9] === board.input.folder);
   check('보드 고객 문자열은 HTML 요소로 실행되지 않음', tags('img').length === 0 && tags('td').length === 10);
   check('주문 체크박스 value·선택 상태 보존', tags('input')[0].value === board.input.name && 'checked' in tags('input')[0]);
-  check('누끼·시트 data-name과 구성 data-folder 원값 보존', tags('button')[0]['data-name'] === board.input.name && tags('button')[1]['data-name'] === board.input.name && tags('button')[2]['data-folder'] === board.input.folder);
+  const button = act => tags('button').find(b => b['data-act'] === act) || {};
+  check('누끼·합치기·시트 data-name과 구성 data-folder 원값 보존', button('photoshop')['data-name'] === board.input.name &&
+    button('combine')['data-name'] === board.input.name && button('sheet')['data-name'] === board.input.name &&
+    button('composed')['data-folder'] === board.input.folder && !('disabled' in button('combine')));
+  board.input.pairs = 0;
+  vm.runInContext('render([input])', board);
+  check('누끼 페어가 없으면 합치기·구성 버튼 꺼짐', /data-act="combine"[^>]*disabled/.test(boardRows.innerHTML) &&
+    /data-act="composed"[^>]*disabled/.test(boardRows.innerHTML));
   console.log('\n' + passed + '/' + passed + ' 통과 ✅');
 }
 main().catch(error => {console.error(error); process.exitCode = 1;}).finally(() => fs.rmSync(temp, {recursive: true, force: true}));
