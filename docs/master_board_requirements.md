@@ -356,6 +356,7 @@ P0·P1 이 S1·S2 에 가장 크게 듣는다 (30분의 대부분이 Illustrator
   템플릿(.ait)의 Info 가 처음부터 풀려 있어서 지금까지 풀린 채로 나왔다 (스크립트가 푼 것이 아니다). Regmark 는 템플릿에서 이미 잠겨 있다.
   Illustrator 2026 실행 확인: 만든 직후·다시 열었을 때 모두 `Info: locked` · KissCut·PrintData 는 풀림 · 잠긴 레이어 안을 스크립트로 고치려 하면 "Target layer cannot be modified".
   **운영 스크립트(main)에도 넣었다** (Composed 시트는 운영 보드에서 만든다 — .jsx 는 실행할 때마다 읽으므로 보드를 다시 켤 필요 없다).
-  범위 = Composed(range) 만. mixed · Christmas · Special Day · Ring 은 그대로 (같은 한 줄을 넣을 수 있다 — 사용자 확인 뒤).
+  **나머지 시트 스크립트도 같다** (사용자 12-03 "다른 것도 잠그기") — `Everstory_mixed.jsx` · `Everstory_xmas.jsx` · `Everstory_birthday.jsx` · `Everstory_ring.jsx` 의 `_saveAi` 가 저장 직전에 같은 `_lockInfoLayer` 를 부른다 (각자 복사본 — 스크립트끼리 코드를 나누지 않는 규칙 그대로). 네 곳 모두 저장이 마지막 문서 작업이다. main `6eb7cf9` + 이 가지.
+  Illustrator 2026 실행 확인 (주문 사본, 스크립트마다 한 장): mixed 2″ 단일 · Christmas 리스 · Special Day 팝 · Ring 배지 — 만든 직후와 다시 열었을 때 모두 `KissCut 열림 · Regmark 잠김 · Info 잠김 · PrintData 열림`. 안 본 것 = mixed 의 Package·전 사이즈·다중 시트, Christmas·Special Day 의 다른 디자인, 대화창으로 실행하는 경로 (모두 같은 `_saveAi` 를 지난다).
   검사: `sim/range_output_test.js` (42 — 잠근 뒤 저장 · Info 만).
 
