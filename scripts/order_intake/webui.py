@@ -74,6 +74,17 @@ def photoshop_app():
 
 
 DRY_LAUNCH_DIR = ""     # --dry-launch (개발용): 비어 있지 않으면 Illustrator 를 띄우지 않는다
+# 시트는 Illustrator 2026 에서 만든다 (2026-12-03 사용자 결정 — 커터 플러그인 MacSign 이 2026 에만 있다).
+# 2026·2027 은 번들 id 가 같아서 id 로 부르면 떠 있는 쪽(둘 다 꺼져 있으면 아무 쪽)으로 간다 → 경로로 지목한다.
+ILLUSTRATOR_APP = "/Applications/Adobe Illustrator 2026/Adobe Illustrator.app"
+ILLUSTRATOR_ID = "com.adobe.illustrator"
+
+
+def illustrator_target():
+    """osascript 의 `tell application …` 대상. 2026 이 그 자리에 없으면 예전처럼 id 로 부른다."""
+    if os.path.isdir(ILLUSTRATOR_APP):
+        return 'application "%s"' % ILLUSTRATOR_APP
+    return 'application id "%s"' % ILLUSTRATOR_ID
 
 
 def launch_illustrator(script_path, launch, extra=None):
@@ -97,11 +108,11 @@ def launch_illustrator(script_path, launch, extra=None):
     js = "%s$.global.__EVERSTORY_LAUNCH__ = %s; $.evalFile(new File(%s));" % (
         pre, json.dumps(launch), json.dumps(script_path))
     osa = ('with timeout of 86400 seconds\n'
-           'tell application id "com.adobe.illustrator"\n'
+           'tell %s\n'
            '  activate\n'
            '  do javascript "%s"\n'
            'end tell\n'
-           'end timeout') % js.replace("\\", "\\\\").replace('"', '\\"')
+           'end timeout') % (illustrator_target(), js.replace("\\", "\\\\").replace('"', '\\"'))
     subprocess.Popen(["osascript", "-e", osa],
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
