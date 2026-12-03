@@ -52,6 +52,7 @@ REPO_DIR = os.path.abspath(os.path.join(HERE, "..", ".."))
 MIXED_JSX = os.path.join(REPO_DIR, "Everstory_mixed.jsx")
 RANGE_JSX = os.path.join(REPO_DIR, "Everstory_range.jsx")
 LABELS_JSX = os.path.join(REPO_DIR, "Everstory_address_labels.jsx")
+PDF_JSX = os.path.join(REPO_DIR, "Everstory_export_pdf.jsx")
 RING_JSX = os.path.join(REPO_DIR, "Everstory_ring.jsx")
 XMAS_JSX = os.path.join(REPO_DIR, "Everstory_xmas.jsx")
 BDAY_JSX = os.path.join(REPO_DIR, "Everstory_birthday.jsx")
@@ -538,6 +539,112 @@ def act_sheet(name):
                % (name, prog["pairs"]))
 
 
+# ── 인쇄용 PDF (R5) ──────────────────────────────────────────────
+# 대상 = 사용자가 Illustrator 에서 다듬고 저장한 03_output/*.ai. 보드가 고른 파일만 Everstory_export_pdf.jsx 에 넘기고,
+# 같은 이름 .pdf 가 생기면 Acrobat 으로 연다. PDF 가 .ai 보다 오래됐으면 '낡음' 으로 알린다.
+PDF_WAIT_SEC = 600          # 내보내기를 기다리는 시간 (시트 하나가 30MB 안팎 — 여러 장이면 몇 분)
+PDF_FILES_MAX = 12          # 한 번에 내보내는 시트 수
+
+
+def acrobat_app():
+    apps = sorted(glob.glob("/Applications/Adobe Acrobat*/Adobe Acrobat*.app"))
+    return apps[-1] if apps else None
+
+
+def sheet_files(folder):
+    """03_output 의 .ai 시트 — 최근 것부터. pdf = "" 없음 / "ok" 있음 / "stale" .ai 가 더 새로움 (다시 내보낼 것)."""
+    out_dir = os.path.join(folder, "03_output")
+    rows = []
+    for n in intake._listdir(out_dir):
+        if not n.lower().endswith(".ai"):
+            continue
+        ai = os.path.join(out_dir, n)
+        pdf = ai[:-3] + ".pdf"
+        try:
+            at = os.path.getmtime(ai)
+        except OSError:
+            continue
+        state, pdf_at = "", 0.0
+        if os.path.isfile(pdf):
+            pdf_at = os.path.getmtime(pdf)
+            state = "ok" if pdf_at >= at else "stale"
+        rows.append({"file": n, "at": time.strftime("%m-%d %H:%M", time.localtime(at)), "mtime": at, "pdf": state, "pdfMtime": pdf_at,
+                     "pdfAt": time.strftime("%m-%d %H:%M", time.localtime(pdf_at)) if pdf_at else ""})
+    rows.sort(key=lambda r: (-r["mtime"], r["file"]))
+    return rows
+
+
+def _sheet_paths(name, files):
+    """주문 이름 + 파일 이름들 -> (03_output 경로, [그 폴더에 실제로 있는 .ai 이름]). 이름만 받는다 (경로 조각은 버린다)."""
+    folder = find_folder(name)
+    if not folder:
+        return None, []
+    have = set(r["file"] for r in sheet_files(folder))
+    picked = []
+    for f in files or []:
+        f = str(f)
+        if f in have and f not in picked:
+            picked.append(f)
+    return os.path.join(folder, "03_output"), picked
+
+
+def open_pdf(path):
+    """PDF 를 Acrobat 으로 (없으면 기본 앱으로) 연다. 개발용 --dry-launch 에서는 열지 않는다."""
+    if DRY_LAUNCH_DIR:
+        return
+    app = acrobat_app()
+    subprocess.Popen(["open", "-a", app, path] if app else ["open", path],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def watch_pdfs(paths, since, wait=PDF_WAIT_SEC, tick=1.0):
+    """내보낸 PDF 가 생기는 대로(since 뒤에 적힌 것) 연다 -> 연 경로들. 다 열었거나 wait 초가 지나면 끝."""
+    todo, opened, end = list(paths), [], time.time() + wait
+    while todo and time.time() < end:
+        for p in list(todo):
+            try:
+                ready = os.path.getmtime(p) >= since and os.path.getsize(p) > 0
+            except OSError:
+                ready = False
+            if ready:
+                todo.remove(p)
+                opened.append(p)
+                open_pdf(p)
+        if todo:
+            time.sleep(tick)
+    return opened
+
+
+def act_pdf(body):
+    """행의 'PDF' — 고른 시트를 Illustrator 로 넘겨 PDF 로 저장하게 하고, 생기면 Acrobat 으로 연다."""
+    out_dir, files = _sheet_paths(str(body.get("name") or ""), body.get("files"))
+    if not out_dir:
+        return 400, {"error": "주문 폴더를 못 찾았어요."}
+    if not files:
+        return 400, {"error": "내보낼 시트를 고르세요."}
+    if len(files) > PDF_FILES_MAX:
+        return 400, {"error": "한 번에 %d개까지 내보내요." % PDF_FILES_MAX}
+    since = time.time() - 1.0          # 파일 시스템 시각 오차만큼 여유
+    launch_illustrator(PDF_JSX, {"files": [os.path.join(out_dir, f) for f in files]})
+    pdfs = [os.path.join(out_dir, f[:-3] + ".pdf") for f in files]
+    if not DRY_LAUNCH_DIR:
+        threading.Thread(target=watch_pdfs, args=(pdfs, since), daemon=True).start()
+    STATE.emit("%s — 시트 %d개를 PDF 로 내보내는 중 (Illustrator). 다 되면 Acrobat 으로 열린다." % (body.get("name"), len(files)))
+    return 200, {"ok": True, "count": len(files)}
+
+
+def act_pdf_open(body):
+    """이미 있는 PDF 를 Acrobat 으로 연다."""
+    out_dir, files = _sheet_paths(str(body.get("name") or ""), [body.get("file")])
+    if not files:
+        return 400, {"error": "시트를 못 찾았어요."}
+    pdf = os.path.join(out_dir, files[0][:-3] + ".pdf")
+    if not os.path.isfile(pdf):
+        return 400, {"error": "아직 PDF 가 없어요."}
+    open_pdf(pdf)
+    return 200, {"ok": True}
+
+
 def act_composed_make(body):
     """'구성' 화면의 'Illustrator 에서 만들기' → (HTTP 코드, 응답). 값 검사는 composed.build_launch.
 
@@ -669,6 +776,14 @@ PAGE = """<!doctype html>
   button.chk.on { color:var(--done); border-color:var(--done); font-weight:600; }
   button.chk.next { color:var(--new); border-color:var(--new); font-weight:600; }
   tr.fold td { text-align:center; padding:6px 10px; }
+  tr.pdf td { background:var(--newbg); padding:10px 14px; }
+  .pdfbox { max-height:230px; overflow:auto; margin:6px 0 8px; }
+  .pdfbox label { display:flex; gap:8px; align-items:center; font-size:13px; padding:2px 0; font-variant-numeric:tabular-nums; }
+  .pdfbox .f { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .pdfbox .t { color:var(--mut); }
+  .pdfbox .ok { color:var(--done); }
+  .pdfbox .stale { color:var(--new); font-weight:600; }
+  .pdfbar { display:flex; gap:8px; align-items:center; font-size:12.5px; color:var(--mut); }
   #fresh { margin:0 24px 12px; padding:9px 14px; border-radius:10px; background:var(--newbg); color:var(--new);
            font-size:13.5px; font-weight:600; display:flex; gap:10px; align-items:center; }
   #fresh[hidden] { display:none; }
@@ -733,7 +848,7 @@ async function api(path, body, extra) {
   return r.json();
 }
 function checked() {
-  return [...document.querySelectorAll("#rows input:checked")].map(c => c.value);
+  return [...document.querySelectorAll("#rows input:checked:not([data-pdffile])")].map(c => c.value);
 }
 // 발송이 끝났거나 취소된 주문은 접는다 (S7) — 맨 아래 한 줄을 누르면 펼친다.
 const closed = r => r.shipKind === "shipped" || r.shipKind === "cancelled";
@@ -753,7 +868,7 @@ function chk(r, mark, label, next) {
 }
 function render(rows) {
   // 달라진 것이 없으면 다시 그리지 않는다 — 0.6초마다 표를 갈아 끼우면 누르는 순간 버튼이 바뀌어 클릭이 빠지고 글자 선택이 풀린다.
-  const sig = JSON.stringify([rows, showClosed]);
+  const sig = JSON.stringify([rows, showClosed, PDF.name, PDF.files, [...PDF.sel], PDF.busy]);
   if (sig === drawn) return;
   drawn = sig;
   const keep = new Set(checked());
@@ -773,12 +888,57 @@ function render(rows) {
         title="누끼(_clean.psd)를 Photoshop 으로 연다 — 얼굴 탭에서 패널의 '일러스트 합치기' 를 누르면 01_original 에 새 원본">합치기</button>
       <button class="mini" data-act="sheet" data-name="${esc(r.name)}">시트</button>
       <button class="mini" data-act="composed" data-folder="${esc(r.folder)}" ${r.pairs ? "" : "disabled"}
-        title="Composed 미리보기 — 누끼 페어가 있어야 한다">구성</button>` : ""}</td>
-    <td class="folder">${esc(r.folder)}</td></tr>`).join("") +
+        title="Composed 미리보기 — 누끼 페어가 있어야 한다">구성</button>
+      <button class="mini" data-pdf="${esc(r.name)}" ${r.sheets ? "" : "disabled"}
+        title="다듬고 저장한 시트(.ai)를 골라 인쇄용 PDF 로 — 칼선 레이어만 끄고 같은 폴더에 저장, 끝나면 Acrobat 으로 연다">PDF</button>` : ""}</td>
+    <td class="folder">${esc(r.folder)}</td></tr>` + (PDF.name === r.name ? pdfRow() : "")).join("") +
     (hidden ? `<tr class="fold"><td colspan="${COLS}"><button class="mini" data-fold="1">${showClosed
       ? "발송 끝난 주문 접기" : "발송 끝난 주문 " + hidden + "건 보기"}</button></td></tr>` : "");
 }
 let lastRows = [];
+// 인쇄용 PDF — 행의 PDF 버튼을 누르면 그 주문의 시트 목록이 행 아래에 펼쳐진다 (최근 것부터).
+const PDF = {name: "", files: null, sel: new Set(), busy: false, timer: 0, before: {}, busyAt: 0};
+const PDF_WAIT_MS = 600000;      // 서버가 기다리는 시간과 같다
+const stampOf = f => (f.match(/^\d{8}_\d{6}/) || [""])[0];
+function pdfRow() {
+  const fs = PDF.files;
+  const body = !fs ? "시트 목록을 읽는 중…" : (!fs.length ? "03_output 에 .ai 시트가 없어요." :
+    fs.map(f => `<label><input type="checkbox" data-pdffile="${esc(f.file)}" ${PDF.sel.has(f.file) ? "checked" : ""}>
+      <span class="f">${esc(f.file)}</span><span class="t">${esc(f.at)}</span>
+      ${f.pdf === "ok" ? `<span class="ok">PDF ${esc(f.pdfAt)}</span> <button class="mini" data-pdfopen="${esc(f.file)}">열기</button>`
+        : (f.pdf === "stale" ? `<span class="stale" title=".ai 를 PDF 뒤에 다시 저장했어요 — 다시 내보내세요">PDF 낡음 ${esc(f.pdfAt)}</span>` : `<span class="t">PDF 없음</span>`)}</label>`).join(""));
+  return `<tr class="pdf"><td colspan="${COLS}"><b>인쇄용 PDF</b> — Illustrator 에서 다듬고 <b>저장한</b> 시트를 고르세요 (칼선 레이어만 끄고 같은 폴더에 저장).
+    <div class="pdfbox">${body}</div>
+    <div class="pdfbar"><button class="mini" data-pdfgo="1" ${PDF.sel.size && !PDF.busy ? "" : "disabled"}>고른 ${PDF.sel.size}개 PDF 로 내보내기</button>
+      <button class="mini" data-pdf="${esc(PDF.name)}">닫기</button>
+      <span>${PDF.busy ? "Illustrator 가 저장하는 중 — 다 되면 Acrobat 으로 열려요." : ""}</span></div></td></tr>`;
+}
+async function pdfLoad(first) {
+  const name = PDF.name;
+  if (!name) return;
+  const r = await api("/api/sheets", null, {name});
+  if (PDF.name !== name) return;
+  PDF.files = r.files || [];
+  if (first && PDF.files.length) {
+    // 처음에는 가장 최근에 만든 시트 묶음(같은 시각 머리말 — sheet01·sheet02 …)을 골라 둔다.
+    const top = stampOf(PDF.files[0].file);
+    PDF.sel = new Set(PDF.files.filter((f, i) => top ? stampOf(f.file) === top : i === 0).map(f => f.file));
+  }
+  const have = new Set(PDF.files.map(f => f.file));
+  PDF.sel = new Set([...PDF.sel].filter(f => have.has(f)));
+  // 내보내는 중이던 것이 다 새로 적혔으면 끝 (못 만든 것이 있으면 기다리는 시간이 지난 뒤 풀린다 — Illustrator 창이 이유를 알린다).
+  if (PDF.busy && (Date.now() - PDF.busyAt > PDF_WAIT_MS ||
+      PDF.files.filter(f => f.file in PDF.before).every(f => f.pdfMtime > PDF.before[f.file]))) PDF.busy = false;
+  render(lastRows);
+}
+function pdfToggle(name) {
+  clearInterval(PDF.timer);
+  if (PDF.name === name) { PDF.name = ""; PDF.files = null; PDF.sel = new Set(); PDF.busy = false; render(lastRows); return; }
+  Object.assign(PDF, {name, files: null, sel: new Set(), busy: false});
+  render(lastRows);
+  pdfLoad(true);
+  PDF.timer = setInterval(() => pdfLoad(false), 3000);     // 저장이 끝나면 'PDF 있음' 으로 바뀐다
+}
 // 표는 폴링마다 다시 그려져 버튼 요소가 바뀐다 — tbody 위임이라 핸들러는 한 번이면 된다.
 let leaving = false;
 addEventListener("pageshow", e => { if (e.persisted) leaving = false; });   // 브라우저 뒤로 가기로 돌아온 경우
@@ -792,6 +952,22 @@ function openComposed(folder) {
 }
 $("#rows").onclick = async e => {
   if (e.target.closest("button[data-fold]")) { showClosed = !showClosed; render(lastRows); return; }
+  const pf = e.target.closest("input[data-pdffile]");
+  if (pf) { if (pf.checked) PDF.sel.add(pf.dataset.pdffile); else PDF.sel.delete(pf.dataset.pdffile); render(lastRows); return; }
+  const pb = e.target.closest("button[data-pdf]");
+  if (pb) { pdfToggle(pb.dataset.pdf); return; }
+  const po = e.target.closest("button[data-pdfopen]");
+  if (po) { const r = await api("/api/pdfopen", {name: PDF.name, file: po.dataset.pdfopen}); if (r.error) say(r.error); return; }
+  if (e.target.closest("button[data-pdfgo]")) {
+    const r = await api("/api/pdf", {name: PDF.name, files: [...PDF.sel]});
+    if (r.error) { say(r.error); return; }
+    PDF.before = {};
+    (PDF.files || []).filter(f => PDF.sel.has(f.file)).forEach(f => { PDF.before[f.file] = f.pdfMtime || 0; });
+    PDF.busy = true;
+    PDF.busyAt = Date.now();
+    render(lastRows);
+    return;
+  }
   const m = e.target.closest("button[data-mark]");
   if (m) {
     const r = await api("/api/mark", {name: m.dataset.name, mark: m.dataset.mark, on: m.dataset.on === "1"});
@@ -996,6 +1172,11 @@ class Handler(BaseHTTPRequestHandler):
             if not self._composed_get(route):
                 self._json(404, {"error": "not found"})
             return None
+        if route == "/api/sheets":
+            if not self._auth():
+                return self._send(403, json.dumps({"error": "forbidden"}))
+            folder = find_folder(self._q1("name"))
+            return self._json(200, {"files": sheet_files(folder) if folder else []})
         if route == "/api/state":
             if not self._auth():
                 return self._send(403, json.dumps({"error": "forbidden"}))
@@ -1040,6 +1221,10 @@ class Handler(BaseHTTPRequestHandler):
             act_sheet(str(body.get("name") or ""))
         elif route == "/api/mark":
             return self._json(*act_mark(str(body.get("name") or ""), str(body.get("mark") or ""), body.get("on")))
+        elif route == "/api/pdf":
+            return self._json(*act_pdf(body))
+        elif route == "/api/pdfopen":
+            return self._json(*act_pdf_open(body))
         elif route == "/api/seen":
             with STATE.lock:
                 STATE.fresh = []

@@ -724,6 +724,25 @@ p=Rows(); p.feed(sys.stdin.read()); print(json.dumps({'tags':p.tags,'cells':p.ce
   vm.runInContext('render(rowsIn)', board);
   check('값이 바뀌면 다시 그린다', boardRows.innerHTML.includes('4/5'));
   check('보드 화면은 alert 를 쓰지 않는다 (앱 창은 못 띄운다)', !/\balert\(/.test(boardScript));
+  // 인쇄용 PDF 칸 — 행 아래에 시트 목록 (최근 것부터) · 상태(없음/있음/낡음) · 고른 수
+  page = draw([row({name: 'EVS-1'}), row({name: 'EVS-5', sheets: 0, sheetKind: 'wait', sheetText: '—'})]);
+  check('PDF 버튼: 시트가 있는 주문만 누를 수 있다', /data-pdf="EVS-1"\s+title/.test(page) && /data-pdf="EVS-5" disabled/.test(page) && !page.includes('class="pdf"'));
+  board.pdfFiles = [{file: '20261203_090000_COMPOSED_sheet01.ai', at: '12-03 09:00', pdf: '', pdfAt: '', pdfMtime: 0},
+    {file: '20261203_090000_COMPOSED_sheet02.ai', at: '12-03 09:00', pdf: 'stale', pdfAt: '12-03 08:00', pdfMtime: 5},
+    {file: '20261201_100000_<b>.ai', at: '12-01 10:00', pdf: 'ok', pdfAt: '12-01 10:30', pdfMtime: 9}];
+  vm.runInContext('Object.assign(PDF, {name: "EVS-1", files: pdfFiles, sel: new Set(pdfFiles.filter(f => stampOf(f.file) === stampOf(pdfFiles[0].file)).map(f => f.file))})', board);
+  page = draw(board.rowsIn);
+  check('PDF 칸: 그 주문 행 아래에 시트 목록 · 가장 최근 묶음(sheet01·02)이 골라져 있다',
+    (page.match(/class="pdf"/g) || []).length === 1 && (page.match(/data-pdffile="[^"]+" checked/g) || []).length === 2 &&
+    page.includes('고른 2개 PDF 로 내보내기') && page.indexOf('class="pdf"') > page.indexOf('value="EVS-1"') && page.indexOf('class="pdf"') < page.indexOf('value="EVS-5"'));
+  check('PDF 칸: 없음 · 낡음 · 있음(열기) 표시 + 파일 이름 특수문자 그대로',
+    page.includes('PDF 없음') && page.includes('PDF 낡음 12-03 08:00') && page.includes('PDF 12-01 10:30') &&
+    (page.match(/data-pdfopen=/g) || []).length === 1 && page.includes('20261201_100000_&lt;b&gt;.ai') && !page.includes('<b>.ai'));
+  vm.runInContext('PDF.sel = new Set(); PDF.busy = false', board);
+  page = draw(board.rowsIn);
+  check('고른 것이 없으면 내보내기 버튼이 꺼진다', /data-pdfgo="1" disabled/.test(page));
+  check('주문 선택(받기·라벨)은 PDF 칸의 체크를 세지 않는다', boardScript.includes('input:checked:not([data-pdffile])'));
+  vm.runInContext('PDF.name = ""; PDF.files = null', board);
   console.log('\n' + passed + '/' + passed + ' 통과 ✅');
 }
 main().catch(error => {console.error(error); process.exitCode = 1;}).finally(() => fs.rmSync(temp, {recursive: true, force: true}));

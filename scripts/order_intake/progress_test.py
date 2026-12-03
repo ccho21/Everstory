@@ -260,6 +260,72 @@ try:
     chk("화면에 실린다", webui.STATE.snapshot(0)["fresh"] == ["#3", "#4"] and webui.STATE.snapshot(0)["checkedAt"] != "")
     webui.STATE.known, webui.STATE.fresh, webui.STATE.rows = None, [], []
 
+    print("\n══ 인쇄용 PDF — 시트 목록 · 내보내기 · Acrobat 열기 ══")
+    import time as _time
+    pd = make_project(root, "PDFORDER", originals=["01_a.jpg"],
+                      sheets=["20261201_100000_COMPOSED_sheet01.ai", "20261203_090000_COMPOSED_sheet01.ai",
+                              "20261203_090000_COMPOSED_sheet02.ai", "notes.txt", "20261201_100000_COMPOSED_sheet01.pdf"])
+    od = os.path.join(pd, "03_output")
+    now = _time.time()
+    os.utime(os.path.join(od, "20261201_100000_COMPOSED_sheet01.ai"), (now - 3000, now - 3000))
+    os.utime(os.path.join(od, "20261201_100000_COMPOSED_sheet01.pdf"), (now - 2000, now - 2000))
+    os.utime(os.path.join(od, "20261203_090000_COMPOSED_sheet01.ai"), (now - 100, now - 100))
+    os.utime(os.path.join(od, "20261203_090000_COMPOSED_sheet02.ai"), (now - 100, now - 100))
+    fl = webui.sheet_files(pd)
+    chk("시트 목록 = .ai 만 · 최근 것부터", [f["file"] for f in fl] == ["20261203_090000_COMPOSED_sheet01.ai", "20261203_090000_COMPOSED_sheet02.ai",
+                                                              "20261201_100000_COMPOSED_sheet01.ai"], [f["file"] for f in fl])
+    chk("PDF 가 .ai 보다 새로우면 있음, 없으면 빈 칸", fl[2]["pdf"] == "ok" and fl[2]["pdfAt"] and fl[0]["pdf"] == "" and fl[0]["pdfAt"] == "")
+    os.utime(os.path.join(od, "20261201_100000_COMPOSED_sheet01.ai"), (now - 1000, now - 1000))
+    chk(".ai 를 PDF 뒤에 다시 저장했으면 낡음", webui.sheet_files(pd)[2]["pdf"] == "stale")
+    chk("시트 폴더가 없으면 빈 목록", webui.sheet_files(os.path.join(root, "없는폴더")) == [])
+
+    webui.STATE.rows = [{"name": "#PDF", "folderPath": pd}]
+    launched, opened = [], []
+    real_launch, real_open, real_thread = webui.launch_illustrator, webui.open_pdf, webui.threading.Thread
+
+    class NoThread(object):
+        def __init__(self, target=None, args=(), daemon=None):
+            launched.append(("watch", args))
+
+        def start(self):
+            pass
+
+    webui.launch_illustrator = lambda script, launch, extra=None: launched.append((script, launch))
+    webui.open_pdf = lambda path: opened.append(path)
+    webui.threading.Thread = NoThread
+    try:
+        code, out = webui.act_pdf({"name": "#PDF", "files": ["20261203_090000_COMPOSED_sheet01.ai", "../../x.ai", "notes.txt", "없는.ai",
+                                                            "20261203_090000_COMPOSED_sheet01.ai"]})
+        chk("내보내기: 그 폴더에 있는 .ai 만, 한 번씩 → Everstory_export_pdf.jsx 에 전체 경로로",
+            code == 200 and out["count"] == 1 and launched[0][0] == webui.PDF_JSX
+            and launched[0][1] == {"files": [os.path.join(od, "20261203_090000_COMPOSED_sheet01.ai")]}, launched)
+        chk("내보낸 PDF 를 기다린다 (같은 이름 .pdf)", launched[1][0] == "watch"
+            and launched[1][1][0] == [os.path.join(od, "20261203_090000_COMPOSED_sheet01.pdf")], launched[1:])
+        chk("고른 것이 없으면 거절 · 모르는 주문 거절", webui.act_pdf({"name": "#PDF", "files": ["../x.ai"]})[0] == 400
+            and webui.act_pdf({"name": "#없음", "files": ["a.ai"]})[0] == 400 and len(launched) == 2)
+        many = ["many_%02d.ai" % i for i in range(webui.PDF_FILES_MAX + 1)]
+        for n in many:
+            open(os.path.join(od, n), "w").close()
+        chk("한 번에 내보내는 수 제한 (넘으면 아무것도 안 넘긴다)", webui.act_pdf({"name": "#PDF", "files": many})[0] == 400 and len(launched) == 2
+            and webui.act_pdf({"name": "#PDF", "files": many[:webui.PDF_FILES_MAX]})[0] == 200 and len(launched) == 4)
+        for n in many:
+            os.remove(os.path.join(od, n))
+        code, out = webui.act_pdf_open({"name": "#PDF", "file": "20261201_100000_COMPOSED_sheet01.ai"})
+        chk("있는 PDF 열기", code == 200 and opened == [os.path.join(od, "20261201_100000_COMPOSED_sheet01.pdf")], opened)
+        chk("PDF 가 없는 시트는 열지 않는다", webui.act_pdf_open({"name": "#PDF", "file": "20261203_090000_COMPOSED_sheet02.ai"})[0] == 400 and len(opened) == 1)
+        # 기다리기 — since 뒤에 적힌 PDF 만 연다 (옛 PDF 는 다시 적힐 때까지 기다린다)
+        del opened[:]
+        old_pdf = os.path.join(od, "20261201_100000_COMPOSED_sheet01.pdf")
+        new_pdf = os.path.join(od, "20261203_090000_COMPOSED_sheet01.pdf")
+        with open(new_pdf, "w") as f:
+            f.write("x")
+        got = webui.watch_pdfs([old_pdf, new_pdf], now - 50, wait=0.3, tick=0.05)
+        chk("새로 적힌 PDF 만 연다 · 옛 PDF 는 안 연다", got == [new_pdf] and opened == [new_pdf], opened)
+        chk("스크립트 파일이 있다", os.path.isfile(webui.PDF_JSX))
+    finally:
+        webui.launch_illustrator, webui.open_pdf, webui.threading.Thread = real_launch, real_open, real_thread
+        webui.STATE.rows = []
+
 finally:
     shutil.rmtree(root, ignore_errors=True)
 
