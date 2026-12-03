@@ -152,6 +152,15 @@
   var COMPOSED_GRADE_SHARE = [0.15, 0.08, 0.28, 0.10, 0.19, 0.20];  // 레퍼런스 목업 실측 면적 비중
   var COMPOSED_GRADE_MAX = [1, 2, 6, 4, 10, 16];   // 등급 상한 — 쓸 수 있는 등급이 적으면 그 비중만큼 풀린다
   var COMPOSED_MIN_COPIES = 2;                     // 사진마다 최소 장수 (자리가 되는 한)
+  // 장수 맞추기 (2026-12-03 사용자 "디자인당 개수가 비슷해야 … 작은 건 훨씬 많을 수 있지만") — 사진마다 pair.balance === true 로
+  // 넘겼을 때만 탄다 (주문 보드 `새 방식`). 안 넘기면 아래 값은 쓰이지 않고 판도 예전과 같다.
+  //  · 큰 사진은 한 칸 더 작은 크기까지 — 시트가 이미 면적 예산에 차 있어, 큰 조각만 가진 사진은 작게 넣을 길이 없으면 장수가 안 늘어난다
+  //    (시뮬 14시트: 2장 미만 사진 6 → 0). 직접 고른 크기 범위는 그대로 둔다.
+  //  · 같은 종류끼리는 1장 차이 안 · 작은 사진(가장 큰 크기 ≤ SMALL_MAX_IN)은 큰 사진의 SMALL_TIMES 배까지.
+  var COMPOSED_BALANCE_MIN_IN = { full: 1, petBody: 1, group: 1.5 };
+  var COMPOSED_BALANCE_SMALL_MAX_IN = 1.5;
+  var COMPOSED_BALANCE_SMALL_TIMES = 2;
+  var COMPOSED_BALANCE_RAISE_MAX = 60;             // 균형 올리기 반복 상한 (안전장치 — 보통 10번 안쪽에서 끝난다)
   var COMPOSED_COPIES_MAX = 24;                    // 사진별 장수 상한으로 받을 수 있는 가장 큰 값 (넘으면 값이 잘못된 것)
   var COMPOSED_ART_BUDGET = 0.56;          // 사진 박스(테두리 제외) 합 / 쓸 수 있는 넓이
   var COMPOSED_PACK_BUDGET = 0.72;         // 셀(테두리 포함) 합 / 쓸 수 있는 넓이 — 넘으면 큰 등급부터 한 장씩 뺀다
@@ -1930,6 +1939,49 @@
     return w;
   }
 
+  // 장수 맞추기에서 쓰는 종류 범위 [최소, 최대] — 큰 사진만 최소가 한 칸 작다 (COMPOSED_BALANCE_MIN_IN). 모르는 종류 = null.
+  function _composedBalanceRange(key) {
+    var t = _composedTypeIndex(key), lo;
+    if (t < 0) return null;
+    lo = COMPOSED_SHOT_TYPES[t].minIn;
+    if (COMPOSED_BALANCE_MIN_IN.hasOwnProperty(key) && COMPOSED_BALANCE_MIN_IN[key] < lo) lo = COMPOSED_BALANCE_MIN_IN[key];
+    return [lo, COMPOSED_SHOT_TYPES[t].maxIn];
+  }
+
+  function _composedBalanceWindow(key) {
+    var r = _composedBalanceRange(key);
+    return r ? _composedRangeWindow(r) : _composedTypeWindow(key);
+  }
+
+  // 장수 맞추기의 "작은 사진" — 쓸 수 있는 가장 큰 크기가 COMPOSED_BALANCE_SMALL_MAX_IN 이하 (얼굴·반려동물 얼굴). 작은 사진은 더 많아도 된다.
+  function _composedBalanceSmall(win) {
+    for (var g = 0; g < COMPOSED_GRADES_IN.length; g++) {
+      if (win[g]) return COMPOSED_GRADES_IN[g] <= COMPOSED_BALANCE_SMALL_MAX_IN + 1e-9;
+    }
+    return false;
+  }
+
+  // 같은 종류(작은 사진끼리 · 나머지끼리) 안에서 가장 많은 사진과 가장 적은 사진의 장수 차이 — 큰 쪽. 장수 상한을 건 사진은 뺀다.
+  // copies[i] = photos[i] 의 장수.
+  function _composedBalanceGap(photos, copies) {
+    var lo = [-1, -1], hi = [-1, -1], i, k, gap = 0;
+    for (i = 0; i < photos.length; i++) {
+      if (photos[i].maxCopies > 0) continue;
+      k = _composedBalanceSmall(photos[i].window) ? 1 : 0;
+      if (lo[k] < 0 || copies[i] < lo[k]) lo[k] = copies[i];
+      if (copies[i] > hi[k]) hi[k] = copies[i];
+    }
+    for (k = 0; k < 2; k++) if (lo[k] >= 0 && hi[k] - lo[k] > gap) gap = hi[k] - lo[k];
+    return gap;
+  }
+
+  // 배치 상태(ctx)에 놓인 사진 스티커 수.
+  function _composedPhotoCount(ctx) {
+    var c = 0, i;
+    for (i = 0; i < ctx.copies.length; i++) c += ctx.copies[i];
+    return c;
+  }
+
   // 사진의 가장 큰 인치 (시트 나누기용) — 직접 고른 범위가 있으면 그 최대.
   function _composedPairMaxIn(pair) {
     var r = pair.sizeRange ? _composedSizeRange(pair.sizeRange) : null;
@@ -1973,8 +2025,11 @@
   //     한 장씩, 그 등급을 쓸 수 있는 사진 중 **가장 적게 나온** 사진에게 (그 사진이 예산에 안 들어가면 그 등급은 건너뛴다 —
   //     여유 있는 사진에 몰아주면 장수가 벌어진다). 사진 박스 합이 ART_BUDGET 에 닿으면 멈춘다.
   // 사진당 같은 등급 상한(PER_PHOTO_MAX)과 등급 상한(GRADE_MAX ÷ 쓸 수 있는 비중)을 지킨다.
+  // balance (장수 맞추기, 없으면 예전 그대로) — ③ 뒤부터 장수 상한을 건다: 같은 종류(작은 사진끼리 · 나머지끼리)는 가장 적은 사진보다
+  //   1장까지만 많게, 작은 사진은 가장 적은 큰 사진의 COMPOSED_BALANCE_SMALL_TIMES 배까지. ④ 가 멈추면 가장 적게 나온 사진에게
+  //   한 장 올리고(등급 상한은 안 보고 예산은 지킨다) ④ 를 다시 — 더 못 올릴 때까지.
   // 반환 { slots[], counts[] (등급별 장수) }.
-  function _composedPlanSlots(photos, mainIndex, usableMm2, rim, spreadCount, dropCount) {
+  function _composedPlanSlots(photos, mainIndex, usableMm2, rim, spreadCount, dropCount, balance) {
     var G = COMPOSED_GRADES_IN.length, n = photos.length, g, i, k, r, perMax = _composedPerPhotoMax(n);
     var cells = [], elig = [], w = [], wSum = 0, target = [], gradeCap = [], avgArt = [];
     for (i = 0; i < n; i++) {
@@ -2007,10 +2062,46 @@
     for (g = 0; g < G; g++) { counts.push(0); artByGrade.push(0); }
     // 사진별 장수 상한 (주문 보드에서 정한 값, 0 = 없음).
     function copyCap(p) { return photos[p].maxCopies > 0 ? photos[p].maxCopies : 1e9; }
+    // 장수 맞추기 — 작은 사진 = 쓸 수 있는 가장 큰 크기가 COMPOSED_BALANCE_SMALL_MAX_IN 이하 (얼굴·반려동물 얼굴).
+    var balPhase = false, isSmall = [], anyReg = false;
+    for (i = 0; i < n; i++) {
+      isSmall.push(_composedBalanceSmall(photos[i].window));
+      if (!isSmall[i]) anyReg = true;
+    }
+    // 가장 적은 장수 (장수 상한에 닿은 사진은 뺀다). small: true = 작은 사진만 · false = 나머지만 · null = 전부. 없으면 -1.
+    function lowOf(small) {
+      var lo = -1, p;
+      for (p = 0; p < n; p++) {
+        if (copies[p] >= copyCap(p)) continue;
+        if (small !== null && isSmall[p] !== small) continue;
+        if (lo < 0 || copies[p] < lo) lo = copies[p];
+      }
+      return lo;
+    }
+    function balOk(p) {
+      var loSame, loReg, loSmall;
+      if (!balance || !balPhase) return true;
+      loSame = lowOf(isSmall[p]);
+      if (copies[p] + 1 > loSame + 1) return false;                         // 같은 종류끼리 1장 차이 안
+      if (isSmall[p]) {
+        loReg = lowOf(false);
+        if (anyReg && loReg >= 0 && copies[p] + 1 > Math.max(loReg + 1, COMPOSED_BALANCE_SMALL_TIMES * loReg)) return false;
+      } else {
+        loSmall = lowOf(true);
+        if (loSmall >= 0 && copies[p] + 1 > loSmall + 1) return false;      // 큰 사진이 작은 사진보다 많아지지 않게
+      }
+      return true;
+    }
     function canAdd(p, gg) {
       var c = cells[p][gg];
       return photos[p].window[gg] && per[p][gg] < perMax[gg] && counts[gg] < gradeCap[gg] &&
-             copies[p] < copyCap(p) && cellSum + c.w * c.h <= cap + 1e-9;
+             copies[p] < copyCap(p) && cellSum + c.w * c.h <= cap + 1e-9 && balOk(p);
+    }
+    // 균형 올리기용 — 등급 상한(gradeCap)은 안 본다. 예산(셀 · 사진 박스)과 사진당 같은 등급 상한은 지킨다.
+    function canAddLoose(p, gg) {
+      var c = cells[p][gg];
+      return photos[p].window[gg] && per[p][gg] < perMax[gg] && copies[p] < copyCap(p) &&
+             cellSum + c.w * c.h <= cap + 1e-9 && artSum < artBudget;
     }
     function add(p, gg) {
       var c = cells[p][gg];
@@ -2085,21 +2176,55 @@
       if (pv >= 0) add(pv, g);
     }
     fillPhase = true;
+    balPhase = true;
     // ④ 면적 배분
-    for (k = 0; k < 200 && artSum < artBudget; k++) {
-      var bestG = -1, bestP = -1, bestShort = 0.5, p, shortBy;
-      for (g = 0; g < G; g++) {
-        if (!elig[g] || !(avgArt[g] > 0)) continue;
-        shortBy = (target[g] - artByGrade[g]) / avgArt[g];      // 몇 장 모자란가
-        if (shortBy <= bestShort) continue;
-        p = fewest(g);
-        if (p < 0) continue;
-        bestShort = shortBy;
-        bestG = g;
-        bestP = p;
+    function fillOnce() {
+      var kk, gg, bestG, bestP, bestShort, p, shortBy;
+      for (kk = 0; kk < 200 && artSum < artBudget; kk++) {
+        bestG = -1;
+        bestP = -1;
+        bestShort = 0.5;
+        for (gg = 0; gg < G; gg++) {
+          if (!elig[gg] || !(avgArt[gg] > 0)) continue;
+          shortBy = (target[gg] - artByGrade[gg]) / avgArt[gg];      // 몇 장 모자란가
+          if (shortBy <= bestShort) continue;
+          p = fewest(gg);
+          if (p < 0) continue;
+          bestShort = shortBy;
+          bestG = gg;
+          bestP = p;
+        }
+        if (bestG < 0) break;
+        add(bestP, bestG);
       }
-      if (bestG < 0) break;
-      add(bestP, bestG);
+    }
+    // 균형 올리기 (장수 맞추기) — 가장 적게 나온 사진에게 한 장, 그 사진 범위에서 목표 대비 가장 모자란 등급으로. 메인은 맨 뒤.
+    // 못 올리면 false.
+    function raiseOnce() {
+      var lo = lowOf(null), pass, p, gg, pick, pickShort, sh;
+      if (lo < 0) return false;
+      for (pass = 0; pass < 2; pass++) {
+        for (p = 0; p < n; p++) {
+          if (copies[p] !== lo) continue;
+          if ((pass === 0) === (p === mainIndex)) continue;
+          pick = -1;
+          pickShort = -1e9;
+          for (gg = 0; gg < G; gg++) {
+            if (!canAddLoose(p, gg) || !(avgArt[gg] > 0)) continue;
+            sh = (target[gg] - artByGrade[gg]) / avgArt[gg];
+            if (sh > pickShort) { pickShort = sh; pick = gg; }
+          }
+          if (pick >= 0) { add(p, pick); return true; }
+        }
+      }
+      return false;
+    }
+    fillOnce();
+    if (balance) {
+      for (k = 0; k < COMPOSED_BALANCE_RAISE_MAX; k++) {
+        if (!raiseOnce()) break;
+        fillOnce();
+      }
     }
     // 자리가 모자라면 ④에서 마지막에 넣은 조각부터 뺀다 (재시도용)
     for (var dq = 0; dq < (dropCount || 0); dq++) {
@@ -2450,7 +2575,8 @@
       done = false;
       for (i = 0; i < order.length && !done; i++) {
         // 좁은 사진만 빈틈에 계속 들어가 한 사진이 10번 나오는 일을 막는다 (시뮬 실측 [2,10,2,4,2,4]).
-        if (ctx.copies[order[i]] > ctx.copies[order[0]] + 1) break;
+        // 장수 맞추기에서는 가장 적게 나온 사진만 받는다 — 좁은 사진이 빈틈마다 들어가 한 장씩 더 벌어졌다 (시뮬 [5·3·3·3·3]).
+        if (ctx.copies[order[i]] > ctx.copies[order[0]] + (ctx.balance ? 0 : 1)) break;
         ph = ctx.photos[order[i]];
         // 주문 보드에서 정한 장수 상한 — 빈틈 채움도 넘지 않는다 (계획만 막으면 여기서 다시 늘어난다).
         if (ph.maxCopies > 0 && ctx.copies[order[i]] >= ph.maxCopies) continue;
@@ -2614,7 +2740,8 @@
     }
     // 두 번째 이름 자리도 미리 빼 둔다 — 사다리가 시트를 다 채우면 들어갈 빈 곳이 없다.
     usable = ctx.W * ctx.H - (input.name ? input.name.w * input.name.h : 0) - (input.name2 ? input.name2.w * input.name2.h : 0);
-    var plan = _composedPlanSlots(ctx.photos, input.mainIndex, usable, ctx.rim, input.spreadCount, input.dropCount);
+    ctx.balance = input.balance === true;
+    var plan = _composedPlanSlots(ctx.photos, input.mainIndex, usable, ctx.rim, input.spreadCount, input.dropCount, ctx.balance);
     ctx.gradeCounts = plan.counts;
     slots = plan.slots;
     for (i = 0; i < slots.length; i++) {
@@ -2623,6 +2750,12 @@
       cell = _composedCell(ph.aspect, s.inch, ctx.rim);
       if (s.fill) s.minSame = COMPOSED_FILL_SAME_MIN_MM * ctx.sameScale;
       spot = _composedBestSpot(ctx, s, cell.w, cell.h);
+      // 장수 맞추기 — 계획이 이미 장수를 맞췄으므로 채움 조각이 빠지면 그 사진만 적어진다 (시뮬: 얼굴 4장 6·7·3·6).
+      // 같은 사진 거리 조건을 풀고 한 번 더 찾는다 (자리 점수가 여전히 같은 사진에서 먼 곳을 고른다).
+      if (!spot && ctx.balance && s.minSame > 0) {
+        s.minSame = 0;
+        spot = _composedBestSpot(ctx, s, cell.w, cell.h);
+      }
       if (!spot) {
         // 채움 조각은 빠져도 사진은 이미 최소 장수를 가졌다 — 누락(재시도 대상)이 아니라 건너뜀으로 센다.
         if (s.fill) ctx.skipped.push(ph.letter + " " + s.inch + "\"");
@@ -3067,7 +3200,10 @@
     if (!layout) throw new Error("배치 선택 값이 이상합니다 (스타일·이름 위치·좌우 바꿈·섞기 번호)");
     var nameStyle = _nameStyle(extras.nameStyle);
     if (!nameStyle) throw new Error("알 수 없는 이름 스타일: " + extras.nameStyle);
-    var start = new Date().getTime(), i, photos = [], aspect, rng, cap;
+    var start = new Date().getTime(), i, photos = [], aspect, rng, cap, balance = false, kind;
+    // 장수 맞추기 — 사진에 실려 온다 (배치 변형·후보도 같은 사진 목록을 쓰므로 한 곳에서 켜진다). 격자는 장수 계획을 안 써서 해당 없음.
+    for (i = 0; i < pairsArg.length; i++) if (pairsArg[i].balance === true) balance = true;
+    if (layout.style === "grid") balance = false;
     for (i = 0; i < pairsArg.length; i++) {
       aspect = pairsArg[i].cutAspect > 0 ? pairsArg[i].cutAspect : pairsArg[i].aspect;
       if (!(aspect > 0) || !isFinite(aspect)) throw new Error("사진 비율을 알 수 없습니다: " + pairsArg[i].base);
@@ -3081,9 +3217,10 @@
         cap = _composedCopyCap(pairsArg[i].maxCopies);
         if (!cap) throw new Error("장수 상한 값이 이상합니다: " + pairsArg[i].base);
       }
+      kind = pairsArg[i].shotType || COMPOSED_TYPE_NONE;
       photos.push({ index: i, letter: "ABCDEF".charAt(i), aspect: aspect,
-                    type: pairsArg[i].shotType || COMPOSED_TYPE_NONE, range: rng, maxCopies: cap,
-                    window: rng ? _composedRangeWindow(rng) : _composedTypeWindow(pairsArg[i].shotType || COMPOSED_TYPE_NONE) });
+                    type: kind, range: rng, maxCopies: cap,
+                    window: rng ? _composedRangeWindow(rng) : (balance ? _composedBalanceWindow(kind) : _composedTypeWindow(kind)) });
     }
     var hero = null, name2 = null;
     if (extras.hero && extras.hero.w > 0 && extras.hero.h > 0) hero = { w: extras.hero.w / MM_TO_PT, h: extras.hero.h / MM_TO_PT };
@@ -3105,20 +3242,33 @@
     bubble.pad = decoPad / MM_TO_PT;
     var input = { W: binW / MM_TO_PT, H: binH / MM_TO_PT, gap: gap / MM_TO_PT, rim: rimMm, photos: photos,
                   mainIndex: mainIndex, name: hero, name2: name2, decoWant: decoWant, layout: layout, bubble: bubble,
+                  balance: balance,
                   decoSizes: _composedDecoSizes(nameStyle, decoPad / MM_TO_PT) };   // decoPad 는 pt — 박스 계산은 mm
     // 계획한 조각이 다 안 들어가면(빠진 슬롯) 먼저 ④에서 마지막에 넣은 조각을 1~2장 빼고 다시 돌린다 —
     // 곧장 분산을 줄이면 작은 얼굴들이 한곳에 뭉쳤다(EVS-1007 실측 21mm). 그래도 안 되면 분산을 줄인다.
     // 덜 빠진 판을 쓴다 (보통은 한두 판으로 끝).
     var spreadTries = [COMPOSED_SPREAD_COUNT, COMPOSED_SPREAD_COUNT, COMPOSED_SPREAD_COUNT, Math.ceil(COMPOSED_SPREAD_COUNT / 2), 0];
-    var dropTries = [0, 1, 2, 0, 0], st = null, tryIdx, cand, runs = 0, opsAll = 0;
+    var dropTries = [0, 1, 2, 0, 0], st = null, tryIdx, cand, runs = 0, opsAll = 0, better;
+    // 장수 맞추기 — 채움 조각이 자리가 없어 빠지면(건너뜀) 그 사진만 적어진다. 빠진 조각이 장수를 벌렸으면 마지막에 넣은 조각을
+    // 더 빼 보고(계획은 넣은 순서 어디서 끊어도 균형이다) 같은 종류 안 차이가 가장 작은 판을 쓴다 (같으면 스티커가 많은 판).
+    if (balance) {
+      spreadTries = [COMPOSED_SPREAD_COUNT, COMPOSED_SPREAD_COUNT, COMPOSED_SPREAD_COUNT, COMPOSED_SPREAD_COUNT, COMPOSED_SPREAD_COUNT,
+                     Math.ceil(COMPOSED_SPREAD_COUNT / 2), 0];
+      dropTries = [0, 1, 2, 3, 4, 0, 0];
+    }
     for (tryIdx = 0; tryIdx < spreadTries.length; tryIdx++) {
       input.spreadCount = spreadTries[tryIdx];
       input.dropCount = dropTries[tryIdx];
       cand = _composedLayout(input);
       runs++;
       opsAll += cand.ops;
-      if (!st || cand.missing.length < st.missing.length) { st = cand; st.spreadCount = spreadTries[tryIdx]; }
-      if (st.missing.length === 0) break;
+      if (balance) cand.balanceGap = _composedBalanceGap(photos, cand.copies);
+      better = !st || cand.missing.length < st.missing.length;
+      if (balance && st && cand.missing.length === st.missing.length) {
+        better = cand.balanceGap < st.balanceGap || (cand.balanceGap === st.balanceGap && _composedPhotoCount(cand) > _composedPhotoCount(st));
+      }
+      if (better) { st = cand; st.spreadCount = spreadTries[tryIdx]; }
+      if (st.missing.length === 0 && (!balance || st.balanceGap <= 1)) break;
     }
     var ev = _composedEvaluate(st);
     var placed = [], decos = [], nameBox = null, name2Box = null, counts = [], area = 0, extraCount = 0, p, box, types = [], windows = [], ranges = [];
@@ -3171,7 +3321,7 @@
                 name2Box: name2Box, name2Pad: (name2 && extras.name2.pad > 0) ? extras.name2.pad : 0,
                 name2Spec: (name2 && extras.name2.spec) ? extras.name2.spec : null,
                 name2Missing: !!(name2 && !name2Box),
-                mainIndex: mainIndex, method: "composed", ms: new Date().getTime() - start };
+                mainIndex: mainIndex, method: "composed", balance: balance, ms: new Date().getTime() - start };
     var error = _composedValidate(res, pairsArg, binW, binH, gap);
     if (error) throw new Error("Composed 배치 검증 실패: " + error);
     res.sig = _composedLayoutSig(res);

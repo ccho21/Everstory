@@ -47,6 +47,9 @@ async function main() {
   // 그림·카드 레이아웃만 제외한다. loadFolder/compute/make/요약/스타일 버튼은 실제 코드다.
   vm.runInContext('E = engine; buildList = () => {}; updateList = () => {}; renderSheets = () => {}; scheduleStyles = () => {};', context);
   const read = expression => vm.runInContext(expression, context);
+  // 장수 맞추기(2026-12-03)는 새 방식 안에서 기본 켬이다. 아래 블록들은 그 전부터 있던 동작(끈 상태)을 그대로 본다 —
+  // 켠 상태는 맨 뒤 전용 블록에서 본다.
+  read('S.balance = false');
   const key = 'everstory.composed.nameStyle';
   function fixture(n, prefill = {}) {
     return {features: ['layouts', 'sizes', 'nameStyles', 'counts'], today: '2026-09-21', sheets: 0,
@@ -654,6 +657,73 @@ async function main() {
     check('다시 열면 저장해 둔 판 그대로', read('S.rim') === 2 && C().style === body.form.choice[0].style && C().seed === body.form.choice[0].seed && C().auto === body.form.choice[0].auto);
     check('장(line item)이 다르면 씨앗이 다르다', read('orderSeed(0)') !== read('hashNum(S.folder + "|7|0")') && unitSig.length > 0);
     read('S.manual = false; localStorage.setItem("' + MKEY + '", "0"); initUnits(); compute()');
+    saved.clear();
+    read('S.busy = false');
+  }
+
+  // 장수 맞추기 (2026-12-03 사용자 "디자인당 개수가 비슷해야") — 새 방식을 켰을 때만. 사진에 balance 를 실어 엔진을 돌린다.
+  {
+    const ALL = ['layouts', 'sizes', 'nameStyles', 'counts', 'smallName', 'ribbon', 'manual', 'units'];
+    const MKEY = 'everstory.composed.manual', BKEY = 'everstory.composed.balance';
+    const shapes = [[36, 60, 'BIG'], [44, 58, 'BIG'], [40, 60, 'BIG'], [50, 58, 'BIG'], [46, 58, 'MED']];
+    const fixtureB = () => ({features: ALL, today: '2026-12-03', sheets: 0, board: {},
+      prefill: {nameText: 'SYNTHETIC', stickerName: 'MIA', orderNumber: 'TEST'},
+      pairs: shapes.map((q, i) => ({base: 'BAL_' + (i + 1) + '_' + q[2], label: 'BAL_' + (i + 1) + '_' + q[2], canvas: [q[0], q[1]], v: 'test',
+        cut: {bad: false, srcOk: true, sig: engine._traceSignature(), rel: [0, 0, 1, 1]}}))});
+    const open = async () => { payload = fixtureB(); await read('loadFolder("BALANCE ORDER", true)'); };
+    const X = () => read('S.results[0]');
+    const gap = r => { const big = r.counts.filter((_, i) => i < 4); return Math.max(...big) - Math.min(...big); };
+    const fixed = '{style: "center", kind: "base", seed: 0}';     // 후보 자동 고르기를 빼고 같은 배치끼리 비교한다
+    saved.clear();
+    check('저장한 값이 없으면 켬 · "0" 이면 끔', read('savedBalance()') === true && (saved.set(BKEY, '0'), read('savedBalance()')) === false);
+    saved.clear();
+    read('S.manual = savedManual(); S.balance = savedBalance(); S.choice = []');
+    await open();
+    const oldSig = X().r.sig, oldCounts = X().r.counts.slice();
+    check('새 방식이 꺼져 있으면 장수 맞추기도 안 탄다 — 칸 숨김 · 사진에 표시 없음 · 전신 범위 1.25″ 부터',
+      read('balanceOn()') === false && element('#fBalance').hidden === true && X().eng.every(q => !('balance' in q)) && X().r.balance === false &&
+      read('rangeOf(S.pairs[0])[0]') === 1.25 && !element('#notes').innerHTML.includes('장수 맞추기'));
+
+    read('S.manual = true; S.choice[0] = ' + fixed + '; paintBalance(); compute()');
+    const on = X().r;
+    check('새 방식 + 장수 맞추기: 사진마다 balance · 전신끼리 1장 차이 안 · 사진마다 2장 이상',
+      read('balanceOn()') === true && element('#fBalance').hidden === false && X().eng.every(q => q.balance === true) && on.balance === true &&
+      gap(on) <= 1 && on.counts.every(v => v >= 2));
+    console.log('     사진별 장수: 예전 [' + oldCounts.join('·') + '] → 맞추기 [' + on.counts.join('·') + ']');
+    check('사진 칸의 크기 범위도 넓힌 범위로 보인다 (전신 1″ 부터 · 상반신은 그대로) · 안내 한 줄',
+      read('rangeOf(S.pairs[0])[0]') === 1 && read('rangeOf(S.pairs[0])[1]') === 2.5 && read('rangeOf(S.pairs[4])[0]') === 1 && read('rangeOf(S.pairs[4])[1]') === 2 &&
+      element('#notes').innerHTML.includes('장수 맞추기: 사진마다 스티커 수를 비슷하게') && element('#notes').innerHTML.includes('큰 사진 4장'));
+    check('넘길 판 = 맞춘 판 그대로 (받는 쪽 지문과 같다)',
+      X().sent.placed.length === on.placed.length && X().sent.issues.length === 0 && read('S.blockers.length') === 0);
+    read('S.busy = false');
+    await read('make()');
+    check('만들기: 맞춘 판의 자리가 나간다 · 요청에 새 항목은 없다',
+      submitted.manual[0].photos.length === on.placed.length && submitted.expect.sigs[0] === X().sent.sig && !('balance' in submitted) &&
+      submitted.manual[0].photos.every((e, i) => e.inch === on.placed[i].inch));
+    read('S.busy = false');
+
+    // 크기를 직접 정한 사진은 그 범위 그대로 (엔진이 지키는지는 sim/range_composed_test.js — 여기 합성 환경은 배열이 다른 realm 이라 직접 범위를 못 돌린다)
+    read('S.pairs[0].sizeMin = 1.5; S.pairs[0].sizeMax = 2.5');
+    check('크기를 직접 정한 사진은 넓힌 범위가 아니라 고른 범위로 보인다',
+      read('rangeOf(S.pairs[0])[0]') === 1.5 && read('rangeOf(S.pairs[0])[1]') === 2.5 && read('autoRange(S.pairs[0])[0]') === 1);
+    read('S.pairs[0].sizeMin = S.pairs[0].sizeMax = null; compute()');
+    check('되돌리면 같은 판', X().r.sig === on.sig);
+
+    // 새 방식 안에서 끄면 맞추기 전 판
+    read('S.balance = false; paintBalance(); compute()');
+    check('장수 맞추기만 끄면 예전 판 (새 방식은 그대로) · 칸은 계속 보인다',
+      read('manualOn()') === true && read('balanceOn()') === false && X().r.sig === oldSig && X().r.balance === false &&
+      element('#fBalance').hidden === false && read('rangeOf(S.pairs[0])[0]') === 1.25 && !element('#notes').innerHTML.includes('장수 맞추기'));
+
+    // 예전 엔진(규칙 없음)이면 칸이 없다
+    const keepFn = engine._composedBalanceRange;
+    delete engine._composedBalanceRange;
+    read('S.balance = true; paintBalance(); compute()');
+    check('엔진에 규칙이 없으면(예전 엔진) 칸을 숨기고 예전 판',
+      read('hasBalance()') === false && read('balanceOn()') === false && element('#fBalance').hidden === true && X().r.sig === oldSig);
+    engine._composedBalanceRange = keepFn;
+    read('S.manual = false; S.balance = false; S.choice = []; paintBalance(); compute()');
+    check('새 방식을 끄면 처음 판 그대로', X().r.sig === oldSig && element('#fBalance').hidden === true);
     saved.clear();
     read('S.busy = false');
   }

@@ -280,6 +280,23 @@ console.log('\n══ 손 편집 화면용 — 위반을 던지지 않고 조각
   chk('뺀 자리에 다시 넣으면 원래 장수', strict(ed).placed.length === sheet.photos.length);
 }
 
+console.log('\n══ 장수 맞추기 판도 같은 길로 넘어간다 (2026-12-03) ══');
+{
+  // 보드는 사진에 balance 를 실어 엔진을 돌리고, Illustrator 는 그 판만 받는다 (받는 쪽 사진 목록에는 balance 가 없다).
+  const aspects = [0.38, 0.78, 0.66, 0.85, 0.79, 0.41], types = ['full', 'full', 'full', 'full', 'full', 'full'];
+  const hero = P._composedHero('SANVI', W, G, 'retro'), rim = 1 * M;
+  const extras = () => P._composedPackExtras(hero.spec, rim, null, 0);
+  const sendPairs = pairsOf(aspects, types).map(q => Object.assign(q, { balance: true })), recvPairs = pairsOf(aspects, types);
+  const res = P._packComposed(sendPairs, 0, W, H, G, extras());
+  const small = res.placed.filter(a => a.inch < 1.25).length;
+  const sheet = wire(P._composedManualSheet(res));
+  const board = P._composedManualRes(sheet, sendPairs, 0, W, H, G, extras()), got = P._composedManualRes(sheet, recvPairs, 0, W, H, G, extras());
+  chk('전신만 6장: 종류 범위(1.25″) 밖 1″ 조각이 있는 판도 받는 쪽이 그대로 만든다 · 지문 같음',
+      res.balance === true && small > 0 && got.placed.length === res.placed.length && got.sig === board.sig &&
+      got.placed.every((a, i) => a.inch === res.placed[i].inch && a.photo === res.placed[i].photo && sameBox(a, res.placed[i])),
+      `${res.placed.length}장 중 1″ ${small}장 · 사진별 [${res.counts}]`);
+}
+
 fs.rmSync(dir, { recursive: true, force: true });
 assert(before.equals(fs.readFileSync(SOURCE)), '소스가 바뀌었다');
 console.log(`\n${checks} 검사 통과 ✅  (소스 무변경 확인)`);

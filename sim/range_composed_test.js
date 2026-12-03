@@ -1452,5 +1452,112 @@ console.log('══ 리본 띠 (2026-11-27) — 칼선 박스 안 아래 끝 · 
       `${big}/${sheet.placed.length}장`);
 }
 
+console.log('\n══ 장수 맞추기 (2026-12-03 — 사진에 balance: true 를 실어 보냈을 때만) ══');
+{
+  const ORDERS = [
+    ['Sanvi', [0.38, 0.78, 0.66, 0.85, 0.79, 0.89], ['full', 'full', 'full', 'full', 'upper', 'upper']],
+    ['하린', [0.79, 1.03, 1.00, 0.97, 0.97, 0.82], ['face', 'face', 'upper', 'upper', 'face', 'face']],
+    ['EVS-1007', [1.40, 0.67, 0.79, 0.80, 0.41, 0.75], ['group', 'face', 'full', 'face', 'full', 'face']],
+    ['커플', [0.69, 0.61, 0.59, 1.36, 0.94, 0.80], ['group', 'group', 'group', 'group', 'group', 'full']],
+    ['강아지', [0.66, 1.34, 1.60, 1.05, 0.67, 1.17], ['petBody', 'petFace', 'petBody', 'petBody', 'petBody', 'petFace']],
+    ['얼굴만', [0.8, 0.85, 0.9, 0.78, 0.82, 0.88], ['face', 'face', 'face', 'face', 'face', 'face']],
+    ['전신만', [0.38, 0.78, 0.66, 0.85, 0.79, 0.41], ['full', 'full', 'full', 'full', 'full', 'full']]
+  ];
+  const SMALL = { face: true, petFace: true };
+  const mkPairs = (aspects, types, bal, more) => aspects.map((a, i) => Object.assign(
+    { base: 'B' + i, aspect: a, cutAspect: a, shotType: types[i] }, bal ? { balance: true } : {}, (more && more[i]) || {}));
+  const packB = (pairs, layout) => P._packComposed(pairs, 0, W, H, G,
+    Object.assign({ hero: heroBox, decoWant: P.COMPOSED_DECO_MAX, rimPt: RIM }, layout ? { layout } : {}));
+  const gapOf = (counts, types) => {
+    const sp = a => a.length ? Math.max(...a) - Math.min(...a) : 0;
+    return Math.max(sp(counts.filter((_, i) => SMALL[types[i]])), sp(counts.filter((_, i) => !SMALL[types[i]])));
+  };
+
+  chk('맞추기 범위 — 전신·반려동물 전신 1″ 부터 · 커플 1.5″ 부터 · 얼굴·상반신은 그대로 · 모르는 종류는 없음',
+      String(P._composedBalanceRange('full')) === '1,2.5' && String(P._composedBalanceRange('petBody')) === '1,2.5' &&
+      String(P._composedBalanceRange('group')) === '1.5,2.5' && String(P._composedBalanceRange('face')) === '0.75,1.5' &&
+      String(P._composedBalanceRange('upper')) === '1,2' && String(P._composedBalanceRange('petFace')) === '0.75,1.25' &&
+      P._composedBalanceRange('none') === null && P._composedBalanceRange('cat') === null);
+  chk('작은 사진 = 가장 큰 크기가 1.5″ 이하 (얼굴·반려동물 얼굴)',
+      P._composedBalanceSmall(P._composedTypeWindow('face')) && P._composedBalanceSmall(P._composedTypeWindow('petFace')) &&
+      !P._composedBalanceSmall(P._composedTypeWindow('upper')) && !P._composedBalanceSmall(P._composedTypeWindow('full')) &&
+      !P._composedBalanceSmall(P._composedTypeWindow('none')));
+
+  // 안 보내면 예전 판 그대로 (S6 — 스위치를 끄면 결과가 같다)
+  let sameOff = true;
+  for (const [, aspects, types] of ORDERS) {
+    const a = packB(mkPairs(aspects, types, false)), b = packB(mkPairs(aspects, types, false, aspects.map(() => ({ balance: false }))));
+    if (a.sig !== b.sig || a.balance !== false || b.balance !== false) sameOff = false;
+  }
+  chk('balance 를 안 보내거나 false 로 보내면 같은 판 · res.balance = false', sameOff);
+
+  // 켜면: 같은 종류 안 차이 ≤ 1 · 사진마다 2장 이상 · 크기 범위(넓힌 범위) 안 · 검증 통과 · 결정론 · 입력 불변
+  let worst = 0, low = 0, offLow = 0, offWorst = 0, onTotal = 0, offTotal = 0, det = true, inRange = true, frozen = true, n = 0, flagged = true;
+  for (const count of [3, 4, 5, 6]) {
+    for (const [, aspectsAll, typesAll] of ORDERS) {
+      const aspects = aspectsAll.slice(0, count), types = typesAll.slice(0, count);
+      const pairs = mkPairs(aspects, types, true), snap = JSON.stringify(pairs);
+      const on = packB(pairs), again = packB(mkPairs(aspects, types, true)), off = packB(mkPairs(aspects, types, false));
+      if (JSON.stringify(pairs) !== snap) frozen = false;
+      if (on.sig !== again.sig) det = false;
+      if (on.balance !== true) flagged = false;
+      worst = Math.max(worst, gapOf(on.counts, types));
+      offWorst = Math.max(offWorst, gapOf(off.counts, types));
+      low += on.counts.filter(v => v < 2).length;
+      offLow += off.counts.filter(v => v < 2).length;
+      onTotal += on.placed.length;
+      offTotal += off.placed.length;
+      for (const s of on.placed) {
+        const r = P._composedBalanceRange(types[s.photo]);
+        if (s.inch < r[0] || s.inch > r[1]) inRange = false;
+      }
+      n++;
+    }
+  }
+  chk('켜면 같은 종류 안 장수 차이 ≤ 1 (주문 7종 × 사진 3~6장)', worst <= 1, `${n}판 · 켬 최대 ${worst} · 끔 최대 ${offWorst}`);
+  chk('켜면 2장 미만인 사진이 없다', low === 0, `켬 ${low} · 끔 ${offLow}`);
+  chk('켜도 스티커 수가 줄지 않는다 (합계)', onTotal >= offTotal, `켬 ${onTotal} · 끔 ${offTotal}`);
+  chk('크기는 넓힌 범위 안', inRange);
+  chk('같은 입력 → 같은 판 · 입력 불변 · res.balance = true', det && frozen && flagged);
+
+  // 직접 고른 크기 범위·장수 상한은 그대로 지킨다
+  const [, sa, st] = ORDERS[0];
+  const custom = packB(mkPairs(sa, st, true, [{ sizeRange: [1.5, 2.5] }]));
+  chk('직접 고른 범위는 넓히지 않는다 (전신 1.5~2.5″ → 1.25″·1″ 없음)',
+      custom.placed.filter(p => p.photo === 0).every(p => p.inch >= 1.5) && custom.placed.some(p => p.photo === 1 && p.inch < 1.25));
+  const capped = packB(mkPairs(sa, st, true, [{}, { maxCopies: 1 }]));
+  chk('장수 상한을 건 사진은 상한대로 · 나머지는 그 사진에 묶이지 않는다',
+      capped.counts[1] === 1 && capped.counts.filter((_, i) => i !== 1).every(v => v >= 2), `[${capped.counts}]`);
+
+  // 격자는 장수 계획을 안 쓴다 — 보내도 그대로
+  const gridLay = { style: 'grid', namePos: 'center', mirror: false, seed: 0 };
+  const gOn = packB(mkPairs(sa, st, true), gridLay), gOff = packB(mkPairs(sa, st, false), gridLay);
+  chk('격자는 해당 없음 — 같은 판 · res.balance = false', gOn.sig === gOff.sig && gOn.balance === false);
+
+  // 다른 배치 스타일에서도 차이 ≤ 1
+  let styleWorst = 0, styleN = 0;
+  for (const style of ['sides', 'cluster', 'frame', 'bottom']) {
+    for (const [, aspects, types] of ORDERS) {
+      const r = packB(mkPairs(aspects, types, true), { style, namePos: P.COMPOSED_STYLES[P._composedStyleIndex(style)].namePos, mirror: false, seed: 0 });
+      styleWorst = Math.max(styleWorst, gapOf(r.counts, types));
+      styleN++;
+    }
+  }
+  chk('양옆·모으기·가장자리·아래쪽에서도 같은 종류 안 차이 ≤ 1', styleWorst <= 1, `${styleN}판 · 최대 ${styleWorst}`);
+
+  // 장수 계획만 — 넣은 순서 어디서 끊어도(dropCount) 균형이 유지된다
+  const usable = 142 * 172 - 77.5 * 16;
+  const photos = sa.map((a, i) => ({ index: i, aspect: a, maxCopies: 0, window: P._composedBalanceWindow(st[i]) }));
+  let planOk = true, planNote = '';
+  for (let drop = 0; drop <= 4; drop++) {
+    const plan = P._composedPlanSlots(photos, 0, usable, 1, P.COMPOSED_SPREAD_COUNT, drop, true);
+    const per = photos.map(() => 0);
+    plan.slots.forEach(x => { per[x.photo]++; });
+    if (Math.max(...per) - Math.min(...per) > 1) planOk = false;
+    planNote += (drop ? ' · ' : '') + `[${per.join('·')}]`;
+  }
+  chk('장수 계획: 마지막 조각을 0~4장 빼도 사진별 차이 ≤ 1', planOk, planNote);
+}
+
 assert(Buffer.compare(before, fs.readFileSync(SOURCE)) === 0, 'Everstory_range.jsx 가 테스트 중 바뀌었다');
 console.log(`\n${checks} 검사 통과 ✅  (소스 무변경 확인)`);
