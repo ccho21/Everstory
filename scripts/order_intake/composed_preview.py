@@ -506,18 +506,50 @@ def mark_board(folder, mark, on):
         else:
             doc.pop("marks", None)
         doc["version"] = 1
-        fd, tmp = tempfile.mkstemp(suffix=".tmp", dir=folder)
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(doc, f, ensure_ascii=False, indent=2)
-            os.replace(tmp, path)
-        except OSError:
-            try:
-                os.remove(tmp)
-            except OSError:
-                pass
-            raise ValueError("주문 폴더에 상태 파일을 못 적었어요.")
+        _board_write(folder, path, doc)
     return board_marks(folder)
+
+
+def _board_write(folder, path, doc):
+    """_board.json 을 통째로 바꿔 적는다 (_BOARD_LOCK 을 쥔 채로 부른다). 못 적으면 ValueError."""
+    fd, tmp = tempfile.mkstemp(suffix=".tmp", dir=folder)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(doc, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, path)
+    except OSError:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise ValueError("주문 폴더에 상태 파일을 못 적었어요.")
+
+
+def board_prints(folder):
+    """_board.json 의 '프린터로 보낸 시트' -> {시트 파일 이름: {"sentAt": 시각, "job": 작업 이름, "count": 보낸 횟수}}."""
+    prints = board_state(folder).get("prints")
+    out = {}
+    for name, rec in (prints.items() if isinstance(prints, dict) else []):
+        if isinstance(rec, dict) and rec.get("sentAt"):
+            out[str(name)] = {"sentAt": str(rec["sentAt"]), "job": str(rec.get("job") or ""), "count": int(rec.get("count") or 1)}
+    return out
+
+
+def note_print(folder, sheet, job):
+    """시트를 프린터로 보냈다고 적는다 (보드의 `인쇄` 버튼) -> 그 시트의 기록. 다른 키는 그대로 둔다."""
+    if not folder or not os.path.isdir(folder):
+        raise ValueError("주문 폴더를 못 찾았어요.")
+    path = os.path.join(folder, BOARD_FILE)
+    with _BOARD_LOCK:
+        doc = board_state(folder)
+        prints = doc.get("prints") if isinstance(doc.get("prints"), dict) else {}
+        old = prints.get(sheet) if isinstance(prints.get(sheet), dict) else {}
+        prints[sheet] = {"sentAt": datetime.datetime.now().replace(microsecond=0).isoformat(), "job": str(job),
+                         "count": int(old.get("count") or 0) + 1}
+        doc["prints"] = prints
+        doc["version"] = 1
+        _board_write(folder, path, doc)
+    return prints[sheet]
 
 
 def art_index(art_dir=ART_DIR):

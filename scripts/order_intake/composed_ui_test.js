@@ -742,6 +742,28 @@ p=Rows(); p.feed(sys.stdin.read()); print(json.dumps({'tags':p.tags,'cells':p.ce
   page = draw(board.rowsIn);
   check('고른 것이 없으면 내보내기 버튼이 꺼진다', /data-pdfgo="1" disabled/.test(page));
   check('주문 선택(받기·라벨)은 PDF 칸의 체크를 세지 않는다', boardScript.includes('input:checked:not([data-pdffile])'));
+  // 인쇄 버튼 — PDF 가 있는 시트만 · 누르면 용지를 한 번 더 묻는다 · 보낸 시각
+  check('서버가 인쇄 설정을 알려 주기 전에는 인쇄 버튼이 없다', !page.includes('data-pdfprint'));
+  vm.runInContext('PDF.print = {ready: true, printer: "EPSON_X", summary: "A4 · Glossy · Best"}; PDF.material = "White <Matte>"', board);
+  page = draw(board.rowsIn);
+  check('인쇄 버튼: PDF 가 있는 시트에만 (없음·낡음에는 없다) + 설정 요약',
+    (page.match(/data-pdfprint="/g) || []).length === 1 && />인쇄<\/button>/.test(page) && page.includes('인쇄 설정: A4 · Glossy · Best') &&
+    page.includes('Acrobat 없이 바로 인쇄 — EPSON_X · A4 · Glossy · Best'));
+  vm.runInContext('PDF.ask = pdfFiles[2].file', board);
+  page = draw(board.rowsIn);
+  check('누르면 바로 안 나가고 용지를 묻는다 (재질 이름 · 보내기 · 취소)',
+    page.includes('<b>White &lt;Matte&gt;</b> 용지를 넣었나요?') && page.includes('data-pdfprintgo="20261201_100000_&lt;b&gt;.ai"') &&
+    page.includes('data-pdfprintno="1"') && !/data-pdfprint="/.test(page));
+  vm.runInContext('PDF.ask = ""; PDF.material = ""; pdfFiles[2].printAt = "12-03 10:20"', board);
+  page = draw(board.rowsIn);
+  check('보낸 시트는 보낸 시각 + 다시 인쇄', page.includes('>다시 인쇄</button>') && page.includes('보냄 12-03 10:20'));
+  vm.runInContext('PDF.ask = pdfFiles[2].file', board);
+  check('재질을 모르면 용지 이름 없이 묻는다', draw(board.rowsIn).includes('<span class="ask">용지를 넣었나요?</span>'));
+  vm.runInContext('PDF.ask = ""; PDF.print = {ready: false, reason: "프린터(EPSON_X)를 못 찾았어요"}', board);
+  page = draw(board.rowsIn);
+  check('프린터·설정이 없으면 버튼이 꺼지고 이유가 뜬다', /disabled title="프린터\(EPSON_X\)를 못 찾았어요">인쇄</.test(page) && !page.includes('인쇄 설정:'));
+  check('인쇄는 /api/print 로 보낸다 (시트 하나씩)', boardScript.includes('api("/api/print", {name: PDF.name, file: pg.dataset.pdfprintgo})'));
+  vm.runInContext('PDF.print = null; PDF.ask = ""', board);
   vm.runInContext('PDF.name = ""; PDF.files = null', board);
   console.log('\n' + passed + '/' + passed + ' 통과 ✅');
 }

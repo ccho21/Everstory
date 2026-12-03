@@ -41,6 +41,7 @@ def _load_sibling(name):
 
 intake = _load_sibling("intake")
 composed = _load_sibling("composed_preview")   # '구성' 화면 (Composed 미리보기) — composed_preview.py
+sheet_print = _load_sibling("sheet_print")     # 시트 PDF 를 프린터로 바로 (PDF 칸의 '인쇄') — sheet_print.py
 
 TOKEN = secrets.token_urlsafe(16)   # 다른 로컬 페이지가 이 서버를 두드리지 못하게
 
@@ -565,7 +566,7 @@ def acrobat_app():
 def sheet_files(folder):
     """03_output 의 .ai 시트 — 최근 것부터. pdf = "" 없음 / "ok" 있음 / "stale" .ai 가 더 새로움 (다시 내보낼 것)."""
     out_dir = os.path.join(folder, "03_output")
-    rows = []
+    rows, prints = [], composed.board_prints(folder)
     for n in intake._listdir(out_dir):
         if not n.lower().endswith(".ai"):
             continue
@@ -580,7 +581,8 @@ def sheet_files(folder):
             pdf_at = os.path.getmtime(pdf)
             state = "ok" if pdf_at >= at else "stale"
         rows.append({"file": n, "at": time.strftime("%m-%d %H:%M", time.localtime(at)), "mtime": at, "pdf": state, "pdfMtime": pdf_at,
-                     "pdfAt": time.strftime("%m-%d %H:%M", time.localtime(pdf_at)) if pdf_at else ""})
+                     "pdfAt": time.strftime("%m-%d %H:%M", time.localtime(pdf_at)) if pdf_at else "",
+                     "printAt": prints[n]["sentAt"][5:16].replace("T", " ") if n in prints else ""})
     rows.sort(key=lambda r: (-r["mtime"], r["file"]))
     return rows
 
@@ -654,6 +656,97 @@ def act_pdf_open(body):
         return 400, {"error": "아직 PDF 가 없어요."}
     open_pdf(pdf)
     return 200, {"ok": True}
+
+
+PRINT_REPEAT_SEC = 10.0     # 같은 시트를 연달아 누르면 한 번만 보낸다 (용지 두 장이 나가지 않게)
+PRINTER_CHECK_SEC = 30.0    # 프린터가 등록돼 있는지 다시 보는 간격 (시트 목록은 3초마다 읽는다)
+_LAST_PRINT = {}            # 시트 경로 -> 보낸 시각
+_PRINTER_SEEN = {"name": "", "ok": False, "at": 0.0}
+_PRINT_LOCK = threading.Lock()
+
+
+def _printer_ok(printer):
+    now = time.time()
+    with _PRINT_LOCK:
+        if _PRINTER_SEEN["name"] == printer and now - _PRINTER_SEEN["at"] < PRINTER_CHECK_SEC:
+            return _PRINTER_SEEN["ok"]
+    ok = sheet_print.printer_ready(printer)
+    with _PRINT_LOCK:
+        _PRINTER_SEEN.update(name=printer, ok=ok, at=now)
+    return ok
+
+
+def print_info():
+    """PDF 칸의 '인쇄' 버튼이 쓸 수 있는지 + 어떤 설정으로 나가는지 (sheet_print.py 가 손 인쇄 작업에서 읽어 둔 것)."""
+    profile = sheet_print.load()
+    if not profile:
+        return {"ready": False, "reason": "인쇄 설정이 없어요 — Acrobat 으로 한 번 인쇄한 뒤 sheet_print.py --capture"}
+    if not DRY_LAUNCH_DIR and not _printer_ok(profile["printer"]):
+        return {"ready": False, "reason": "프린터(%s)를 못 찾았어요" % profile["printer"]}
+    return {"ready": True, "printer": profile["printer"], "summary": sheet_print.summary_text(profile)}
+
+
+def order_material(folder):
+    """주문의 재질 (어떤 용지를 넣을지 알려 주는 용도 — 인쇄 설정은 재질과 상관없이 하나다).
+
+    장마다 재질이 다른 주문은 "A 또는 B" (어느 시트가 어느 장인지는 파일 이름으로 알 수 없다 — 시트 머리말에 적혀 있다).
+    매니페스트가 없거나 재질을 못 읽으면 빈 칸.
+    """
+    try:
+        with open(os.path.join(folder, "_order.json"), "r", encoding="utf-8") as f:
+            manifest = json.load(f)
+        job = manifest.get("job") or {}
+        if job.get("material"):
+            return str(job["material"])
+        mats = []
+        for unit in intake.job_units(manifest):
+            if unit.get("material") and unit["material"] not in mats:
+                mats.append(str(unit["material"]))
+    except (OSError, ValueError, AttributeError, TypeError, KeyError):
+        return ""
+    return " 또는 ".join(mats)
+
+
+def act_print(body):
+    """PDF 칸의 '인쇄' — 그 시트의 PDF 를 프린터로 바로 보낸다 (Acrobat 인쇄 창 없이, 손으로 고르던 설정 그대로)."""
+    out_dir, files = _sheet_paths(str(body.get("name") or ""), [body.get("file")])
+    if not files:
+        return 400, {"error": "시트를 못 찾았어요."}
+    folder = os.path.dirname(out_dir)
+    state = [r["pdf"] for r in sheet_files(folder) if r["file"] == files[0]][0]
+    if state == "":
+        return 400, {"error": "아직 PDF 가 없어요 — 먼저 PDF 로 내보내세요."}
+    if state == "stale":
+        return 400, {"error": "PDF 가 낡았어요 (.ai 를 그 뒤에 다시 저장) — 다시 내보낸 뒤 인쇄하세요."}
+    profile = sheet_print.load()
+    info = print_info()
+    if not profile or not info["ready"]:
+        return 400, {"error": info.get("reason") or "인쇄 설정이 없어요."}
+    pdf = os.path.join(out_dir, files[0][:-3] + ".pdf")
+    now = time.time()
+    with _PRINT_LOCK:
+        if now - _LAST_PRINT.get(pdf, 0.0) < PRINT_REPEAT_SEC:
+            return 400, {"error": "방금 보냈어요 — 같은 시트를 또 뽑으려면 잠깐 뒤에 다시 누르세요."}
+        _LAST_PRINT[pdf] = now
+    if DRY_LAUNCH_DIR:
+        # 개발용 (--dry-launch) — 프린터로 보내지 않고 보낼 명령만 남긴다.
+        os.makedirs(DRY_LAUNCH_DIR, exist_ok=True)
+        with open(os.path.join(DRY_LAUNCH_DIR, "print_%d.json" % int(now * 1000)), "w", encoding="utf-8") as f:
+            json.dump({"print": sheet_print.lp_command(profile, pdf, os.path.basename(pdf))}, f, ensure_ascii=False, indent=1)
+        job = "dry-launch"
+    else:
+        try:
+            job = sheet_print.send(profile, pdf)
+        except ValueError as e:
+            with _PRINT_LOCK:
+                _LAST_PRINT.pop(pdf, None)
+            return 400, {"error": str(e)}
+    try:
+        composed.note_print(folder, files[0], job)
+    except ValueError:
+        pass          # 인쇄는 이미 나갔다 — 기록을 못 적은 것으로 실패라고 하지 않는다
+    STATE.emit("%s — %s 프린터로 보냄 (%s)." % (body.get("name"), files[0], info["summary"]))
+    return 200, {"ok": True, "job": job, "summary": info["summary"]}
 
 
 def act_composed_make(body):
@@ -794,6 +887,7 @@ PAGE = """<!doctype html>
   .pdfbox .t { color:var(--mut); }
   .pdfbox .ok { color:var(--done); }
   .pdfbox .stale { color:var(--new); font-weight:600; }
+  .pdfbox .ask { color:var(--new); font-weight:600; }
   .pdfbar { display:flex; gap:8px; align-items:center; font-size:12.5px; color:var(--mut); }
   #fresh { margin:0 24px 12px; padding:9px 14px; border-radius:10px; background:var(--newbg); color:var(--new);
            font-size:13.5px; font-weight:600; display:flex; gap:10px; align-items:center; }
@@ -879,7 +973,7 @@ function chk(r, mark, label, next) {
 }
 function render(rows) {
   // 달라진 것이 없으면 다시 그리지 않는다 — 0.6초마다 표를 갈아 끼우면 누르는 순간 버튼이 바뀌어 클릭이 빠지고 글자 선택이 풀린다.
-  const sig = JSON.stringify([rows, showClosed, PDF.name, PDF.files, [...PDF.sel], PDF.busy]);
+  const sig = JSON.stringify([rows, showClosed, PDF.name, PDF.files, [...PDF.sel], PDF.busy, PDF.ask, PDF.print, PDF.material]);
   if (sig === drawn) return;
   drawn = sig;
   const keep = new Set(checked());
@@ -908,21 +1002,33 @@ function render(rows) {
 }
 let lastRows = [];
 // 인쇄용 PDF — 행의 PDF 버튼을 누르면 그 주문의 시트 목록이 행 아래에 펼쳐진다 (최근 것부터).
-const PDF = {name: "", files: null, sel: new Set(), busy: false, timer: 0, before: {}, busyAt: 0};
+// print = 서버가 알려 주는 인쇄 설정 ({ready, printer, summary} | {ready:false, reason}) · ask = '용지 넣었나요' 를 묻는 중인 시트.
+const PDF = {name: "", files: null, sel: new Set(), busy: false, timer: 0, before: {}, busyAt: 0, print: null, material: "", ask: ""};
 const PDF_WAIT_MS = 600000;      // 서버가 기다리는 시간과 같다
 const stampOf = f => (f.match(/^\d{8}_\d{6}/) || [""])[0];
+function printBit(f) {
+  // 인쇄 = Acrobat 인쇄 창 없이 바로 (손으로 고르던 설정 그대로). 용지가 아까우니 한 번 더 묻는다.
+  const p = PDF.print;
+  if (!p) return "";
+  if (!p.ready) return ` <button class="mini" disabled title="${esc(p.reason || "")}">인쇄</button>`;
+  if (PDF.ask === f.file) return ` <span class="ask">${PDF.material ? `<b>${esc(PDF.material)}</b> 용지를` : "용지를"} 넣었나요?</span>
+    <button class="mini" data-pdfprintgo="${esc(f.file)}">프린터로 보내기</button> <button class="mini" data-pdfprintno="1">취소</button>`;
+  return ` <button class="mini" data-pdfprint="${esc(f.file)}" title="Acrobat 없이 바로 인쇄 — ${esc(p.printer)} · ${esc(p.summary)}">${f.printAt ? "다시 인쇄" : "인쇄"}</button>` +
+    (f.printAt ? ` <span class="t">보냄 ${esc(f.printAt)}</span>` : "");
+}
 function pdfRow() {
   const fs = PDF.files;
   const body = !fs ? "시트 목록을 읽는 중…" : (!fs.length ? "03_output 에 .ai 시트가 없어요." :
     fs.map(f => `<label><input type="checkbox" data-pdffile="${esc(f.file)}" ${PDF.sel.has(f.file) ? "checked" : ""}>
       <span class="f">${esc(f.file)}</span><span class="t">${esc(f.at)}</span>
-      ${f.pdf === "ok" ? `<span class="ok">PDF ${esc(f.pdfAt)}</span> <button class="mini" data-pdfopen="${esc(f.file)}">열기</button>`
+      ${f.pdf === "ok" ? `<span class="ok">PDF ${esc(f.pdfAt)}</span> <button class="mini" data-pdfopen="${esc(f.file)}">열기</button>` + printBit(f)
         : (f.pdf === "stale" ? `<span class="stale" title=".ai 를 PDF 뒤에 다시 저장했어요 — 다시 내보내세요">PDF 낡음 ${esc(f.pdfAt)}</span>` : `<span class="t">PDF 없음</span>`)}</label>`).join(""));
   return `<tr class="pdf"><td colspan="${COLS}"><b>인쇄용 PDF</b> — Illustrator 에서 다듬고 <b>저장한</b> 시트를 고르세요 (칼선 레이어만 끄고 같은 폴더에 저장).
     <div class="pdfbox">${body}</div>
     <div class="pdfbar"><button class="mini" data-pdfgo="1" ${PDF.sel.size && !PDF.busy ? "" : "disabled"}>고른 ${PDF.sel.size}개 PDF 로 내보내기</button>
       <button class="mini" data-pdf="${esc(PDF.name)}">닫기</button>
-      <span>${PDF.busy ? "Illustrator 가 저장하는 중 — 다 되면 Acrobat 으로 열려요." : ""}</span></div></td></tr>`;
+      <span>${PDF.busy ? "Illustrator 가 저장하는 중 — 다 되면 Acrobat 으로 열려요."
+        : (PDF.print && PDF.print.ready ? "인쇄 설정: " + esc(PDF.print.summary) : "")}</span></div></td></tr>`;
 }
 async function pdfLoad(first) {
   const name = PDF.name;
@@ -930,6 +1036,8 @@ async function pdfLoad(first) {
   const r = await api("/api/sheets", null, {name});
   if (PDF.name !== name) return;
   PDF.files = r.files || [];
+  PDF.print = r.print || null;
+  PDF.material = r.material || "";
   if (first && PDF.files.length) {
     // 처음에는 가장 최근에 만든 시트 묶음(같은 시각 머리말 — sheet01·sheet02 …)을 골라 둔다.
     const top = stampOf(PDF.files[0].file);
@@ -944,8 +1052,8 @@ async function pdfLoad(first) {
 }
 function pdfToggle(name) {
   clearInterval(PDF.timer);
-  if (PDF.name === name) { PDF.name = ""; PDF.files = null; PDF.sel = new Set(); PDF.busy = false; render(lastRows); return; }
-  Object.assign(PDF, {name, files: null, sel: new Set(), busy: false});
+  if (PDF.name === name) { PDF.name = ""; PDF.files = null; PDF.sel = new Set(); PDF.busy = false; PDF.ask = ""; render(lastRows); return; }
+  Object.assign(PDF, {name, files: null, sel: new Set(), busy: false, ask: "", print: null, material: ""});
   render(lastRows);
   pdfLoad(true);
   PDF.timer = setInterval(() => pdfLoad(false), 3000);     // 저장이 끝나면 'PDF 있음' 으로 바뀐다
@@ -969,6 +1077,19 @@ $("#rows").onclick = async e => {
   if (pb) { pdfToggle(pb.dataset.pdf); return; }
   const po = e.target.closest("button[data-pdfopen]");
   if (po) { const r = await api("/api/pdfopen", {name: PDF.name, file: po.dataset.pdfopen}); if (r.error) say(r.error); return; }
+  const pp = e.target.closest("button[data-pdfprint]");
+  if (pp) { e.preventDefault(); PDF.ask = pp.dataset.pdfprint; render(lastRows); return; }
+  if (e.target.closest("button[data-pdfprintno]")) { e.preventDefault(); PDF.ask = ""; render(lastRows); return; }
+  const pg = e.target.closest("button[data-pdfprintgo]");
+  if (pg) {
+    e.preventDefault();
+    PDF.ask = "";
+    render(lastRows);
+    const r = await api("/api/print", {name: PDF.name, file: pg.dataset.pdfprintgo});
+    say(r.error || "프린터로 보냈어요 — " + (r.summary || ""));
+    pdfLoad(false);
+    return;
+  }
   if (e.target.closest("button[data-pdfgo]")) {
     const r = await api("/api/pdf", {name: PDF.name, files: [...PDF.sel]});
     if (r.error) { say(r.error); return; }
@@ -1187,7 +1308,8 @@ class Handler(BaseHTTPRequestHandler):
             if not self._auth():
                 return self._send(403, json.dumps({"error": "forbidden"}))
             folder = find_folder(self._q1("name"))
-            return self._json(200, {"files": sheet_files(folder) if folder else []})
+            return self._json(200, {"files": sheet_files(folder) if folder else [], "print": print_info(),
+                                    "material": order_material(folder) if folder else ""})
         if route == "/api/state":
             if not self._auth():
                 return self._send(403, json.dumps({"error": "forbidden"}))
@@ -1236,6 +1358,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(*act_pdf(body))
         elif route == "/api/pdfopen":
             return self._json(*act_pdf_open(body))
+        elif route == "/api/print":
+            return self._json(*act_print(body))
         elif route == "/api/seen":
             with STATE.lock:
                 STATE.fresh = []

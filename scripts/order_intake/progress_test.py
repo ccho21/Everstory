@@ -10,6 +10,7 @@
 """
 
 import importlib.util
+import json
 import os
 import shutil
 import sys
@@ -343,6 +344,91 @@ try:
         chk("스크립트 파일이 있다", os.path.isfile(webui.PDF_JSX))
     finally:
         webui.launch_illustrator, webui.open_pdf, webui.threading.Thread = real_launch, real_open, real_thread
+        webui.STATE.rows = []
+
+    print("\n══ 시트 인쇄 — PDF 를 프린터로 바로 (Acrobat 인쇄 창 없이) ══")
+    sp, sent = webui.sheet_print, []
+    prof = {"version": 1, "printer": "TESTPRN", "summary": {"paper": "A4", "mediaType": "Glossy", "quality": "Best"},
+            "options": {"media": "A4", "EPIJ_Medi": "92"}}
+    real_sp = (sp.load, sp.send, sp.printer_ready, webui.DRY_LAUNCH_DIR)
+    sp.load = lambda path=None: prof
+    sp.send = lambda profile, pdf, title=None, hold=False: (sent.append((profile["printer"], pdf)) or "TESTPRN-7")
+    sp.printer_ready = lambda printer: printer == "TESTPRN"
+    webui.DRY_LAUNCH_DIR = ""
+    webui._PRINTER_SEEN.update(name="", ok=False, at=0.0)
+    webui._LAST_PRINT.clear()
+    webui.STATE.rows = [{"name": "#PDF", "folderPath": pd}]
+    ok_ai, stale_ai, none_ai = "20261203_090000_COMPOSED_sheet01.ai", "20261201_100000_COMPOSED_sheet01.ai", "20261203_090000_COMPOSED_sheet02.ai"
+    try:
+        chk("설정이 있고 프린터가 있으면 쓸 수 있다 (요약 = 용지 · 종류 · 품질)",
+            webui.print_info() == {"ready": True, "printer": "TESTPRN", "summary": "A4 · Glossy · Best"}, webui.print_info())
+        webui.composed.mark_board(pd, "cut", True)
+        code, out = webui.act_print({"name": "#PDF", "file": ok_ai})
+        chk("인쇄: 그 시트의 PDF 를 설정대로 프린터로", code == 200 and out["job"] == "TESTPRN-7" and sent == [("TESTPRN", new_pdf)], (code, out, sent))
+        rec = webui.composed.board_prints(pd).get(ok_ai) or {}
+        chk("보낸 것을 주문 폴더에 적는다 (시각 · 작업 · 횟수) — 다른 체크는 그대로",
+            rec.get("job") == "TESTPRN-7" and rec.get("count") == 1 and rec.get("sentAt") and webui.composed.board_marks(pd)["cut"] != "", rec)
+        row = [r for r in webui.sheet_files(pd) if r["file"] == ok_ai][0]
+        chk("시트 목록에 보낸 시각이 실린다 · 안 보낸 시트는 빈 칸",
+            len(row["printAt"]) == 11 and [r for r in webui.sheet_files(pd) if r["file"] == none_ai][0]["printAt"] == "", row["printAt"])
+        chk("연달아 누르면 한 번만 나간다", webui.act_print({"name": "#PDF", "file": ok_ai})[0] == 400 and len(sent) == 1)
+        webui._LAST_PRINT.clear()
+        chk("잠깐 뒤 다시 누르면 또 나가고 횟수가 는다", webui.act_print({"name": "#PDF", "file": ok_ai})[0] == 200 and len(sent) == 2
+            and webui.composed.board_prints(pd)[ok_ai]["count"] == 2)
+        code, out = webui.act_print({"name": "#PDF", "file": stale_ai})
+        chk("낡은 PDF 는 안 보낸다 (다시 내보내라고 알림)", code == 400 and "낡았" in out["error"] and len(sent) == 2, out)
+        code, out = webui.act_print({"name": "#PDF", "file": none_ai})
+        chk("PDF 가 없는 시트는 안 보낸다", code == 400 and "PDF 가 없" in out["error"] and len(sent) == 2, out)
+        chk("그 폴더에 없는 파일·경로 조각·모르는 주문은 거절",
+            webui.act_print({"name": "#PDF", "file": "../../x.ai"})[0] == 400 and webui.act_print({"name": "#PDF", "file": "없는.ai"})[0] == 400
+            and webui.act_print({"name": "#없음", "file": ok_ai})[0] == 400 and len(sent) == 2)
+
+        def boom(profile, pdf, title=None, hold=False):
+            raise ValueError("프린터로 못 보냈어요: 꺼져 있음")
+        webui._LAST_PRINT.clear()
+        sp.send = boom
+        code, out = webui.act_print({"name": "#PDF", "file": ok_ai})
+        chk("lp 가 실패하면 이유를 알리고 적지 않는다", code == 400 and "꺼져 있음" in out["error"] and webui.composed.board_prints(pd)[ok_ai]["count"] == 2, out)
+        sp.send = lambda profile, pdf, title=None, hold=False: (sent.append((profile["printer"], pdf)) or "TESTPRN-8")
+        chk("실패한 뒤에는 바로 다시 누를 수 있다", webui.act_print({"name": "#PDF", "file": ok_ai})[0] == 200 and len(sent) == 3)
+
+        webui._LAST_PRINT.clear()
+        webui._PRINTER_SEEN.update(name="", ok=False, at=0.0)
+        sp.printer_ready = lambda printer: False
+        chk("프린터가 등록돼 있지 않으면 버튼이 꺼지고 보내지 않는다",
+            webui.print_info()["ready"] is False and "TESTPRN" in webui.print_info()["reason"]
+            and webui.act_print({"name": "#PDF", "file": ok_ai})[0] == 400 and len(sent) == 3)
+        sp.load = lambda path=None: None
+        chk("설정이 없으면 버튼이 꺼지고 보내지 않는다 (추측해서 보내지 않는다)",
+            webui.print_info()["ready"] is False and webui.act_print({"name": "#PDF", "file": ok_ai})[0] == 400 and len(sent) == 3)
+
+        sp.load = lambda path=None: prof
+        webui.DRY_LAUNCH_DIR = os.path.join(root, "dry")
+        webui._LAST_PRINT.clear()
+        code, out = webui.act_print({"name": "#PDF", "file": ok_ai})
+        dry = [n for n in os.listdir(webui.DRY_LAUNCH_DIR) if n.startswith("print_")]
+        with open(os.path.join(webui.DRY_LAUNCH_DIR, dry[0]), encoding="utf-8") as f:
+            cmd = json.load(f)["print"]
+        chk("개발용 --dry-launch: 프린터로 안 보내고 보낼 명령만 남긴다",
+            code == 200 and len(sent) == 3 and cmd[:3] == ["lp", "-d", "TESTPRN"] and cmd[-1] == new_pdf and "media=A4" in cmd, cmd[:6])
+
+        chk("재질: 매니페스트가 없으면 빈 칸", webui.order_material(pd) == "")
+        with open(os.path.join(pd, "_order.json"), "w", encoding="utf-8") as f:
+            json.dump({"job": {"material": "White Matte"}}, f)
+        chk("재질: 주문의 재질 (어떤 용지를 넣을지)", webui.order_material(pd) == "White Matte")
+        with open(os.path.join(pd, "_order.json"), "w", encoding="utf-8") as f:
+            json.dump({"job": {"material": None}}, f)
+        chk("재질: 못 읽으면 빈 칸", webui.order_material(pd) == "")
+        real_units = webui.intake.job_units
+        webui.intake.job_units = lambda manifest: [{"material": "Translucent"}, {"material": "White Matte"}, {"material": "Translucent"}, {"material": None}]
+        try:
+            chk("재질: 장마다 다르면 'A 또는 B'", webui.order_material(pd) == "Translucent 또는 White Matte", webui.order_material(pd))
+        finally:
+            webui.intake.job_units = real_units
+    finally:
+        sp.load, sp.send, sp.printer_ready, webui.DRY_LAUNCH_DIR = real_sp
+        webui._LAST_PRINT.clear()
+        webui._PRINTER_SEEN.update(name="", ok=False, at=0.0)
         webui.STATE.rows = []
 
 finally:
