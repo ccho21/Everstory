@@ -44,7 +44,12 @@ NAME_STYLE_KEYS = ("retro", "bubble")                              # COMPOSED_NA
 RIBBON_KEYS = ("merry",)                                           # COMPOSED_RIBBONS (리본 띠, 2026-11-27)
 COPIES_MAX = 24                                                    # COMPOSED_COPIES_MAX (사진별 장수 상한)
 # 이 서버가 받는 값 — 화면은 이 목록에 있는 기능만 보여 준다 (예전 서버가 배치 선택·크기·이름 스타일·장수·작은 이름·리본 띠를 조용히 버리지 않게).
-FEATURES = ("layouts", "sizes", "nameStyles", "counts", "smallName", "ribbon")
+PER_SHEET = 6                                                      # COMPOSED_PER_SHEET
+MANUAL_PHOTOS_MAX = 80                                             # COMPOSED_MANUAL_PHOTOS_MAX (자리 직접 넘기기)
+MANUAL_DECOS_MAX = 24                                              # COMPOSED_MANUAL_DECOS_MAX
+MANUAL_MM_MAX = 400.0                                              # 시트(142×175mm)보다 넉넉한 좌표 상한
+BUBBLE_SIZES_MM = (22, 19)                                         # COMPOSED_BUBBLE_SIZES_MM
+FEATURES = ("layouts", "sizes", "nameStyles", "counts", "smallName", "ribbon", "manual")
 
 # 이름 글자·데코 미리보기 그림 (라이브러리 그룹을 투명 PNG 로 뽑은 것 — templates/art_preview/README.md).
 ART_DIR = os.path.normpath(os.path.join(HERE, "..", "..", "templates", "art_preview"))
@@ -523,6 +528,7 @@ def build_launch(projects_dir, body):
     sizes = _size_ranges(body.get("sizeRanges"), picked)
     copies = _max_copies(body.get("maxCopies"), picked)
     layouts = _layouts(body.get("layouts"), len(picked))
+    manual = _manual(body.get("manual"), picked)
     expect = {"sheets": [], "stickers": [], "sigs": []}
     raw_expect = body.get("expect") or {}
     if isinstance(raw_expect, dict):
@@ -562,6 +568,9 @@ def build_launch(projects_dir, body):
         composed["maxCopies"] = copies
     if layouts is not None:
         composed["layouts"] = layouts
+    # 자리 직접 넘기기 (2026-12-03) — 있으면 range.jsx 가 배치를 다시 계산하지 않고 이 자리에 그린다. 없으면 보내지 않는다 = 예전 방식.
+    if manual is not None:
+        composed["manual"] = manual
     # 이름 스타일 (range.jsx COMPOSED_NAME_STYLES 키). 없으면 보내지 않는다 = retro.
     style = body.get("nameStyle")
     if style is not None:
@@ -652,6 +661,98 @@ def _layouts(raw, most):
         if isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed <= SHUFFLE_MAX:
             raise ValueError("섞기 번호가 이상해요 (%s): %s" % (where, seed))
         out.append({"style": style, "namePos": pos, "mirror": mirror, "seed": seed})
+    return out
+
+
+def _manual_box(raw, where):
+    """자리 한 칸 {x, y, w, h} (mm) → 숫자만 남긴 dict. 값은 **그대로** 넘긴다 (반올림하면 보드가 계산한 지문과 어긋난다)."""
+    if not isinstance(raw, dict):
+        raise ValueError("넘길 자리 값이 이상해요 (%s)." % where)
+    out = {}
+    for k in ("x", "y", "w", "h"):
+        v = raw.get(k)
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or abs(v) > MANUAL_MM_MAX:
+            raise ValueError("넘길 자리 값이 이상해요 (%s · %s)." % (where, k))
+        out[k] = v
+    if out["w"] <= 0 or out["h"] <= 0:
+        raise ValueError("넘길 자리 크기가 0 이하예요 (%s)." % where)
+    return out
+
+
+def _manual(raw, picked):
+    """시트마다 넘길 자리 → 정리된 목록 (없으면 None = 예전 방식). 이상하면 ValueError.
+
+    range.jsx _composedLaunchOptions · _composedManualRes 와 같은 규칙의 **모양 검사**: 시트마다 사진 1~PER_SHEET 장
+    (고른 사진 안에서, 두 시트에 겹치지 않게, 고른 사진은 모두 어느 시트엔가) · 스티커마다 사진 번호·사다리 인치·자리 ·
+    데코 이름·자리 · 이름 자리. 간격·시트 밖·데코가 그 스타일 것인지는 실제 칼선 비율을 아는 range.jsx 가 본다.
+    """
+    if raw is None:
+        return None
+    if not isinstance(raw, list) or not raw or len(raw) > len(picked):
+        raise ValueError("넘길 자리 값이 이상해요.")
+    out, seen = [], set()
+    for si, sh in enumerate(raw):
+        where = "시트 %d" % (si + 1)
+        if not isinstance(sh, dict):
+            raise ValueError("넘길 자리 값이 이상해요 (%s)." % where)
+        bases = sh.get("bases")
+        if not isinstance(bases, list) or not 1 <= len(bases) <= PER_SHEET:
+            raise ValueError("시트 한 장의 사진은 1~%d장이에요 (%s)." % (PER_SHEET, where))
+        names = []
+        for b in bases:
+            key = nfc(str(b))
+            if key not in picked:
+                raise ValueError("고르지 않은 사진이 시트에 들어 있어요 (%s): %s" % (where, key))
+            if key in seen:
+                raise ValueError("같은 사진이 두 번 들어 있어요: %s" % key)
+            seen.add(key)
+            names.append(key)
+        main = sh.get("main", 0)
+        if isinstance(main, bool) or not isinstance(main, int) or not 0 <= main < len(names):
+            raise ValueError("메인 사진 번호가 이상해요 (%s)." % where)
+        photos = sh.get("photos")
+        if not isinstance(photos, list) or not 1 <= len(photos) <= MANUAL_PHOTOS_MAX:
+            raise ValueError("스티커가 없거나 너무 많아요 (%s)." % where)
+        ph = []
+        for i, e in enumerate(photos):
+            w2 = "%s 스티커 %d" % (where, i + 1)
+            box = _manual_box(e, w2)
+            p, inch, rot = e.get("p"), e.get("inch"), e.get("rot")
+            if isinstance(p, bool) or not isinstance(p, int) or not 0 <= p < len(names):
+                raise ValueError("사진 번호가 이상해요 (%s)." % w2)
+            if isinstance(inch, bool) or not isinstance(inch, (int, float)) or inch not in GRADES_IN:
+                raise ValueError("크기가 사다리에 없어요 (%s): %s" % (w2, inch))
+            if rot is not None and (isinstance(rot, bool) or not isinstance(rot, (int, float)) or rot != 0):
+                raise ValueError("기울인 자리는 아직 못 만들어요 (%s)." % w2)
+            box.update({"p": p, "inch": inch})
+            ph.append(box)
+        decos = sh.get("decos") or []
+        if not isinstance(decos, list) or len(decos) > MANUAL_DECOS_MAX:
+            raise ValueError("데코 값이 이상해요 (%s)." % where)
+        dc = []
+        for i, e in enumerate(decos):
+            w2 = "%s 데코 %d" % (where, i + 1)
+            box = _manual_box(e, w2)
+            name, bubble = e.get("deco"), e.get("bubble", False)
+            if not isinstance(name, str) or not DECO_NAME_RE.fullmatch(name):
+                raise ValueError("데코 이름이 이상해요 (%s)." % w2)
+            if not isinstance(bubble, bool):
+                raise ValueError("데코 값이 이상해요 (%s)." % w2)
+            box.update({"deco": name, "bubble": bubble})
+            if bubble:
+                size = e.get("sizeMm")
+                if isinstance(size, bool) or not isinstance(size, (int, float)) or size not in BUBBLE_SIZES_MM:
+                    raise ValueError("말풍선 크기가 이상해요 (%s): %s" % (w2, size))
+                box["sizeMm"] = size
+            dc.append(box)
+        sheet = {"bases": names, "main": main, "photos": ph, "decos": dc, "name": None, "name2": None}
+        for k, label in (("name", "이름"), ("name2", "작은 이름")):
+            if sh.get(k) is not None:
+                sheet[k] = _manual_box(sh.get(k), "%s %s" % (where, label))
+        out.append(sheet)
+    missing = [b for b in picked if b not in seen]
+    if missing:
+        raise ValueError("고른 사진이 어느 시트에도 없어요: %s" % missing[0])
     return out
 
 

@@ -264,6 +264,10 @@
   var COMPOSED_RIBBON_RADIUS_MM = 0;       // 흰 판 모서리 (0 = 각진 사각 — 오프셋하면 둥글어진다)
   var COMPOSED_CUT_REL_MIN = 0.2;          // 칼선 캐시 relW/relH 가 이보다 작으면 손상으로 본다
   var COMPOSED_FIT_TOL_MM = 0.05;          // 출력 검사: 실제 칼선 박스 = 계획 셀 허용 오차
+  // 자리 직접 넘기기 (2026-12-03, 마스터 보드 P0) — 주문 보드가 스티커마다 자리·크기를 넘기면 엔진을 다시 돌리지 않고 그대로 그린다.
+  var COMPOSED_MANUAL_SIZE_TOL_MM = 0.3;   // 받은 셀 ↔ 실제 칼선으로 다시 잰 셀. 이 안이면 받은 셀 그대로 (칼선을 셀 안에 맞춘다)
+  var COMPOSED_MANUAL_PHOTOS_MAX = 80;     // 시트 한 장의 사진 스티커 상한 (이상한 요청을 끊는다)
+  var COMPOSED_MANUAL_DECOS_MAX = 24;
 
   // ── 헤더 · 칼선 여백 (mixed.jsx 와 동일) ────────────────────
   var MATERIAL_OPTIONS = ["White Matte", "Translucent", "Silver", "Gold"];
@@ -3174,6 +3178,248 @@
     return res;
   }
 
+  // ══ 자리 직접 넘기기 (2026-12-03, 마스터 보드 P0) ═══════════════════════════════
+  // 주문 보드가 스티커마다 자리·크기를 넘기면 엔진(_packComposed)을 다시 돌리지 않고 그 자리에 그린다 — 미리보기에서
+  // 손으로 옮긴 판도 같은 길로 온다. 보드에서 스위치를 켰을 때만 탄다 (끄면 예전 길 그대로).
+  // 판(시트 한 장, mm — body 안쪽 좌상단 원점 · y 아래로 · 사진 박스 = 셀 = 칼선 박스 + 2×rim):
+  //   { photos: [{ p (시트 안 사진 번호), inch, x, y, w, h }], decos: [{ deco, bubble, sizeMm, x, y, w, h }],
+  //     name: { x, y, w, h } | null, name2: 〃 }
+
+  function _composedManualMm(pt) {
+    return Math.round(pt / MM_TO_PT * 10000) / 10000;
+  }
+
+  function _composedManualBox(b) {
+    return { x: _composedManualMm(b.x), y: _composedManualMm(b.y), w: _composedManualMm(b.w), h: _composedManualMm(b.h) };
+  }
+
+  // 배치 결과(res — 엔진이 만들었거나 미리보기에서 손본 것) → 넘길 판. 순서는 res 그대로 (배치 지문이 순서를 본다).
+  function _composedManualSheet(res) {
+    var out = { photos: [], decos: [], name: null, name2: null }, i, a, b, d;
+    for (i = 0; i < res.placed.length; i++) {
+      a = res.placed[i];
+      b = _composedManualBox(a);
+      out.photos.push({ p: a.photo, inch: a.inch, x: b.x, y: b.y, w: b.w, h: b.h });
+    }
+    for (i = 0; i < res.decos.length; i++) {
+      a = res.decos[i];
+      b = _composedManualBox(a);
+      d = { deco: a.payload.deco, bubble: !!a.payload.bubble, x: b.x, y: b.y, w: b.w, h: b.h };
+      if (a.payload.bubble) d.sizeMm = a.payload.sizeMm;
+      out.decos.push(d);
+    }
+    if (res.nameBox) out.name = _composedManualBox(res.nameBox);
+    if (res.name2Box) out.name2 = _composedManualBox(res.name2Box);
+    return out;
+  }
+
+  // 받은 박스(mm) → pt 박스. 값이 이상하면 null.
+  function _composedManualPt(b) {
+    if (!b || typeof b.x !== "number" || typeof b.y !== "number" || typeof b.w !== "number" || typeof b.h !== "number") return null;
+    if (!isFinite(b.x + b.y + b.w + b.h) || !(b.w > 0) || !(b.h > 0)) return null;
+    return { x: b.x * MM_TO_PT, y: b.y * MM_TO_PT, w: b.w * MM_TO_PT, h: b.h * MM_TO_PT };
+  }
+
+  function _composedManualHas(list, name) {
+    for (var i = 0; list && i < list.length; i++) if (list[i] === name) return true;
+    return false;
+  }
+
+  // 받은 판 → _packComposed 와 같은 모양의 결과 (그리기·출력 검사·완료 창이 그대로 쓴다). 엔진 규칙 중 **자리와 무관한 것만**
+  // 다시 본다: 사다리 인치 · 셀 = 실제 칼선 비율로 잰 크기 · 데코는 그 이름 스타일의 모양·크기 · 이름 크기 · 시트 안 · 간격.
+  // 장수 계획·종류별 크기 범위는 보지 않는다 (손으로 고친 판이라 계획이 없다).
+  // 셀 크기가 실제 칼선과 COMPOSED_MANUAL_SIZE_TOL_MM 안에서 다르면(칼선 캐시 없이 실루엣으로 어림한 미리보기) 받은 셀을
+  // 그대로 쓰고 칼선을 그 안에 맞춘다 (res.approx). 더 다르면 가운데는 그대로 두고 실제 크기로 (res.resized — 간격 검사는 그대로).
+  // extras = _composedPackExtras 결과 (hero · name2 · rimPt · nameStyle · decoPad · layout).
+  function _composedManualRes(sheet, pairsArg, mainIndex, binW, binH, gap, extras) {
+    if (!pairsArg || pairsArg.length < 1 || pairsArg.length > COMPOSED_PER_SHEET) {
+      throw new Error("Composed 시트 한 장의 사진은 1~" + COMPOSED_PER_SHEET + "장입니다 (지금 " + (pairsArg ? pairsArg.length : 0) + "장).");
+    }
+    if (!(mainIndex >= 0) || mainIndex >= pairsArg.length) throw new Error("메인 사진 index 가 범위를 벗어났습니다: " + mainIndex);
+    if (!(binW > 0) || !(binH > 0) || !(gap >= 0) || !isFinite(binW + binH + gap)) throw new Error("유효하지 않은 시트 영역 또는 간격");
+    if (!sheet || !(sheet.photos instanceof Array) || sheet.photos.length < 1) throw new Error("넘겨받은 자리에 사진이 없습니다");
+    if (sheet.photos.length > COMPOSED_MANUAL_PHOTOS_MAX) throw new Error("넘겨받은 사진 스티커가 너무 많습니다: " + sheet.photos.length + "장");
+    if (!extras) extras = {};
+    var nameStyle = _nameStyle(extras.nameStyle);
+    if (!nameStyle) throw new Error("알 수 없는 이름 스타일: " + extras.nameStyle);
+    var layout = _composedLayoutSpec(extras.layout);
+    if (!layout) throw new Error("배치 선택 값이 이상합니다 (스타일·이름 위치·좌우 바꿈·섞기 번호)");
+    var start = new Date().getTime(), rimPt = (extras.rimPt > 0) ? extras.rimPt : 0, rimMm = rimPt / MM_TO_PT;
+    var tol = COMPOSED_MANUAL_SIZE_TOL_MM * MM_TO_PT, eps = 0.01 * MM_TO_PT;
+    var placed = [], decos = [], counts = [], types = [], ranges = [], gradeCounts = [], evList = [], resized = [];
+    var area = 0, approx = 0, bubbleCount = 0, i, g, k, e, box, pair, aspect, grade, cell, cw, ch, dw, dh, fitTol, ok;
+    for (i = 0; i < pairsArg.length; i++) {
+      counts.push(0);
+      types.push(pairsArg[i].shotType || COMPOSED_TYPE_NONE);
+      ranges.push(null);
+    }
+    for (g = 0; g < COMPOSED_GRADES_IN.length; g++) gradeCounts.push(0);
+    for (i = 0; i < sheet.photos.length; i++) {
+      e = sheet.photos[i];
+      if (!e || typeof e.p !== "number" || e.p !== Math.floor(e.p) || e.p < 0 || e.p >= pairsArg.length) {
+        throw new Error("넘겨받은 자리 " + (i + 1) + "번째: 사진 번호가 이상합니다");
+      }
+      pair = pairsArg[e.p];
+      if (e.rot !== undefined && e.rot !== null && e.rot !== 0) throw new Error("기울인 자리는 아직 그리지 못합니다: " + pair.base);
+      grade = -1;
+      for (g = 0; g < COMPOSED_GRADES_IN.length; g++) if (COMPOSED_GRADES_IN[g] === e.inch) grade = g;
+      if (grade < 0) throw new Error("사다리에 없는 인치: " + pair.base + " " + e.inch);
+      box = _composedManualPt(e);
+      if (!box) throw new Error("자리 값이 이상합니다: " + pair.base);
+      aspect = pair.cutAspect > 0 ? pair.cutAspect : pair.aspect;
+      if (!(aspect > 0) || !isFinite(aspect)) throw new Error("사진 비율을 알 수 없습니다: " + pair.base);
+      cell = _composedCell(aspect, e.inch, rimMm);
+      cw = cell.w * MM_TO_PT;
+      ch = cell.h * MM_TO_PT;
+      dw = Math.abs(cw - box.w);
+      dh = Math.abs(ch - box.h);
+      fitTol = 0;
+      if (dw > tol || dh > tol) {
+        box = { x: box.x + (box.w - cw) / 2, y: box.y + (box.h - ch) / 2, w: cw, h: ch };
+        resized.push(pair.base + " " + e.inch + "\"");
+      } else if (dw > eps || dh > eps) {
+        approx++;
+        fitTol = dw + dh;
+      }
+      if (!(box.w > 2 * rimPt) || !(box.h > 2 * rimPt)) throw new Error("칼선 여백이 자리보다 큽니다: " + pair.base);
+      placed.push({ x: box.x, y: box.y, w: box.w, h: box.h, payload: pair, photo: e.p, grade: grade, inch: e.inch,
+                    artW: box.w - 2 * rimPt, artH: box.h - 2 * rimPt, extra: false, rotated: false, fitTol: fitTol });
+      counts[e.p]++;
+      gradeCounts[grade]++;
+      area += box.w * box.h;
+      evList.push({ kind: "photo", photo: e.p, extra: false, x: box.x / MM_TO_PT, y: box.y / MM_TO_PT, w: box.w / MM_TO_PT,
+                    h: box.h / MM_TO_PT, artW: (box.w - 2 * rimPt) / MM_TO_PT, artH: (box.h - 2 * rimPt) / MM_TO_PT });
+    }
+    // 데코 — 그 이름 스타일 라이브러리에 있는 모양만, 박스 크기는 스타일 표 그대로 (다른 크기는 그리기가 비율을 못 맞춘다).
+    var hasHero = !!(extras.hero && extras.hero.w > 0 && extras.hero.h > 0);
+    var sheetDecos = (sheet.decos instanceof Array) ? sheet.decos : [];
+    if (sheetDecos.length > COMPOSED_MANUAL_DECOS_MAX) throw new Error("넘겨받은 데코가 너무 많습니다: " + sheetDecos.length + "개");
+    if (sheetDecos.length > 0 && !hasHero) throw new Error("스티커 이름이 없는 시트에는 데코를 넣지 않습니다");
+    var decoPad = (hasHero && extras.decoPad > 0) ? extras.decoPad : 0, padMm = decoPad / MM_TO_PT;
+    var sizes = _composedDecoSizes(nameStyle, padMm), asp, isBubble;
+    for (i = 0; i < sheetDecos.length; i++) {
+      e = sheetDecos[i];
+      box = _composedManualPt(e);
+      if (!e || typeof e.deco !== "string" || !box) throw new Error("데코 자리 값이 이상합니다 (" + (i + 1) + "번째)");
+      isBubble = (e.bubble === true);
+      ok = false;
+      if (isBubble) {
+        if (!_composedManualHas(nameStyle.bubbleOrder, e.deco)) throw new Error("이름 스타일 " + nameStyle.label + " 에 없는 말풍선: " + e.deco);
+        asp = nameStyle.bubbleAspect ? nameStyle.bubbleAspect[e.deco] : 0;
+        if (!(asp > 0) || !isFinite(asp)) throw new Error("말풍선 '" + e.deco + "' 의 그림 비율이 표에 없습니다 (" + nameStyle.key + ")");
+        for (k = 0; k < COMPOSED_BUBBLE_SIZES_MM.length; k++) if (COMPOSED_BUBBLE_SIZES_MM[k] === e.sizeMm) ok = true;
+        if (!ok) throw new Error("말풍선 크기가 표에 없습니다: " + e.deco + " " + e.sizeMm);
+        cw = ((asp >= 1 ? e.sizeMm : e.sizeMm * asp) + 2 * padMm) * MM_TO_PT;
+        ch = ((asp >= 1 ? e.sizeMm / asp : e.sizeMm) + 2 * padMm) * MM_TO_PT;
+        if (Math.abs(cw - box.w) > eps || Math.abs(ch - box.h) > eps) throw new Error("말풍선 박스 크기가 표와 다릅니다: " + e.deco);
+        bubbleCount++;
+        decos.push({ x: box.x, y: box.y, w: box.w, h: box.h,
+                     payload: { base: "__DECO_" + (decos.length + 1) + "__", isDeco: true, bubble: true, sizeMm: e.sizeMm,
+                                deco: e.deco, style: nameStyle.key, pad: decoPad } });
+      } else {
+        if (!_composedManualHas(nameStyle.decoOrder, e.deco)) throw new Error("이름 스타일 " + nameStyle.label + " 에 없는 데코: " + e.deco);
+        for (k = 0; k < sizes.length; k++) {
+          if (Math.abs(sizes[k] * MM_TO_PT - box.w) <= eps && Math.abs(sizes[k] * MM_TO_PT - box.h) <= eps) ok = true;
+        }
+        if (!ok) throw new Error("데코 박스 크기가 표와 다릅니다: " + e.deco);
+        decos.push({ x: box.x, y: box.y, w: box.w, h: box.h,
+                     payload: { base: "__DECO_" + (decos.length + 1) + "__", isDeco: true, deco: e.deco, style: nameStyle.key, pad: decoPad } });
+      }
+      evList.push({ kind: isBubble ? "bubble" : "deco", x: box.x / MM_TO_PT, y: box.y / MM_TO_PT, w: box.w / MM_TO_PT, h: box.h / MM_TO_PT });
+    }
+    // 이름 — 크기는 이름 스펙이 정한다 (양쪽이 같은 함수로 만든다). 다르면 미리보기가 다른 이름·스타일을 본 것이다.
+    var nameBox = null, name2Box = null, name2 = null;
+    if (sheet.name) {
+      if (!hasHero) throw new Error("스티커 이름이 없는데 이름 자리가 넘어왔습니다");
+      nameBox = _composedManualPt(sheet.name);
+      if (!nameBox) throw new Error("이름 자리 값이 이상합니다");
+      if (Math.abs(nameBox.w - extras.hero.w) > eps || Math.abs(nameBox.h - extras.hero.h) > eps) {
+        throw new Error("이름 크기가 미리보기와 다릅니다 — 보드에서 미리보기를 새로 고친 뒤 다시 만드세요");
+      }
+      evList.push({ kind: "name", x: nameBox.x / MM_TO_PT, y: nameBox.y / MM_TO_PT, w: nameBox.w / MM_TO_PT, h: nameBox.h / MM_TO_PT });
+    }
+    if (hasHero && extras.name2 && extras.name2.w > 0 && extras.name2.h > 0) name2 = extras.name2;
+    if (sheet.name2) {
+      if (!name2) throw new Error("작은 이름이 없는 시트인데 작은 이름 자리가 넘어왔습니다");
+      name2Box = _composedManualPt(sheet.name2);
+      if (!name2Box) throw new Error("작은 이름 자리 값이 이상합니다");
+      if (Math.abs(name2Box.w - name2.w) > eps || Math.abs(name2Box.h - name2.h) > eps) {
+        throw new Error("작은 이름 크기가 미리보기와 다릅니다 — 보드에서 미리보기를 새로 고친 뒤 다시 만드세요");
+      }
+      evList.push({ kind: "name2", x: name2Box.x / MM_TO_PT, y: name2Box.y / MM_TO_PT, w: name2Box.w / MM_TO_PT, h: name2Box.h / MM_TO_PT });
+    }
+    var ev = _composedEvaluate({ placed: evList, W: binW / MM_TO_PT, H: binH / MM_TO_PT, gap: gap / MM_TO_PT });
+    var res = { placed: placed, decos: decos, nameBox: nameBox, counts: counts, area: area, rimPt: rimPt,
+                fill: area / (binW * binH), extras: 0, missing: [], skipped: [],
+                gradeCounts: gradeCounts, types: types, windows: null, ranges: ranges, evaluation: ev, ops: 0,
+                runs: 0, spreadCount: 0, layout: layout, nameStyle: nameStyle.key,
+                namePad: (hasHero && extras.hero.pad > 0) ? extras.hero.pad : 0,
+                decoStart: 0, bubbleStart: 0, bubbles: bubbleCount,
+                name2Box: name2Box, name2Pad: (name2 && name2.pad > 0) ? name2.pad : 0,
+                name2Spec: (name2 && name2.spec) ? name2.spec : null,
+                name2Missing: !!(name2 && !name2Box),
+                mainIndex: mainIndex, method: "manual", manual: true, resized: resized, approx: approx,
+                ms: new Date().getTime() - start };
+    var error = _composedManualValidate(res, binW, binH, gap);
+    if (error) throw new Error("넘겨받은 자리 검증 실패: " + error);
+    res.sig = _composedLayoutSig(res);
+    return res;
+  }
+
+  // 받은 판 검사 — 시트 안 · 박스끼리 간격 (엔진 판의 _composedValidate 와 같은 간격 규칙, 계획 대조는 없다).
+  // 반환 "" 또는 이유 한 줄. 주문 보드도 같은 함수로 손본 판을 본다 (간격이 모자라면 만들기를 막는다).
+  function _composedManualValidate(res, binW, binH, gap) {
+    var eps = 0.001 * MM_TO_PT, boxes = [], i, j, a, ba, bb, sepX, sepY;
+    for (i = 0; i < res.placed.length; i++) {
+      a = res.placed[i];
+      if (!isFinite(a.x) || !isFinite(a.y) || !(a.w > 0) || !(a.h > 0)) return "비정상 박스: " + a.payload.base;
+      if (a.x < -eps || a.y < -eps || a.x + a.w > binW + eps || a.y + a.h > binH + eps) return "박스가 시트 영역을 벗어남: " + a.payload.base + " " + a.inch + "\"";
+      boxes.push({ x: a.x, y: a.y, w: a.w, h: a.h, name: a.payload.base + " " + a.inch + "\"" });
+    }
+    for (i = 0; i < res.decos.length; i++) {
+      a = res.decos[i];
+      if (a.x < -eps || a.y < -eps || a.x + a.w > binW + eps || a.y + a.h > binH + eps) return "데코가 시트 영역을 벗어남: " + a.payload.deco;
+      boxes.push({ x: a.x, y: a.y, w: a.w, h: a.h, name: "데코 " + a.payload.deco });
+    }
+    if (res.nameBox) {
+      a = res.nameBox;
+      if (a.x < -eps || a.y < -eps || a.x + a.w > binW + eps || a.y + a.h > binH + eps) return "이름이 시트 영역을 벗어남";
+      boxes.push({ x: a.x, y: a.y, w: a.w, h: a.h, name: "이름" });
+    }
+    if (res.name2Box) {
+      a = res.name2Box;
+      if (a.x < -eps || a.y < -eps || a.x + a.w > binW + eps || a.y + a.h > binH + eps) return "작은 이름이 시트 영역을 벗어남";
+      boxes.push({ x: a.x, y: a.y, w: a.w, h: a.h, name: "작은 이름" });
+    }
+    for (i = 0; i < boxes.length; i++) {
+      for (j = 0; j < i; j++) {
+        ba = boxes[i];
+        bb = boxes[j];
+        sepX = ba.x + ba.w + gap <= bb.x + eps || bb.x + bb.w + gap <= ba.x + eps;
+        sepY = ba.y + ba.h + gap <= bb.y + eps || bb.y + bb.h + gap <= ba.y + eps;
+        if (!sepX && !sepY) return "박스 간격 " + (gap / MM_TO_PT) + "mm 미만: " + ba.name + " / " + bb.name;
+      }
+    }
+    return "";
+  }
+
+  // 받은 판들 → 시트 계획 (_composedDeal 과 같은 모양 [{ photos: [선택 index…], main: 선택 index }]).
+  // manual = _composedLaunchOptions 가 정리한 [{ pairs, main (시트 안 번호), sheet }].
+  function _composedManualPlan(manual, layoutPairs) {
+    var plan = [], s, i, j, idx, photos;
+    for (s = 0; s < manual.length; s++) {
+      photos = [];
+      for (i = 0; i < manual[s].pairs.length; i++) {
+        idx = -1;
+        for (j = 0; j < layoutPairs.length; j++) if (layoutPairs[j] === manual[s].pairs[i]) idx = j;
+        if (idx < 0) throw new Error("넘겨받은 시트 " + (s + 1) + " 의 사진이 고른 사진 안에 없습니다");
+        photos.push(idx);
+      }
+      plan.push({ photos: photos, main: photos[manual[s].main] });
+    }
+    return plan;
+  }
+
   function _rangeAreaLabel(range) {
     var sizes = RANGE_SIZES_MM[range], parts = [];
     for (var i = 0; i < sizes.length; i++) parts.push(_inchStr(sizes[i]) + "²");
@@ -3638,7 +3884,8 @@
         var cut = _rangeReadBounds(r.cut.geometricBounds);
         if (r.emb.hidden || r.cut.hidden) throw new Error("사진 또는 칼선이 숨겨져 있습니다");
         var cell = _rangeCutCell(r, inset);
-        if (Math.abs(cut.w - cell.w) > sizeTol || Math.abs(cut.h - cell.h) > sizeTol) {
+        var fitTol = sizeTol + ((r.placement.fitTol > 0) ? r.placement.fitTol : 0);   // 받은 판의 어림 셀 (엔진 판은 0)
+        if (Math.abs(cut.w - cell.w) > fitTol || Math.abs(cut.h - cell.h) > fitTol) {
           throw new Error("실제 칼선 크기가 계획과 다릅니다 (" + (cut.w / MM_TO_PT).toFixed(2) + "×" + (cut.h / MM_TO_PT).toFixed(2) +
             " vs " + (cell.w / MM_TO_PT).toFixed(2) + "×" + (cell.h / MM_TO_PT).toFixed(2) + "mm)");
         }
@@ -3722,7 +3969,10 @@
       }
       // ② 배치 (순수 계산 — Adobe API 없음)
       var t0 = new Date().getTime();
-      packResult = _packComposed(sheetPairs, mainIndex, ctx.binW, ctx.binH, gapPt, packExtras);
+      // 주문 보드가 자리를 넘겼으면(스위치 켬) 엔진을 다시 돌리지 않고 그 자리 그대로 — _composedManualRes.
+      var manualSheet = (options.manual && sIdx < options.manual.length) ? options.manual[sIdx].sheet : null;
+      if (manualSheet) packResult = _composedManualRes(manualSheet, sheetPairs, mainIndex, ctx.binW, ctx.binH, gapPt, packExtras);
+      else packResult = _packComposed(sheetPairs, mainIndex, ctx.binW, ctx.binH, gapPt, packExtras);
       packMs = new Date().getTime() - t0;
       ctx.drawn = true;
       // ③ 사진
@@ -4194,7 +4444,7 @@
         if (pr.gradeCounts[i] > 0) ladder.push(COMPOSED_GRADES_IN[i] + "\"×" + pr.gradeCounts[i]);
       }
       msg += "\n── 시트 " + (s + 1) + "/" + plan.length + " · 사진 " + sp.length + "장 · 메인 " + sp[out.mainIndex].base + "\n" +
-        "배치: " + (pr.layout ? _composedLayoutLabel(pr.layout) : "기본") + "\n" +
+        "배치: " + (pr.layout ? _composedLayoutLabel(pr.layout) : "기본") + (pr.manual ? " · 주문 보드가 넘긴 자리 그대로" : "") + "\n" +
         "생성 스티커 " + out.records.length + "장 (계획 " + pr.placed.length + " = 사다리 " + (pr.placed.length - pr.extras) +
         " + 빈틈 추가 " + pr.extras + ") · 디자인 " + out.drawnDesigns + "개\n" +
         "    사다리: " + ladder.join(" · ") + "\n" +
@@ -4202,6 +4452,10 @@
         "%) · 같은 사진 최소 거리 " + (pr.evaluation.minDup > 900 ? "-" : pr.evaluation.minDup.toFixed(0) + "mm") +
         " · 가장 큰 빈 곳 " + pr.evaluation.hole + "mm · 배치 " + out.packMs + "ms\n" +
         "    사진별:\n      " + parts.join("\n      ") + "\n";
+      if (pr.manual && pr.approx > 0) msg += "    칼선 크기를 어림한 스티커 " + pr.approx + "장 — 받은 칸 안에 맞춤 (차이 " + COMPOSED_MANUAL_SIZE_TOL_MM + "mm 이하)\n";
+      if (pr.manual && pr.resized.length > 0) {
+        msg += "    ⚠ 실제 칼선 크기가 미리보기와 달라 실제 크기로 그린 스티커 (가운데는 그대로): " + pr.resized.join(", ") + "\n";
+      }
       if (pr.missing.length > 0) msg += "    ⚠ 자리가 없어 못 넣은 슬롯: " + pr.missing.join(", ") + "\n";
       if (pr.skipped && pr.skipped.length > 0) msg += "    빈자리가 없어(또는 같은 사진 바로 옆뿐이라) 뺀 채움 조각: " + pr.skipped.join(", ") + "\n";
       if (out.nameSpec) {
@@ -4382,7 +4636,8 @@
     // 시트 나누기 — 종류가 정해진 뒤라야 큰 사진을 시트마다 고르게 나눌 수 있다.
     var maxIns = [];
     for (i = 0; i < layoutPairs.length; i++) maxIns.push(_composedPairMaxIn(layoutPairs[i]));
-    var plan = _composedDeal(maxIns, mainIndex);
+    // 주문 보드가 자리를 넘겼으면 시트 나눔도 보드가 정한 그대로 (받은 판의 사진 목록).
+    var plan = options.manual ? _composedManualPlan(options.manual, layoutPairs) : _composedDeal(maxIns, mainIndex);
     var padXPt = BODY_PADDING_X_MM * MM_TO_PT, padYPt = BODY_PADDING_Y_MM * MM_TO_PT;
     // Composed 는 칼선 여백 = 흰 테두리. 셀 = 사진 + 2×rim 이라 사진 크기(등급 인치)는 안 줄어든다.
     var gapPt = GAP_DEFAULT_MM * MM_TO_PT, cutMarginPt = _composedRimMm(options) * MM_TO_PT;
@@ -4512,7 +4767,7 @@
   // 반환 { options } 또는 { error }.
   function _composedLaunchOptions(cfg, pairsArg) {
     var byKey = {}, sel = [], shot = {}, i, p, key, t, mainBase = "", cut = null, material = null, layouts = null, ls;
-    var sizes = {}, rng, copies = {}, capN;
+    var sizes = {}, rng, copies = {}, capN, manual = null, ms, mb, j, picked = {}, onSheet = {};
     if (!cfg || !cfg.bases || !cfg.bases.length) return { error: "미리보기에서 고른 사진이 없습니다." };
     for (i = 0; i < pairsArg.length; i++) byKey["$" + _nfcHangul(pairsArg[i].base)] = pairsArg[i];
     for (i = 0; i < cfg.bases.length; i++) {
@@ -4598,6 +4853,34 @@
         layouts.push(ls);
       }
     }
+    // 자리 직접 넘기기 (2026-12-03) — 시트마다 사진 목록 + 스티커 자리. 있으면 엔진을 다시 돌리지 않는다 (_composedManualRes).
+    // 모양이 이상하면 만들지 않는다. 자리 값 자체는 시트를 만들 때 실제 칼선 비율과 함께 본다.
+    if (cfg.manual !== undefined && cfg.manual !== null) {
+      if (!(cfg.manual instanceof Array) || cfg.manual.length < 1) return { error: "넘겨받은 자리 값이 이상합니다." };
+      for (i = 0; i < sel.length; i++) picked["$" + sel[i].base] = true;
+      manual = [];
+      for (i = 0; i < cfg.manual.length; i++) {
+        ms = cfg.manual[i];
+        if (!ms || !(ms.bases instanceof Array) || ms.bases.length < 1 || ms.bases.length > COMPOSED_PER_SHEET ||
+            !(ms.photos instanceof Array)) {
+          return { error: "넘겨받은 자리 값이 이상합니다 (시트 " + (i + 1) + ") — 보드에서 미리보기를 새로 고친 뒤 다시 만드세요." };
+        }
+        mb = [];
+        for (j = 0; j < ms.bases.length; j++) {
+          p = byKey["$" + _nfcHangul(String(ms.bases[j]))];
+          if (!p || !picked["$" + p.base]) return { error: "넘겨받은 시트 " + (i + 1) + " 의 사진이 고른 사진 안에 없습니다: " + ms.bases[j] };
+          if (onSheet["$" + p.base]) return { error: "같은 사진이 두 번 들어 있습니다: " + p.base };
+          onSheet["$" + p.base] = true;
+          mb.push(p);
+        }
+        j = 0;
+        if (typeof ms.main === "number" && ms.main >= 0 && ms.main < mb.length && Math.floor(ms.main) === ms.main) j = ms.main;
+        manual.push({ pairs: mb, main: j, sheet: ms });
+      }
+      for (i = 0; i < sel.length; i++) {
+        if (!onSheet["$" + sel[i].base]) return { error: "고른 사진이 어느 시트에도 없습니다: " + sel[i].base + " — 보드에서 미리보기를 새로 고친 뒤 다시 만드세요." };
+      }
+    }
     return { options: {
       nameText: _trim(cfg.nameText),
       mainBase: mainBase,
@@ -4616,6 +4899,7 @@
       sizeRanges: sizes,
       maxCopies: copies,
       layouts: layouts,
+      manual: manual,
       preview: cfg.expect || null
     } };
   }

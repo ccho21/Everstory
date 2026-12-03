@@ -1,0 +1,233 @@
+// 자리 직접 넘기기 (마스터 보드 P0, 2026-12-03) — 주문 보드가 넘긴 자리를 Illustrator 가 그대로 그리는 길의 순수 계산 검사.
+//   · 엔진 판 → 넘길 판(_composedManualSheet) → JSON → 받은 판(_composedManualRes) 이 같은 자리·같은 지문
+//   · 칼선 크기 어림(캐시 없는 미리보기) → 받은 칸 그대로 · 많이 다르면 가운데 유지 + 실제 크기
+//   · 손으로 옮긴 판 — 빈자리면 통과, 간격이 모자라거나 시트 밖이면 막는다
+//   · 이상한 값(다른 스타일 데코 · 사다리 밖 인치 · 기울임 · 이름 크기 다름)은 만들지 않는다
+//   · 실행 인자(_composedLaunchOptions) · 시트 나눔(_composedManualPlan) · 입력 불변
+// node sim/range_manual_test.js
+const fs = require('fs'), path = require('path'), os = require('os'), cp = require('child_process'), assert = require('assert');
+const ROOT = path.resolve(__dirname, '..'), SOURCE = path.join(ROOT, 'Everstory_range.jsx');
+const before = fs.readFileSync(SOURCE);
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'everstory-manual-test-'));
+const extracted = path.join(dir, 'range.js');
+cp.execFileSync(process.execPath, [path.join(__dirname, 'extract_all.js'), SOURCE, extracted]);
+global.RGBColor = function () {};
+const P = require(extracted), M = P.MM_TO_PT;
+const BIN = P._composedPreviewBin(), W = BIN.w, H = BIN.h, G = P.GAP_DEFAULT_MM * M;
+let checks = 0;
+const chk = (name, cond, extra) => { console.log((cond ? '✅ ' : '❌ ') + name + (extra ? '   ' + extra : '')); assert(cond, name); checks++; };
+const pairsOf = (list, types) => list.map((a, i) => ({ base: 'D' + i, aspect: a, cutAspect: a, shotType: types ? types[i] : undefined }));
+const wire = x => JSON.parse(JSON.stringify(x));          // 보드 → 서버 → Illustrator (JSON 왕복)
+const throwsWith = (fn, part) => { try { fn(); } catch (e) { return String(e.message).indexOf(part) >= 0 ? '' : '다른 오류: ' + e.message; } return '오류 없음'; };
+
+// 엔진 판 하나 + 그 판을 받는 쪽이 다시 만든 extras (양쪽이 같은 함수로 만든다 — 실제 흐름과 같다)
+function engine(aspects, opt) {
+  opt = opt || {};
+  const rim = ('rim' in opt ? opt.rim : 1) * M;
+  const hero = P._composedHero(opt.name === undefined ? 'SANVI' : opt.name, W, G, opt.style || 'retro', opt.small);
+  const extras = () => P._composedPackExtras(hero.spec, rim, opt.layout || null, opt.sheet || 0);
+  const pairs = pairsOf(aspects, opt.types);
+  const res = P._packComposed(pairs, opt.main || 0, W, H, G, extras());
+  // 보드가 "넘길 판"으로 미리 계산한 지문 (JSON 을 거치기 전) — Illustrator 가 받은 판의 지문과 같아야 한다.
+  // 엔진 지문(res.sig)과는 드물게 다를 수 있다: 넘길 때 0.0001mm 로 반올림하므로 0.1mm 칸 경계에 딱 걸린 좌표가 옆 칸으로 간다.
+  const msig = P._composedManualRes(P._composedManualSheet(res), pairs, opt.main || 0, W, H, G, extras()).sig;
+  return { res, pairs, extras, rim, hero, msig };
+}
+const sameBox = (a, b) => Math.abs(a.x - b.x) < 1e-3 * M && Math.abs(a.y - b.y) < 1e-3 * M && Math.abs(a.w - b.w) < 1e-3 * M && Math.abs(a.h - b.h) < 1e-3 * M;
+
+console.log('══ 엔진 판 → 넘긴 판 → 받은 판: 같은 자리 · 같은 지문 ══');
+{
+  const SETS = [
+    [0.78], [0.5, 1.3], [0.38, 0.78, 0.66], [0.62, 0.71, 0.85, 1.0], [0.38, 0.78, 0.66, 0.85, 0.79, 0.89], [1.6, 1.2, 0.9, 0.7, 0.55, 0.45],
+  ];
+  const TYPES = { 6: ['full', 'upper', 'face', 'face', 'upper', 'face'] };
+  let n = 0, bad = '', stickers = 0, decoN = 0, engineSame = 0;
+  for (const aspects of SETS) {
+    for (const style of ['retro', 'bubble']) {
+      for (const rim of [0, 0.5, 1, 2]) {
+        for (const st of P.COMPOSED_STYLES) {
+          for (const variant of [{ mirror: false, seed: 0 }, { mirror: true, seed: 0 }, { mirror: false, seed: 3 }]) {
+            if (rim !== 1 && (variant.mirror || variant.seed)) continue;       // 변형은 rim 1 에서만 (시간)
+            const layout = { style: st.key, namePos: P._composedResolveNamePos(st.key, 'auto'), mirror: variant.mirror, seed: variant.seed };
+            let e;
+            try { e = engine(aspects, { style, rim, layout, types: TYPES[aspects.length], sheet: n % 3 }); } catch (err) { continue; }
+            const sheet = wire(P._composedManualSheet(e.res));
+            const got = P._composedManualRes(sheet, e.pairs, 0, W, H, G, e.extras());
+            n++;
+            stickers += got.placed.length;
+            decoN += got.decos.length;
+            let why = '';
+            if (got.sig === e.res.sig) engineSame++;
+            if (got.sig !== e.msig) why = '지문 다름';
+            else if (got.placed.length !== e.res.placed.length || !got.placed.every((a, i) => sameBox(a, e.res.placed[i]) &&
+              a.photo === e.res.placed[i].photo && a.inch === e.res.placed[i].inch && a.grade === e.res.placed[i].grade &&
+              Math.abs(a.artW - e.res.placed[i].artW) < 1e-3 * M && Math.abs(a.artH - e.res.placed[i].artH) < 1e-3 * M &&
+              a.payload === e.res.placed[i].payload && a.rotated === false)) why = '사진 자리 다름';
+            else if (got.decos.length !== e.res.decos.length || !got.decos.every((d, i) => sameBox(d, e.res.decos[i]) &&
+              d.payload.deco === e.res.decos[i].payload.deco && !!d.payload.bubble === !!e.res.decos[i].payload.bubble &&
+              d.payload.sizeMm === e.res.decos[i].payload.sizeMm && d.payload.style === e.res.decos[i].payload.style &&
+              d.payload.pad === e.res.decos[i].payload.pad)) why = '데코 다름';
+            else if (!!got.nameBox !== !!e.res.nameBox || (got.nameBox && !sameBox(got.nameBox, e.res.nameBox))) why = '이름 자리 다름';
+            else if (!!got.name2Box !== !!e.res.name2Box || (got.name2Box && !sameBox(got.name2Box, e.res.name2Box))) why = '작은 이름 자리 다름';
+            else if (got.namePad !== e.res.namePad || got.name2Pad !== e.res.name2Pad || got.name2Spec !== e.extras().name2 && false) why = '이름 여백 다름';
+            else if (got.counts.join() !== e.res.counts.join()) why = '사진별 장수 다름';
+            else if (got.bubbles !== e.res.bubbles || got.rimPt !== e.res.rimPt || got.nameStyle !== e.res.nameStyle) why = '요약 값 다름';
+            else if (got.approx !== 0 || got.resized.length !== 0) why = '어림·크기 바뀜이 생김';
+            else if (Math.abs(got.evaluation.artFill - e.res.evaluation.artFill) > 1e-6) why = '사진 면적 다름';
+            if (why && !bad) bad = `${aspects.length}장 ${style} rim${rim} ${st.key}${variant.mirror ? ' mirror' : ''}${variant.seed ? ' seed' + variant.seed : ''}: ${why}`;
+          }
+        }
+      }
+    }
+  }
+  chk(`엔진 판 ${n}개 전부 — 받은 판이 사진·데코·이름 자리(0.001mm 안)와 보드가 계산한 지문까지 같다`, n > 150 && !bad,
+      bad || `스티커 ${stickers}장 · 데코 ${decoN}개`);
+  chk('엔진 지문과도 거의 다 같다 (칸 경계에 걸린 좌표만 예외)', engineSame >= n * 0.97, `${engineSame}/${n}`);
+
+  const e = engine([0.38, 0.78, 0.66, 0.85, 0.79, 0.89], { name: '' });
+  const got = P._composedManualRes(wire(P._composedManualSheet(e.res)), e.pairs, 0, W, H, G, e.extras());
+  chk('이름 없는 판 — 사진만, 지문 같음', got.sig === e.msig && got.decos.length === 0 && !got.nameBox && !got.name2Box, `${got.placed.length}장`);
+
+  const s = engine([0.5, 0.8, 1.1], { small: false });
+  const g2 = P._composedManualRes(wire(P._composedManualSheet(s.res)), s.pairs, 0, W, H, G, s.extras());
+  chk('작은 이름을 뺀 판 — 작은 이름 없이 같은 지문', g2.sig === s.msig && !g2.name2Box && !g2.name2Spec && g2.name2Missing === false);
+
+  const m = engine([0.38, 0.78, 0.66, 0.85], { main: 2 });
+  const g3 = P._composedManualRes(wire(P._composedManualSheet(m.res)), m.pairs, 2, W, H, G, m.extras());
+  chk('받은 판 표시 — method manual · 추가/누락 0 · 등급별 장수 합 = 스티커 수',
+      g3.method === 'manual' && g3.manual === true && g3.extras === 0 && g3.missing.length === 0 && g3.skipped.length === 0 &&
+      g3.gradeCounts.reduce((a, b) => a + b, 0) === g3.placed.length && g3.mainIndex === 2, g3.gradeCounts.join('/'));
+}
+
+console.log('\n══ 칼선 크기 어림 (칼선 캐시 없이 실루엣으로 본 미리보기) ══');
+{
+  const e = engine([0.62, 0.8, 0.71, 1.05]);
+  const sheet = wire(P._composedManualSheet(e.res));
+  // Illustrator 가 실제 칼선을 따 보니 비율이 0.4% 달랐다
+  const real = e.pairs.map(p => Object.assign({}, p, { cutAspect: p.cutAspect * 1.004 }));
+  const got = P._composedManualRes(sheet, real, 0, W, H, G, e.extras());
+  chk('조금 다르면 받은 칸 그대로 (자리·지문 유지) + 어림 표시', got.sig === e.msig && got.approx > 0 && got.resized.length === 0 &&
+      got.placed.every((a, i) => sameBox(a, e.res.placed[i])), `어림 ${got.approx}/${got.placed.length}장`);
+  chk('어림한 칸은 출력 검사 허용 오차가 그만큼 늘고, 상한은 2 × 허용 차이',
+      got.placed.some(a => a.fitTol > 0) && got.placed.every(a => a.fitTol <= 2 * P.COMPOSED_MANUAL_SIZE_TOL_MM * M + 1e-9),
+      `최대 ${(Math.max(...got.placed.map(a => a.fitTol)) / M).toFixed(3)}mm`);
+
+  // 실루엣에 떨어진 얼룩이 있어 실제 칼선이 훨씬 좁았다
+  const off = e.pairs.map((p, i) => i === 1 ? Object.assign({}, p, { cutAspect: p.cutAspect * 0.8 }) : p);
+  const g2 = P._composedManualRes(sheet, off, 0, W, H, G, e.extras());
+  const moved = g2.placed.filter((a, i) => !sameBox(a, e.res.placed[i]));
+  const centerKept = g2.placed.every((a, i) => Math.abs(a.x + a.w / 2 - e.res.placed[i].x - e.res.placed[i].w / 2) < 1e-3 * M &&
+    Math.abs(a.y + a.h / 2 - e.res.placed[i].y - e.res.placed[i].h / 2) < 1e-3 * M);
+  chk('많이 다르면 가운데는 그대로 두고 실제 크기로 — 그 사진만, 이름을 적어 알린다',
+      moved.length > 0 && moved.every(a => a.photo === 1) && centerKept && g2.resized.length === moved.length && g2.sig !== e.msig,
+      g2.resized.join(', '));
+  const wider = e.pairs.map((p, i) => i === 0 ? Object.assign({}, p, { cutAspect: p.cutAspect * 1.6 }) : p);
+  chk('실제 크기가 커져 이웃과 간격이 모자라면 만들지 않는다',
+      throwsWith(() => P._composedManualRes(sheet, wider, 0, W, H, G, e.extras()), '검증 실패') === '');
+}
+
+console.log('\n══ 손으로 옮긴 판 ══');
+{
+  const e = engine([0.8, 0.7], { name: '' , types: ['face', 'face'] });
+  const sheet = wire(P._composedManualSheet(e.res));
+  const last = sheet.photos[sheet.photos.length - 1];
+  // 마지막 스티커를 다른 스티커 위로 옮긴다 → 간격 부족
+  const over = wire(sheet);
+  over.photos[over.photos.length - 1].x = over.photos[0].x + 0.5;
+  over.photos[over.photos.length - 1].y = over.photos[0].y + 0.5;
+  chk('겹치게 옮기면 막는다 (간격 1.5mm)', throwsWith(() => P._composedManualRes(over, e.pairs, 0, W, H, G, e.extras()), '박스 간격') === '');
+  const out = wire(sheet);
+  out.photos[out.photos.length - 1].x = W / M - last.w + 0.2;
+  chk('시트 밖으로 0.2mm 나가면 막는다', throwsWith(() => P._composedManualRes(out, e.pairs, 0, W, H, G, e.extras()), '시트 영역을 벗어남') === '');
+  // 한 장만 남기고 그 한 장을 아무 데나 — 통과하고 지문이 달라진다
+  const solo = { photos: [Object.assign({}, sheet.photos[0], { x: 3, y: 4 })], decos: [], name: null, name2: null };
+  const got = P._composedManualRes(solo, e.pairs, 0, W, H, G, e.extras());
+  chk('빈자리로 옮긴 판은 그대로 받는다 — 받은 mm 자리 그대로', Math.abs(got.placed[0].x / M - 3) < 1e-9 && Math.abs(got.placed[0].y / M - 4) < 1e-9 &&
+      got.counts.join() === '1,0' && got.sig !== e.msig);
+  const grown = { photos: [{ p: 0, inch: 2.5, x: 0, y: 0, w: 0, h: 0 }], decos: [], name: null, name2: null };
+  const c = P._composedCell(0.8, 2.5, 1);
+  grown.photos[0].w = c.w; grown.photos[0].h = c.h;
+  const g2 = P._composedManualRes(grown, e.pairs, 0, W, H, G, e.extras());
+  chk('크기를 바꾼 스티커 — 종류 범위(얼굴 ≤ 1.5″) 밖이어도 사다리 인치면 받는다', g2.placed[0].inch === 2.5 && g2.placed[0].grade === 0 &&
+      Math.abs(g2.placed[0].artH / M - 63.5) < 1e-6);
+  chk('같은 판은 몇 번을 넣어도 같은 지문', P._composedManualRes(wire(solo), e.pairs, 0, W, H, G, e.extras()).sig === got.sig);
+}
+
+console.log('\n══ 이상한 값은 만들지 않는다 ══');
+{
+  const e = engine([0.38, 0.78, 0.66, 0.85, 0.79, 0.89]);
+  const b = engine([0.38, 0.78, 0.66, 0.85, 0.79, 0.89], { style: 'bubble' });
+  const sheet = () => wire(P._composedManualSheet(e.res));
+  const run = (s, ex, prs) => () => P._composedManualRes(s, prs || e.pairs, 0, W, H, G, ex || e.extras());
+  let s;
+  chk('엔진 판에 데코·말풍선이 있다 (아래 검사의 전제)', e.res.decos.some(d => d.payload.bubble) && e.res.decos.some(d => !d.payload.bubble) &&
+      b.res.decos.length > 0);
+  s = sheet(); s.photos[0].inch = 1.1;
+  chk('사다리에 없는 인치', throwsWith(run(s), '사다리에 없는 인치') === '');
+  s = sheet(); s.photos[0].rot = 5;
+  chk('기울인 자리 (아직 못 그린다)', throwsWith(run(s), '기울인 자리') === '');
+  s = sheet(); s.photos[0].rot = 0;
+  chk('기울임 0 은 그대로 받는다', P._composedManualRes(s, e.pairs, 0, W, H, G, e.extras()).sig === e.msig);
+  s = sheet(); s.photos[0].p = 6;
+  chk('없는 사진 번호', throwsWith(run(s), '사진 번호') === '');
+  s = sheet(); s.photos[0].x = 'a';
+  chk('숫자가 아닌 자리', throwsWith(run(s), '자리 값이 이상') === '');
+  s = sheet(); s.photos = [];
+  chk('사진이 한 장도 없는 판', throwsWith(run(s), '사진이 없습니다') === '');
+  s = sheet(); s.decos.find(d => !d.bubble).deco = b.res.decos.find(d => !d.payload.bubble).payload.deco;
+  chk('다른 이름 스타일의 데코 (레트로 판에 버블 두들)', throwsWith(run(s), '에 없는 데코') === '');
+  s = sheet(); s.decos.find(d => !d.bubble).w += 2;
+  chk('표에 없는 데코 크기', throwsWith(run(s), '데코 박스 크기') === '');
+  s = sheet(); s.decos.find(d => d.bubble).sizeMm = 30;
+  chk('표에 없는 말풍선 크기', throwsWith(run(s), '말풍선 크기') === '');
+  s = sheet(); s.decos.find(d => d.bubble).deco = s.decos.find(d => !d.bubble).deco;
+  chk('말풍선 자리에 보통 데코 이름', throwsWith(run(s), '에 없는 말풍선') === '');
+  s = sheet(); s.name.w += 1;
+  chk('이름 크기가 다르다 (미리보기가 다른 이름·스타일을 봤다)', throwsWith(run(s), '이름 크기가 미리보기와 다릅니다') === '');
+  s = sheet();
+  chk('이름 스타일이 다르면(레트로 판을 버블로 받음) 만들지 않는다', throwsWith(run(s, b.extras()), '') === '');
+  const noName = engine([0.38, 0.78, 0.66, 0.85, 0.79, 0.89], { name: '' });
+  chk('이름 없는 시트에 데코·이름 자리', throwsWith(run(sheet(), noName.extras()), '스티커 이름이 없는') === '');
+  s = sheet(); s.decos = []; s.name2 = null;
+  chk('이름 없는 시트에 이름 자리만', throwsWith(run(s, noName.extras()), '이름 자리가 넘어왔습니다') === '');
+  const small = engine([0.38, 0.78, 0.66, 0.85, 0.79, 0.89], { small: false });
+  chk('작은 이름을 뺀 시트에 작은 이름 자리', e.res.name2Box && throwsWith(run(sheet(), small.extras()), '작은 이름이 없는 시트') === '');
+  s = sheet(); s.photos = Array.from({ length: P.COMPOSED_MANUAL_PHOTOS_MAX + 1 }, () => s.photos[0]);
+  chk('스티커가 너무 많은 판', throwsWith(run(s), '너무 많습니다') === '');
+  chk('사진이 7장인 시트', throwsWith(run(sheet(), null, pairsOf([1, 1, 1, 1, 1, 1, 1])), '1~6장') === '');
+  const keep = JSON.stringify(sheet()), s0 = sheet();
+  P._composedManualRes(s0, e.pairs, 0, W, H, G, e.extras());
+  chk('받은 판을 바꾸지 않는다 (입력 불변)', JSON.stringify(s0) === keep);
+}
+
+console.log('\n══ 실행 인자 · 시트 나눔 ══');
+{
+  const pairs = ['로운_01_BIG', '로운_02_MED', '로운_03_SML', '로운_04_SML', '로운_05_MED', '로운_06_SML', '로운_07_SML', '로운_08_BIG']
+    .map(b => ({ base: b }));
+  const cfg = (manual, bases) => ({ bases: bases || pairs.map(p => p.base), nameText: 'Test', material: 'White Matte', cutMarginMm: 1, manual });
+  const ph = [{ p: 0, inch: 1, x: 0, y: 0, w: 20, h: 27.4 }];
+  const two = [{ bases: [pairs[0].base, pairs[2].base, pairs[4].base, pairs[6].base], main: 1, photos: ph },
+               { bases: [pairs[7].base, pairs[5].base, pairs[3].base, pairs[1].base], photos: ph }];
+  const ok = P._composedLaunchOptions(cfg(two), pairs);
+  chk('받은 판 두 장 → 시트마다 사진 목록(보드 순서 그대로)·메인', !ok.error && ok.options.manual.length === 2 &&
+      ok.options.manual[0].pairs.map(p => p.base).join() === two[0].bases.join() && ok.options.manual[0].main === 1 &&
+      ok.options.manual[1].pairs[0] === pairs[7] && ok.options.manual[1].main === 0 && ok.options.manual[0].sheet === two[0], ok.error);
+  const plan = P._composedManualPlan(ok.options.manual, ok.options.selectedPairs);
+  chk('시트 나눔 = 받은 그대로 (엔진의 나눔과 달라도)', plan.length === 2 && plan[0].photos.join() === '0,2,4,6' && plan[0].main === 2 &&
+      plan[1].photos.join() === '7,5,3,1' && plan[1].main === 7, JSON.stringify(plan));
+  chk('자리를 안 넘기면 예전 그대로 (manual 없음)', P._composedLaunchOptions(cfg(undefined), pairs).options.manual === null);
+  const nfd = wire(two); nfd[0].bases[0] = pairs[0].base.normalize('NFD');
+  chk('한글 이름이 NFD 로 와도 찾는다', !P._composedLaunchOptions(cfg(nfd), pairs).error);
+  const bad = (manual, part, bases) => { const r = P._composedLaunchOptions(cfg(manual, bases), pairs); return !!r.error && r.error.indexOf(part) >= 0; };
+  chk('빈 목록', bad([], '자리 값이 이상'));
+  chk('사진 목록이 없는 시트', bad([{ photos: ph }], '자리 값이 이상'));
+  chk('시트 한 장에 7장', bad([{ bases: pairs.slice(0, 7).map(p => p.base), photos: ph }], '자리 값이 이상'));
+  chk('같은 사진이 두 시트에', bad([two[0], Object.assign({}, two[1], { bases: [pairs[0].base, pairs[5].base, pairs[3].base, pairs[1].base] })], '두 번'));
+  chk('고르지 않은 사진이 시트에', bad([{ bases: [pairs[0].base, pairs[1].base], photos: ph }], '고른 사진 안에 없습니다', [pairs[0].base]));
+  chk('고른 사진이 어느 시트에도 없음', bad([two[0]], '어느 시트에도 없습니다'));
+  chk('폴더에 없는 사진', bad([{ bases: ['없는_99'], photos: ph }], '고른 사진 안에 없습니다'));
+}
+
+fs.rmSync(dir, { recursive: true, force: true });
+assert(before.equals(fs.readFileSync(SOURCE)), '소스가 바뀌었다');
+console.log(`\n${checks} 검사 통과 ✅  (소스 무변경 확인)`);

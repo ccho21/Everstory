@@ -188,6 +188,8 @@
         <label for="fMat">재질</label><select id="fMat"></select>
         <label for="fDate">날짜</label><input id="fDate" autocomplete="off" spellcheck="false" placeholder="2026-09-16">
         <label>흰 테두리</label><div class="seg" id="fRim"></div>
+        <label id="fManualLab" hidden>새 방식</label><div class="seg" id="fManual" hidden
+          title="켜면 이 화면에 보이는 자리를 그대로 Illustrator 로 넘겨요 (Illustrator 가 배치를 다시 계산하지 않음). 끄면 예전 방식 그대로"></div>
       </div>
       <p class="hint" id="formHint"></p>
       <p class="hint" id="orderContract" hidden></p>
@@ -329,7 +331,8 @@ let E = null;                 // 배치 엔진 (Everstory_range.jsx 에서 추�
 let leaving = false;
 const S = { folder: "", data: null, pairs: [], main: "", rim: 1, sel: [], results: [], hero: null,
             blockers: [], busy: false, timer: 0, hot: -1,
-            features: [], namePos: "auto", choice: [], geo: null, gen: 0, nameStyle: "", smallName: true, ribbon: "", art: {} };
+            features: [], namePos: "auto", choice: [], geo: null, gen: 0, nameStyle: "", smallName: true, ribbon: "", art: {},
+            manual: false };
 // 배치 고르기는 서버가 그 값을 받을 때만 (예전 서버는 배치 선택을 버린다 — 그러면 미리보기와 다른 시트가 나온다).
 const hasLayouts = () => S.features.indexOf("layouts") >= 0;
 const hasSizes = () => S.features.indexOf("sizes") >= 0;
@@ -341,6 +344,12 @@ const hasSmallName = () => S.features.indexOf("smallName") >= 0;
 const hasRibbon = () => S.features.indexOf("ribbon") >= 0 && !!E && Array.isArray(E.COMPOSED_RIBBONS) && E.COMPOSED_RIBBONS.length > 0 &&
   typeof E._composedRibbonBox === "function";
 const ribbonOn = () => (hasRibbon() && S.ribbon && E._composedRibbon(S.ribbon)) ? S.ribbon : "";
+// 자리 직접 넘기기 (마스터 보드 P0, 2026-12-03) — 서버가 값을 받고 엔진에 받는 함수가 있을 때만 스위치가 보인다. 기본 끔.
+const MANUAL_KEY = "everstory.composed.manual";
+const hasManual = () => S.features.indexOf("manual") >= 0 && !!E && typeof E._composedManualRes === "function" &&
+  typeof E._composedManualSheet === "function";
+const manualOn = () => hasManual() && S.manual;
+function savedManual() { try { return localStorage.getItem(MANUAL_KEY) === "1"; } catch (e) { return false; } }
 const NAME_STYLE_KEY = "everstory.composed.nameStyle";   // 이 화면에서 마지막으로 고른 이름 스타일 (보는 사람 브라우저에만)
 function savedNameStyle() {
   const keys = (E.COMPOSED_NAME_STYLES || []).map(st => st.key);
@@ -508,6 +517,7 @@ async function loadFolder(name, fresh) {
   $("#fNameStyle").hidden = $("#fNameStyleLab").hidden = !hasNameStyles();
   $("#fSmall").hidden = $("#fSmallLab").hidden = !hasSmallName();
   $("#fRibbon").hidden = $("#fRibbonLab").hidden = !hasRibbon();
+  $("#fManual").hidden = $("#fManualLab").hidden = !hasManual();
   $("#folder").value = name;
   history.replaceState(null, "", url("/composed", { folder: name }));
   S.pairs = d.pairs.map(raw => preparePair(raw, keep));
@@ -678,6 +688,14 @@ function compute() {
           item.layout = item.r.layout;
         } catch (e) { item.error = e.message; blockers.push("시트 " + (s + 1) + " 계산 실패: " + e.message); }
       }
+      // 새 방식 — 넘길 판(mm)과, Illustrator 가 그 판을 받아 만들 결과(같은 함수)를 미리 계산한다. 지문은 이 결과의 것을 보낸다.
+      if (item.r && manualOn()) {
+        try {
+          item.manual = E._composedManualSheet(item.r);
+          item.sent = E._composedManualRes(item.manual, item.eng, item.main, binW, binH, gapPt,
+                                           E._composedPackExtras(S.hero.spec, S.rim * M, item.layout, s));
+        } catch (e) { item.manual = item.sent = null; blockers.push("시트 " + (s + 1) + " 넘길 자리 확인 실패: " + e.message); }
+      }
       S.results.push(item);
     });
     if (S.hero.skipped) notes.push(["warn", "스티커 이름: " + S.hero.skipped]);
@@ -713,6 +731,7 @@ function compute() {
   if (printCount(contract) > 1) notes.push(["warn", `인쇄: 같은 시트 ${printCount(contract)}장 (` +
     [contract.quantity > 1 ? "수량 " + contract.quantity : "", contract.extraSheets ? "추가 인쇄 +" + contract.extraSheets : ""]
       .filter(Boolean).join(" · ") + ") — 인쇄할 때 장수를 맞추세요."]);
+  if (manualOn() && sel.length) notes.push(["info", "새 방식: 이 화면의 자리를 그대로 Illustrator 로 넘겨요 (배치를 다시 계산하지 않음)."]);
   const approx = sel.filter(p => p.cutState === "none" || p.cutState === "stale");
   if (approx.length) notes.push(["warn", `칼선 캐시가 없거나 오래된 사진 ${approx.length}장(${approx.map(p => p.nn).join(", ")}) — 실루엣으로 크기를 어림했어요. ` +
     "Illustrator 는 칼선을 새로 따므로 스티커 수가 조금 다를 수 있어요 (완료 창에 비교가 나와요)."]);
@@ -1033,7 +1052,7 @@ function renderSummary() {
     : "";
   $("#make").disabled = S.busy || S.blockers.length > 0;
   $("#make").title = S.blockers.length ? S.blockers.join("\n")
-    : "Everstory_range.jsx 가 이 미리보기 그대로" + (hasLayouts() ? " (고른 배치까지)" : "") + " 시트를 만든다 (대화창 없음)";
+    : "Everstory_range.jsx 가 이 미리보기 그대로" + (manualOn() ? " (보이는 자리 그대로)" : (hasLayouts() ? " (고른 배치까지)" : "")) + " 시트를 만든다 (대화창 없음)";
 }
 
 function highlight(i, on) {
@@ -1071,6 +1090,11 @@ async function make() {
     // 시트마다 고른 배치 + 배치 지문 — Illustrator 가 같은 자리에 만들었는지 완료 창에서 확인한다.
     body.layouts = S.results.map(x => x.layout);
     body.expect.sigs = S.results.map(x => x.r ? x.r.sig : "");
+  }
+  if (manualOn()) {
+    // 시트마다 사진 목록 + 스티커·데코·이름 자리 (mm). 지문 = 받은 판의 지문 (Illustrator 가 같은 함수로 다시 계산한다).
+    body.manual = S.results.map(x => Object.assign({ bases: x.pairs.map(p => p.base), main: x.main }, x.manual));
+    body.expect.sigs = S.results.map(x => x.sent ? x.sent.sig : "");
   }
   S.busy = true;
   renderSummary();
@@ -1213,6 +1237,14 @@ function wire() {
     paintRibbon();
     compute();
   });
+  $("#fManual").addEventListener("click", e => {
+    const b = e.target.closest("[data-manual]");
+    if (!b || (b.dataset.manual === "1") === S.manual) return;
+    S.manual = b.dataset.manual === "1";
+    try { localStorage.setItem(MANUAL_KEY, S.manual ? "1" : "0"); } catch (err) {}
+    paintManual();
+    compute();
+  });
   $("#fRim").addEventListener("click", e => {
     const b = e.target.closest("[data-rim]");
     if (!b) return;
@@ -1238,6 +1270,10 @@ function paintRibbon() {
   document.querySelectorAll("#fRibbon [data-ribbon]").forEach(b => b.classList.toggle("on", b.dataset.ribbon === S.ribbon));
 }
 
+function paintManual() {
+  document.querySelectorAll("#fManual [data-manual]").forEach(b => b.classList.toggle("on", (b.dataset.manual === "1") === S.manual));
+}
+
 function paintNamePos() {
   document.querySelectorAll("#fNamePos [data-pos]").forEach(b => b.classList.toggle("on", b.dataset.pos === S.namePos));
 }
@@ -1255,6 +1291,9 @@ async function init() {
     `<button type="button" data-ribbon="${esc(rb.key)}">${esc(rb.label)}</button>`).join("");
   $("#fNamePos").innerHTML = NAME_POS_CHOICES.map(([v, t]) =>
     `<button type="button" data-pos="${v}" title="${v === "auto" ? "스타일마다 어울리는 자리 (가운데 스타일은 왼쪽)" : "스티커 이름을 " + t + "에"}">${t}</button>`).join("");
+  $("#fManual").innerHTML = `<button type="button" data-manual="0">끔</button><button type="button" data-manual="1">켬</button>`;
+  S.manual = savedManual();
+  paintManual();
   S.rim = E.COMPOSED_RIM_MM;
   // 이름 스타일 — 지난번에 고른 것 (엔진이 모르는 값이면 첫 번째 = 레트로).
   S.nameStyle = savedNameStyle();

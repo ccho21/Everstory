@@ -250,6 +250,53 @@ async function main() {
     read('A.script') === 'composed' && element('#script').value === 'composed' && read('S.ribbon') === 'merry');
 
   // 실제 보드 render를 실행한 뒤 표 HTML을 표준 HTML 파서로 읽어 텍스트·속성 값을 확인한다.
+  // 자리 직접 넘기기 (마스터 보드 P0, 2026-12-03) — 스위치는 서버가 받을 때만 보이고 기본 끔. 켜면 보이는 자리를 그대로 넘긴다.
+  {
+    const ALL = ['layouts', 'sizes', 'nameStyles', 'counts', 'smallName', 'ribbon'];
+    const MKEY = 'everstory.composed.manual';
+    const open = async (features, n = 5) => { payload = {...fixture(n, {}), features}; await read('loadFolder("SYNTHETIC", true)'); };
+    const send = async () => { read('S.busy = false'); await read('make()'); return submitted; };
+    saved.clear();
+    read('S.manual = savedManual()');
+    await open(ALL);
+    check('예전 서버(manual 기능 없음)면 새 방식 스위치를 숨기고 자리를 안 보낸다',
+      element('#fManual').hidden === true && read('manualOn()') === false && !('manual' in await send()));
+    await open([...ALL, 'manual']);
+    const off = await send();
+    check('새 서버여도 기본은 끔 — 스위치만 보이고 요청은 예전과 같다',
+      element('#fManual').hidden === false && read('S.manual') === false && !('manual' in off) && off.expect.sigs[0] === read('S.results[0].r.sig'));
+    read('S.manual = true; localStorage.setItem("' + MKEY + '", "1"); compute()');
+    const on = await send();
+    const r0 = read('S.results[0].r'), sent0 = read('S.results[0].sent');
+    check('켜면 시트마다 사진 목록·메인·스티커·데코·이름 자리를 넘긴다',
+      on.manual.length === 1 && on.manual[0].bases.join() === on.bases.join() && on.manual[0].main === read('S.results[0].main') &&
+      on.manual[0].photos.length === r0.placed.length && on.manual[0].decos.length === r0.decos.length &&
+      !!on.manual[0].name === !!r0.nameBox && !!on.manual[0].name2 === !!r0.name2Box &&
+      on.manual[0].photos.every((e, i) => e.p === r0.placed[i].photo && e.inch === r0.placed[i].inch &&
+        Math.abs(e.x - r0.placed[i].x / engine.MM_TO_PT) < 1e-4 && Math.abs(e.w - r0.placed[i].w / engine.MM_TO_PT) < 1e-4));
+    check('켜도 나머지 요청은 그대로 (배치 선택·예상 스티커 수·데코) + 지문은 받은 판의 것',
+      JSON.stringify(on.layouts) === JSON.stringify(off.layouts) && JSON.stringify(on.expect.stickers) === JSON.stringify(off.expect.stickers) &&
+      JSON.stringify(on.expect.decos) === JSON.stringify(off.expect.decos) && on.expect.sigs[0] === sent0.sig && sent0.manual === true);
+    // Illustrator 쪽이 받은 값으로 다시 만든 결과 = 보드가 보낸 지문 (같은 함수 · JSON 을 거친 값)
+    const eng0 = read('S.results[0].eng'), geo = read('S.geo');
+    const again = engine._composedManualRes(JSON.parse(JSON.stringify(on.manual[0])), eng0, on.manual[0].main, geo.binW, geo.binH, geo.gapPt,
+      engine._composedPackExtras(geo.hero, geo.rimPt, on.layouts[0], 0));
+    check('받는 쪽이 같은 값으로 다시 계산한 지문 = 보낸 지문', again.sig === on.expect.sigs[0] && again.placed.length === on.expect.stickers[0]);
+    check('켠 동안 안내 한 줄', element('#notes').innerHTML.includes('새 방식: 이 화면의 자리를 그대로'));
+    await open([...ALL, 'manual'], 8);
+    read('S.pairs.forEach(p => p.selected = true); compute()');
+    const multi = await send();
+    check('여러 시트 — 시트마다 한 판, 사진은 한 시트에만',
+      multi.manual.length === 2 && multi.manual.length === multi.expect.sheets.length &&
+      multi.manual.every((m, i) => m.bases.join() === multi.expect.sheets[i].join()) &&
+      new Set(multi.manual.flatMap(m => m.bases)).size === 8 && read('S.blockers.length') === 0);
+    check('새로 연 주문에서도 켠 상태가 남는다 (브라우저에 저장)', read('savedManual()') === true && read('S.manual') === true);
+    read('S.manual = false; localStorage.setItem("' + MKEY + '", "0"); compute()');
+    check('끄면 다시 예전 요청', !('manual' in await send()) && !element('#notes').innerHTML.includes('새 방식'));
+    saved.clear();
+    read('S.busy = false');
+  }
+
   const boardSource = fs.readFileSync(path.join(__dirname, 'webui.py'), 'utf8');
   const boardScript = boardSource.match(/<script>([\s\S]*?)<\/script>/)[1];
   const boardRows = {innerHTML: ''};

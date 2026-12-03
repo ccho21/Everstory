@@ -265,6 +265,11 @@ console.log(JSON.stringify({ same: JSON.stringify(a) === JSON.stringify(b), shee
         all(cp.art_file("ribbon_art_v1", a) for _, a in ribbons), ribbons)
     copies_max = int(re.search(r"var COMPOSED_COPIES_MAX = (\d+);", src).group(1))
     chk("장수 상한 최대값", copies_max == cp.COPIES_MAX, copies_max)
+    num = lambda var: json.loads(re.search(r"var %s = (\[.*?\]|[\d.]+);" % var, src).group(1))
+    chk("자리 직접 넘기기 상수 = range.jsx (시트당 사진 · 스티커·데코 상한 · 말풍선 크기) · 기능 플래그",
+        num("COMPOSED_PER_SHEET") == cp.PER_SHEET and num("COMPOSED_MANUAL_PHOTOS_MAX") == cp.MANUAL_PHOTOS_MAX and
+        num("COMPOSED_MANUAL_DECOS_MAX") == cp.MANUAL_DECOS_MAX and tuple(num("COMPOSED_BUBBLE_SIZES_MM")) == cp.BUBBLE_SIZES_MM and
+        "manual" in cp.FEATURES)
 
     print("\n══ 이름·데코 미리보기 그림 (templates/art_preview) ══")
     # range.jsx 가 쓰는 라이브러리·글자·옆 장식·데코 순서마다 그림이 있어야 한다 (없으면 화면이 대략 모양으로 그린다).
@@ -487,7 +492,7 @@ console.log(JSON.stringify({ same: JSON.stringify(a) === JSON.stringify(b), shee
         p1["cut"]["srcOk"] and p1["face"] is None and re.match(r"^\d+,\d+;\d+,\d+$", p1["v"]) and
         pay["prefill"]["stickerName"] == "LUCKY" and pay["prefill"]["nameStyle"] == "bubble" and pay["sheets"] == 0, p1)
     chk("화면 데이터: 서버가 받는 기능 (배치 선택 · 크기 직접 · 이름 스타일) + 그림 목록",
-        pay["features"] == ["layouts", "sizes", "nameStyles", "counts", "smallName", "ribbon"] and "alphabet_art_v2" in pay.get("art", {}), pay["features"])
+        pay["features"] == ["layouts", "sizes", "nameStyles", "counts", "smallName", "ribbon", "manual"] and "alphabet_art_v2" in pay.get("art", {}), pay["features"])
     try:
         cp.pairs_payload(projects, "../outside")
         chk("화면 데이터: 이상한 폴더는 LookupError", False)
@@ -567,6 +572,31 @@ console.log(JSON.stringify({ same: JSON.stringify(a) === JSON.stringify(b), shee
         lh["composed"]["bases"] == ["하린_02"] and lh["composed"]["shotTypes"] == {"하린_02": "upper"} and
         lh["inputFolder"] == os.path.join(os.path.realpath(order_h), "02_cutout"), lh["composed"])
     json.dumps(launch)   # launch_illustrator 가 ensure_ascii 로 싣는다
+    # 자리 직접 넘기기 (마스터 보드 P0) — 시트마다 사진 목록 + 스티커·데코·이름 자리. 값은 반올림 없이 그대로 싣는다.
+    A3, A1 = "Order A EVS-1_03", "Order A EVS-1_01_BIG"
+    msheet = {"bases": [A3, A1], "main": 1,
+              "photos": [{"p": 0, "inch": 2, "x": 0, "y": 2.7250000000000001, "w": 40.1234, "h": 52.8, "junk": 1},
+                         {"p": 1, "inch": 0.75, "x": 60, "y": 0, "w": 21.05, "h": 16, "rot": 0}],
+              "decos": [{"deco": "HEART", "x": 100, "y": 100, "w": 12.7, "h": 12.7},
+                        {"deco": "HELLO", "bubble": True, "sizeMm": 22, "x": 10, "y": 120, "w": 22, "h": 15.5}],
+              "name": {"x": 30, "y": 60, "w": 77.5, "h": 16}, "name2": None, "extra": "x"}
+    cm = cp.build_launch(projects, dict(good, manual=[msheet]))[0]["composed"]
+    chk("넘길 자리 — 아는 값만 추려 그대로 싣는다 (반올림 없음 · 모르는 키 버림)",
+        cm["manual"] == [{"bases": [A3, A1], "main": 1,
+                          "photos": [{"x": 0, "y": 2.725, "w": 40.1234, "h": 52.8, "p": 0, "inch": 2},
+                                     {"x": 60, "y": 0, "w": 21.05, "h": 16, "p": 1, "inch": 0.75}],
+                          "decos": [{"x": 100, "y": 100, "w": 12.7, "h": 12.7, "deco": "HEART", "bubble": False},
+                                    {"x": 10, "y": 120, "w": 22, "h": 15.5, "deco": "HELLO", "bubble": True, "sizeMm": 22}],
+                          "name": {"x": 30, "y": 60, "w": 77.5, "h": 16}, "name2": None}], cm.get("manual"))
+    chk("넘길 자리가 없으면 싣지 않는다 (예전 방식 그대로)", "manual" not in c and
+        "manual" not in cp.build_launch(projects, dict(good, manual=None))[0]["composed"])
+    two = [{"bases": [A1], "photos": [dict(msheet["photos"][0])]}, {"bases": [A3], "photos": [dict(msheet["photos"][0])]}]
+    cm2 = cp.build_launch(projects, dict(good, manual=two))[0]["composed"]["manual"]
+    chk("시트 나눔은 보드가 정한 그대로 (사진 순서와 달라도) · 메인 기본 0",
+        [m["bases"] for m in cm2] == [[A1], [A3]] and [m["main"] for m in cm2] == [0, 0] and cm2[0]["decos"] == [])
+    mbad = lambda **kw: dict(good, manual=[dict(msheet, **kw)])
+    mphoto = lambda **kw: mbad(photos=[dict(msheet["photos"][0], **kw)])
+    mdeco = lambda **kw: mbad(decos=[dict(msheet["decos"][1], **kw)])
     bad_cases = [
         ("요청이 dict 가 아님", ["x"], "요청 형식"),
         ("폴더 없음", dict(good, folder="../outside"), "주문 폴더"),
@@ -617,6 +647,35 @@ console.log(JSON.stringify({ same: JSON.stringify(a) === JSON.stringify(b), shee
         ("모르는 리본 띠", dict(good, ribbon="happy"), "리본 띠"),
         ("리본 띠 참값", dict(good, ribbon=True), "리본 띠"),
         ("리본 띠 목록", dict(good, ribbon=["merry"]), "리본 띠"),
+        ("넘길 자리가 목록 아님", dict(good, manual={"0": msheet}), "넘길 자리"),
+        ("넘길 자리 빈 목록", dict(good, manual=[]), "넘길 자리"),
+        ("넘길 시트가 사진보다 많음", dict(good, manual=[msheet, msheet, msheet]), "넘길 자리"),
+        ("넘길 시트가 dict 아님", dict(good, manual=["x"]), "넘길 자리"),
+        ("시트에 사진 목록 없음", mbad(bases=[]), "1~6장"),
+        ("시트에 고르지 않은 사진", mbad(bases=[A3, "Order A EVS-1_02_SML"]), "고르지 않은 사진"),
+        ("같은 사진 두 번", mbad(bases=[A3, A3]), "두 번"),
+        ("고른 사진이 시트에 없음", mbad(bases=[A3], main=0, photos=[msheet["photos"][0]]), "어느 시트에도"),
+        ("메인 번호 범위 밖", mbad(main=2), "메인 사진"),
+        ("메인 번호 소수", mbad(main=0.5), "메인 사진"),
+        ("스티커 없음", mbad(photos=[]), "스티커가 없거나"),
+        ("스티커 너무 많음", mbad(photos=[msheet["photos"][0]] * 81), "스티커가 없거나"),
+        ("사진 번호 범위 밖", mphoto(p=2), "사진 번호"),
+        ("사진 번호 True", mphoto(p=True), "사진 번호"),
+        ("사다리에 없는 인치", mphoto(inch=1.1), "사다리"),
+        ("인치 문자열", mphoto(inch="2"), "사다리"),
+        ("기울인 자리", mphoto(rot=5), "기울인"),
+        ("자리가 문자열", mphoto(x="3"), "넘길 자리"),
+        ("자리가 NaN", mphoto(y=float("nan")), "넘길 자리"),
+        ("자리가 너무 큼", mphoto(x=1e6), "넘길 자리"),
+        ("폭 0", mphoto(w=0), "0 이하"),
+        ("자리에 키 빠짐", mbad(photos=[{"p": 0, "inch": 2, "x": 0, "y": 0, "w": 3}]), "넘길 자리"),
+        ("데코 이름 소문자", mdeco(deco="heart"), "데코 이름"),
+        ("데코 이름 경로", mdeco(deco="../X"), "데코 이름"),
+        ("말풍선 표시가 문자열", mdeco(bubble="yes"), "데코 값"),
+        ("말풍선 크기 표 밖", mdeco(sizeMm=30), "말풍선 크기"),
+        ("데코가 너무 많음", mbad(decos=[msheet["decos"][0]] * 25), "데코 값"),
+        ("이름 자리가 목록", mbad(name=[1, 2, 3, 4]), "넘길 자리"),
+        ("작은 이름 자리 높이 음수", mbad(name2={"x": 0, "y": 0, "w": 5, "h": -1}), "0 이하"),
     ]
     wrong = []
     for label, body, word in bad_cases:
