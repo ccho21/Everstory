@@ -67,7 +67,7 @@
   .m-h { font-size: 11px; font-weight: 700; color: var(--mu); letter-spacing: .04em; display: flex; align-items: center; gap: 6px; margin: 0 0 7px; }
   .m-h i { font-style: normal; font-weight: 500; letter-spacing: 0; }
   .m-box { border: 1px solid var(--l); border-radius: 10px; padding: 9px 10px; background: #fff; }
-  .m-kv { display: grid; grid-template-columns: 52px 1fr; gap: 2px 8px; font-size: 12.5px; }
+  .m-kv { display: grid; grid-template-columns: 52px 1fr; gap: 2px 8px; font-size: 12.5px; margin: 0; }
   .m-kv dt { color: var(--mu); margin: 0; } .m-kv dd { margin: 0; }
   .m-memo { background: var(--warnbg); border-radius: 7px; padding: 5px 8px; font-size: 12.5px; font-weight: 600; color: #5a3305; margin-top: 7px; }
   .m-canvas { background: #eceae5; display: flex; align-items: center; justify-content: center; gap: 12px; position: relative; overflow: hidden; }
@@ -153,6 +153,88 @@
   .mC .float { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); display: flex; gap: 4px; background: #fff; border: 1px solid var(--l); border-radius: 10px; padding: 4px; box-shadow: 0 4px 14px rgba(0,0,0,.1); }
   .mC .countbar { position: absolute; left: 16px; bottom: 14px; display: flex; align-items: center; gap: 8px; background: #fff; border: 1px solid var(--l); border-radius: 12px; padding: 8px 12px; box-shadow: 0 6px 20px rgba(0,0,0,.12); font: 700 13px/1 var(--num); }
 
+  /* ── ROUND 2 — A 작업대 발전. 맨 위에 새 라운드, 아래에 ROUND 1 그대로 ── */
+  .jump { display: flex; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+  .jump a { color: var(--ink); text-decoration: none; border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 4px 13px; }
+  .jump a.cur { border-color: var(--ink); font-weight: 700; }
+  .rsep { border: 0; border-top: 2px solid var(--ink); margin: 0; width: 100%; }
+  h2.big { font-size: 24px; }
+  .decided { align-self: flex-start; font-size: 13px; font-weight: 650; color: var(--ok); background: var(--okbg); border-radius: 999px; padding: 3px 12px; }
+  .stage.narrow { max-width: 960px; }
+  .panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 18px; align-items: start; }
+  .panel { display: flex; flex-direction: column; gap: 8px; }
+  .panel > p { font-size: 13.5px; color: var(--mut); }
+  .mp { --l: #e2e0da; --mu: #6b6862; font: 13px/1.4 var(--font); color: #1a1a1a; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 2px 14px rgba(0,0,0,.06); }
+  .mp * { min-width: 0; }
+  .mp .ttl { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; }
+  .mp .grp { border-top: 1px solid var(--l); padding-top: 9px; display: flex; flex-direction: column; gap: 7px; }
+  .mp .grp > b { font-size: 11px; color: var(--mu); letter-spacing: .04em; }
+  .mp .why { font-size: 11.5px; color: var(--mu); }
+  @media (max-width: 820px) { .panels { grid-template-columns: 1fr; } }
+  .map td:first-child { font-weight: 600; white-space: nowrap; }
+  .map .y { color: var(--ok); font-weight: 700; white-space: nowrap; } .map .h { color: var(--mut); white-space: nowrap; }
+  .decide { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; }
+  .decide ul { margin: 0; padding-left: 18px; } .decide li { margin: 4px 0; }
+
+  /* 작은 부품 */
+  .m-form { display: grid; grid-template-columns: 62px 1fr; gap: 6px 8px; align-items: center; font-size: 12.5px; }
+  .m-form > span { color: var(--mu); }
+  .m-in { border: 1px solid var(--l); border-radius: 7px; padding: 3px 8px; font-size: 12.5px; background: #fff; min-height: 27px; display: flex; align-items: center; gap: 6px; }
+  .m-in.sm { display: inline-flex; min-height: 24px; padding: 2px 8px; font-family: var(--num); }
+  .m-seg { display: inline-flex; border: 1px solid var(--l); border-radius: 7px; overflow: hidden; justify-self: start; }
+  .m-seg span { padding: 3px 10px; font-size: 11.5px; color: #444; border-left: 1px solid var(--l); white-space: nowrap; }
+  .m-seg span:first-child { border-left: 0; }
+  .m-seg span.on { background: #1a1a1a; color: #fff; }
+  .m-ord { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--l); border-radius: 8px; padding: 5px 10px; font-size: 13px; white-space: nowrap; }
+  .m-ord b { font-size: 14.5px; letter-spacing: -.01em; }
+  .m-sel { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; background: #fff; border: 1.5px solid var(--sel); border-radius: 999px; padding: 3px 12px; white-space: nowrap; }
+  .m-sel b { color: var(--sel); }
+  .m-warnchip { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 650; color: var(--warn); background: var(--warnbg); border-radius: 999px; padding: 2px 9px; }
+  .m-chk .row.err { background: var(--errbg); color: #6d1611; }
+  .m-btn.primary.dis { background: #cfccc5; border-color: #cfccc5; color: #fff; }
+  .m-link { font-size: 11.5px; color: var(--mu); text-decoration: underline; text-underline-offset: 2px; }
+  .m-ph.open { border-color: var(--sel); box-shadow: 0 0 0 1px var(--sel); background: #fff; display: block; padding: 0; }
+  .m-ph.open > .m-ph { border: 0; }
+  .m-ph.open .more { border-top: 1px solid var(--l); padding: 8px 8px 9px; display: flex; flex-direction: column; gap: 7px; }
+
+  /* A 작업대 — 실제 화면 (1240×760) */
+  .mA2 { grid-template: 48px 1fr / 272px 1fr 304px; }
+  .mA2 .left, .mA2 .right { gap: 12px; }
+  .mA2 .m-ph, .mN .m-ph, .mp .m-ph { grid-template-columns: 28px 1fr auto; padding: 4px 6px; }
+  .mA2 .m-ph .t, .mN .m-ph .t, .mp .m-ph .t { width: 28px; height: 32px; border-radius: 8px 8px 10px 10px; }
+  .mA2 .m-ph .t::after, .mN .m-ph .t::after, .mp .m-ph .t::after { left: 7px; top: 4px; width: 14px; height: 14px; }
+  .mA2 .m-cands, .mp .m-cands.c4 { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .mA2 .m-cand, .mp .m-cand { font-size: 10px; padding: 3px 3px 2px; white-space: nowrap; overflow: hidden; }
+  .mA2 .tools .m-btn { width: 72px; }
+  .mA2 .tools hr { border: 0; border-top: 1px solid #cfccc5; width: 100%; margin: 4px 0; }
+  .mA2 .under { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11.5px; color: var(--mu); }
+
+  /* 좁은 창 (960×640) */
+  .frame.fN, .m.mN { width: 960px; height: 640px; }
+  .mN { grid-template: 44px 1fr 54px / 244px 1fr; }
+  .mN .m-top, .mN .bottom { grid-column: 1 / -1; }
+  .mN .left { border-right: 1px solid var(--l); padding: 10px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+  .mN .m-ph { padding: 2px 6px; }
+  .mN .tools { display: flex; flex-direction: column; gap: 5px; align-self: center; }
+  .mN .tools .m-btn { width: 64px; text-align: center; padding: 6px 0; font-size: 11.5px; }
+  .mN .mid { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .mN .bottom { border-top: 1px solid var(--l); display: flex; align-items: center; gap: 12px; padding: 0 12px; background: #fff; }
+  .mN .counts { display: flex; align-items: center; gap: 4px; font: 700 12px/1 var(--num); }
+  .mN .counts i { font-style: normal; width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; }
+  .picker { display: grid; grid-template-columns: repeat(6, 1fr); gap: 7px; }
+  .picker .pc { border: 1.5px solid var(--l); border-radius: 9px; padding: 5px 4px 3px; text-align: center; font: 600 11px/1.3 var(--num); color: var(--mu); position: relative; }
+  .picker .pc .t { display: block; margin: 0 auto 3px; width: 34px; height: 40px; border-radius: 9px 9px 12px 12px; position: relative; }
+  .picker .pc .t::after { content: ""; position: absolute; left: 9px; top: 5px; width: 16px; height: 16px; border-radius: 50%; background: rgba(255,255,255,.75); }
+  .picker .pc.on { border-color: var(--sel); color: #1a1a1a; }
+  .picker .pc.on::after { content: "✓"; position: absolute; right: 3px; top: 2px; font-size: 10px; color: #fff; background: var(--sel); width: 14px; height: 14px; border-radius: 50%; line-height: 14px; }
+  .picker .pc.off { opacity: .55; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 520px) { .two { grid-template-columns: 1fr; } .picker { grid-template-columns: repeat(4, 1fr); } }
+  .mp .m-ph.open, .m-ph.open { padding: 0; display: block; }
+  .m-ph.open .m-ph { border: 0; background: none; }
+  .m-form { grid-template-columns: 68px 1fr; }
+  .m-cand b { display: block; font-weight: 600; color: #333; } .m-cand.on b { color: #1a1a1a; }
+
   /* 지금 화면 도식 */
   .now { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 18px; align-items: start; }
   .wire { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: grid; grid-template: 26px 60px 1fr / 34% 1fr 15%; gap: 6px; aspect-ratio: 1240 / 760; font-size: 12px; color: var(--mut); }
@@ -168,9 +250,256 @@
 <body>
 <div class="page">
 
-  <header class="head">
+  <nav class="jump" aria-label="라운드">
+    <a class="cur" href="#r2">ROUND 2 — A 작업대 발전 (새로 올림)</a>
+    <a href="#r1">ROUND 1 — 방향 셋</a>
+  </nav>
+
+  <header class="head" id="r2">
+    <span class="round">ROUND 2 · 2026-12-03</span>
+    <h1>A 작업대 — 실제로 만들 화면</h1>
+    <p class="lede">ROUND 1에서 고르신 A를 지금 화면의 기능이 하나도 빠지지 않게 채웠어요. 기본 화면 한 장, 누르면 나오는 것 네 가지, 좁은 창일 때의 모습, 그리고 지금 있는 것이 각각 어디로 가는지 표가 있습니다. 사진·이름·주문번호는 모두 가짜 예시입니다.</p>
+  </header>
+
+  <section class="sec">
+    <h2>기본 화면</h2>
+    <p class="lede">ROUND 1의 A에서 달라진 곳: 왼쪽에 <b>이름</b> 칸이 생겼고(이름·스타일·작은 이름을 여기서 바꿈), 후보가 실제 개수인 <b>8개</b>로 늘었고, 시트에서 <b>고른 조각</b>이 무엇인지 시트 위에 나와요. 손보기 버튼은 지금 화면에 있는 것 그대로입니다.</p>
+    <div class="stage"><div class="frame">
+      <div class="m mA mA2">
+        <div class="m-top">
+          <span class="m-back">← 주문 보드</span>
+          <span class="m-ord"><b>EVS-0000</b> MIA ▾</span>
+          <span class="m-chip">Name &amp; Photo</span><span class="m-chip">화이트 매트</span><span class="m-chip">같은 시트 1장</span>
+          <span class="m-grow"></span>
+          <span class="m-ord" style="font-size:12.5px">Composed ▾</span><button class="m-btn">새로고침</button><button class="m-btn">설정</button>
+        </div>
+        <div class="left">
+          <div>
+            <p class="m-h">주문 확인 <span class="m-grow"></span><span class="m-link">원본 7장 · 자세히</span></p>
+            <div class="m-box">
+              <dl class="m-kv"><dt>상품</dt><dd>Name &amp; Photo · 5디자인</dd><dt>이름</dt><dd><b>MIA</b> · 레트로</dd><dt>인쇄</dt><dd>같은 시트 1장</dd></dl>
+              <div class="m-memo">손님 메모 — 강아지랑 같이 찍은 사진은 꼭 넣어 주세요</div>
+            </div>
+          </div>
+          <div>
+            <p class="m-h">이름 <span class="m-grow"></span><span class="m-link">주문대로</span></p>
+            <div class="m-box"><div class="m-form">
+              <span>스티커 이름</span><div class="m-in"><b>MIA</b></div>
+              <span>스타일</span><div class="m-seg"><span class="on">레트로</span><span>버블</span></div>
+              <span>작은 이름</span><div class="m-seg"><span class="on">넣기</span><span>빼기</span></div>
+            </div></div>
+          </div>
+          <div style="flex:1; display:flex; flex-direction:column">
+            <p class="m-h">사진 <i>6장 고름 · 누끼 11장</i><span class="m-grow"></span><button class="m-btn small">고르기</button></p>
+            <div id="R2-photos"></div>
+          </div>
+        </div>
+        <div class="m-canvas">
+          <div class="tools"><button class="m-btn">크게</button><button class="m-btn">작게</button><button class="m-btn">한 장 더</button><button class="m-btn">빼기</button><hr><button class="m-btn">되돌리기</button><button class="m-btn">처음 배치로</button></div>
+          <div class="mid">
+            <span class="m-sel">고른 조각 <b>사진 02</b> 1.25″ · 3장 가운데 하나</span>
+            <div data-sheet="624" data-pick="6"></div>
+            <span class="m-status">끌어서 옮기기 · 시트 1/1 · 스티커 16장 · 사진 면적 63%</span>
+          </div>
+        </div>
+        <div class="right">
+          <div>
+            <p class="m-h">사진별 장수 <span class="m-grow"></span><span class="m-ok">✓ 1장 차이 안</span></p>
+            <div class="m-box"><div class="m-bars" id="R2-bars"></div></div>
+          </div>
+          <div>
+            <p class="m-h">배치 후보 <i>8개</i><span class="m-grow"></span><button class="m-btn small">다른 후보</button></p>
+            <div class="m-cands" id="R2-cands"></div>
+            <div class="under" style="margin-top:8px"><span>이름 위치</span><div class="m-seg"><span class="on">자동</span><span>왼쪽</span><span>가운데</span><span>오른쪽</span></div></div>
+            <p class="m-link" style="margin:6px 0 0">스타일·변형 따로 고르기 ▸</p>
+          </div>
+          <div class="foot">
+            <p class="m-h" style="margin:0">만들기 전에</p>
+            <div class="m-chk">
+              <div class="row none"><span class="ic">✓</span><span>막는 것 없음</span></div>
+              <div class="row warn"><span class="ic">!</span><span><b>사진 6장을 골랐어요</b> — 주문은 5디자인</span></div>
+              <div class="row info"><span></span><span>참고 2개 ▸</span></div>
+            </div>
+            <button class="m-btn primary">Illustrator 에서 만들기</button>
+          </div>
+        </div>
+      </div>
+    </div></div>
+  </section>
+
+  <section class="sec">
+    <h2>누르면 나오는 것</h2>
+    <p class="lede">기본 화면에서 사라진 것들이 가는 곳이에요. 넷 다 지금 있는 기능이고, 자리만 옮겼습니다.</p>
+    <div class="panels">
+      <div class="panel">
+        <h3>① 사진 줄을 누르면 — 그 사진만의 값</h3>
+        <p>지금은 사진 칸마다 늘 펼쳐져 있는 종류 · 크기 범위 · 장수 상한이에요. 누른 줄 하나만 펼쳐집니다.</p>
+        <div class="mp" style="max-width:300px">
+          <div id="R2-open-a"></div>
+          <div class="m-ph open">
+            <div id="R2-open-b"></div>
+            <div class="more">
+              <div class="m-form">
+                <span>종류</span><div>전신 <span class="why">· 파일명 BIG</span></div>
+                <span>크기</span><div style="display:flex; align-items:center; gap:5px"><span class="m-in sm">1″</span>~<span class="m-in sm">2.5″</span><button class="m-btn small">↺</button></div>
+                <span>장수</span><div class="m-seg"><span class="on">자동</span><span>3장까지 ▾</span></div>
+              </div>
+              <div style="display:flex; gap:6px"><button class="m-btn small">★ 메인으로</button><button class="m-btn small">시트에서 빼기</button></div>
+            </div>
+          </div>
+          <div id="R2-open-c"></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>② 사진 <u>고르기</u>를 누르면 — 넣을 사진 고르는 창</h3>
+        <p>누끼 딴 사진을 전부 한 번에 보고 고릅니다. 한꺼번에 고르는 버튼과 크기 범위 버튼도 여기로 옵니다.</p>
+        <div class="mp">
+          <div class="ttl">사진 고르기 <span class="m-grow"></span><span class="why">6장 고름 → 시트 1장</span></div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center"><button class="m-btn small">앞 6장</button><button class="m-btn small">전체</button><button class="m-btn small">해제</button><span class="m-grow"></span><span class="why">크기 범위</span><button class="m-btn small">종류대로</button><button class="m-btn small">모두 0.75~2.5″</button></div>
+          <div class="picker" id="R2-picker"></div>
+          <div style="display:flex; align-items:center; gap:8px"><span class="why">7장부터는 시트가 나뉘어요 (시트당 6장).</span><span class="m-grow"></span><button class="m-btn on">닫기</button></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>③ <u>설정</u>을 누르면 — 주문마다 바꾸지 않는 값</h3>
+        <p>머리말 값은 주문에서 자동으로 채워져서 확인할 일이 드물어요. 재질은 위 줄에 늘 보입니다.</p>
+        <div class="mp" style="max-width:340px">
+          <div class="ttl">설정 <span class="m-grow"></span><span class="why">닫기 ✕</span></div>
+          <div class="grp" style="border-top:0; padding-top:0"><b>시트 머리말 — 주문에서 자동</b>
+            <div class="m-form"><span>고객 이름</span><div class="m-in">Mia Example</div><span>주문번호</span><div class="m-in">EVS-0000</div><span>재질</span><div class="m-in">화이트 매트 ▾</div><span>날짜</span><div class="m-in">2026-12-03</div></div>
+          </div>
+          <div class="grp"><b>만들기</b>
+            <div class="m-form"><span>흰 테두리</span><div class="m-seg"><span>0mm</span><span>0.5mm</span><span class="on">1mm</span><span>2mm</span></div></div>
+          </div>
+          <div class="grp"><b>방식</b>
+            <div class="m-form"><span>새 방식</span><div class="m-seg"><span>끔</span><span class="on">켬</span></div><span>장수 맞추기</span><div class="m-seg"><span>끔</span><span class="on">켬</span></div></div>
+            <span class="why">새 방식을 끄면 화면도 지금 모습으로 돌아가요.</span>
+          </div>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>④ 오른쪽 칸이 알려 주는 것 — 문제가 있을 때</h3>
+        <p>장수가 벌어지면 막대 위 표시가 바뀌고, 만들 수 없는 판이면 버튼이 꺼지면서 이유가 바로 위에 나옵니다.</p>
+        <div class="mp"><div class="two">
+          <div>
+            <p class="m-h">사진별 장수 <span class="m-grow"></span><span class="m-warnchip">! 02가 2장 적어요</span></p>
+            <div class="m-box"><div class="m-bars" id="R2-bars-warn"></div></div>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:6px">
+            <p class="m-h" style="margin:0">만들기 전에</p>
+            <div class="m-chk">
+              <div class="row err"><span class="ic">✕</span><span><b>시트 1 — 조각 2개가 겹쳐요</b></span></div>
+              <div class="row warn"><span class="ic">!</span><span>사진 6장 — 주문은 5디자인</span></div>
+            </div>
+            <button class="m-btn primary dis" style="text-align:center; padding:10px 0">만들 수 없어요 · 막는 것 1</button>
+          </div>
+        </div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <h2>창이 좁을 때</h2>
+    <p class="lede">창 폭이 1100px 아래로 내려가면 오른쪽 칸이 아래 한 줄로 접혀요. 장수는 색 칸 숫자로, 후보와 확인할 것은 누르면 위로 펼쳐집니다. 손님 메모와 시트는 그대로 보여요. 그림은 960×640 창입니다.</p>
+    <div class="stage narrow"><div class="frame fN" data-w="960" data-h="640">
+      <div class="m mN">
+        <div class="m-top">
+          <span class="m-back">← 주문 보드</span>
+          <span class="m-ord"><b>EVS-0000</b> MIA ▾</span><span class="m-chip">화이트 매트</span>
+          <span class="m-grow"></span>
+          <span class="m-ord" style="font-size:12.5px">Composed ▾</span><button class="m-btn">설정</button>
+        </div>
+        <div class="left">
+          <div>
+            <p class="m-h">주문 확인</p>
+            <div class="m-box">
+              <dl class="m-kv"><dt>상품</dt><dd>Name &amp; Photo · 5디자인</dd><dt>인쇄</dt><dd>같은 시트 1장</dd></dl>
+              <div class="m-memo">손님 메모 — 강아지랑 같이 찍은 사진은 꼭 넣어 주세요</div>
+            </div>
+          </div>
+          <div>
+            <p class="m-h">이름</p>
+            <div class="m-in"><b>MIA</b> · 레트로 · 작은 이름 넣기<span class="m-grow"></span>✎</div>
+          </div>
+          <div>
+            <p class="m-h">사진 <i>6장 고름</i><span class="m-grow"></span><button class="m-btn small">고르기</button></p>
+            <div id="R2n-photos"></div>
+          </div>
+        </div>
+        <div class="m-canvas">
+          <div class="tools"><button class="m-btn">크게</button><button class="m-btn">작게</button><button class="m-btn">한 장 더</button><button class="m-btn">빼기</button><button class="m-btn">되돌리기</button></div>
+          <div class="mid"><div data-sheet="492"></div><span class="m-status">시트 1/1 · 스티커 16장</span></div>
+        </div>
+        <div class="bottom">
+          <button class="m-btn">후보 8개 · 가운데~ ▴</button>
+          <div class="counts" id="R2n-counts"></div><span class="m-ok">✓ 1장 차이 안</span>
+          <span class="m-grow"></span>
+          <span style="font-size:12.5px"><b style="color:var(--warn)">확인 1</b> · 막는 것 0 ▴</span>
+          <button class="m-btn primary">Illustrator 에서 만들기</button>
+        </div>
+      </div>
+    </div></div>
+  </section>
+
+  <section class="sec">
+    <h2>지금 있는 것이 어디로 가나</h2>
+    <p class="lede">지금 구성 화면(Composed)에 있는 것을 전부 적었어요. 없어지는 것은 없습니다.</p>
+    <div class="wrapx">
+      <table class="cmp map">
+        <thead><tr><th>지금 있는 것</th><th>A 작업대에서</th><th>보이는 때</th></tr></thead>
+        <tbody>
+          <tr><td>← 주문 보드 · 스크립트 · 새로고침</td><td>위 줄 그대로</td><td class="y">늘</td></tr>
+          <tr><td>주문 폴더 고르기</td><td>위 줄 주문번호 옆 ▾</td><td class="y">늘</td></tr>
+          <tr><td>여러 장 주문의 장 탭</td><td>주문번호 옆 탭 (1장째 · 2장째)</td><td class="h">해당 주문만</td></tr>
+          <tr><td>주문 정보 (긴 목록)</td><td>왼쪽 <b>주문 확인</b> — 상품 · 이름 · 인쇄 장수 · 손님 메모만. 나머지는 <u>자세히</u></td><td class="y">늘 (요약)</td></tr>
+          <tr><td>이 주문의 사진 원본</td><td>주문 확인의 <u>원본 보기</u></td><td class="h">누르면</td></tr>
+          <tr><td>주문대로 되돌리기</td><td>이름 칸 머리의 <u>주문대로</u></td><td class="y">늘</td></tr>
+          <tr><td>스티커 이름 · 이름 스타일 · 작은 이름</td><td>왼쪽 <b>이름</b> 칸</td><td class="y">늘</td></tr>
+          <tr><td>리본 띠</td><td>이름 칸에 한 줄 더</td><td class="h">쓸 수 있는 주문만</td></tr>
+          <tr><td>고객 이름 · 주문번호 · 재질 · 날짜</td><td><b>설정</b> → 시트 머리말 (재질은 위 줄에도 보임)</td><td class="h">누르면</td></tr>
+          <tr><td>흰 테두리</td><td><b>설정</b> → 만들기</td><td class="h">누르면</td></tr>
+          <tr><td>새 방식 · 장수 맞추기</td><td><b>설정</b> → 방식</td><td class="h">누르면</td></tr>
+          <tr><td>앞 6장 · 남은 사진 · 전체 · 해제</td><td>사진 <b>고르기</b> 창</td><td class="h">누르면</td></tr>
+          <tr><td>크기 범위 한꺼번에 (종류대로 · 모두 0.75~2.5″)</td><td>사진 <b>고르기</b> 창</td><td class="h">누르면</td></tr>
+          <tr><td>사진별 종류 · 크기 최소~최대 · 장수 상한 · ★ 메인</td><td>사진 줄을 누르면 그 줄만 펼쳐짐</td><td class="h">누르면</td></tr>
+          <tr><td>사진별 장수 (시트 아래 작은 글씨)</td><td>오른쪽 막대 + 사진 줄의 ×숫자</td><td class="y">늘</td></tr>
+          <tr><td>안내 줄 (위쪽에 같은 무게로)</td><td>오른쪽 아래 <b>만들기 전에</b> — 막는 것 · 확인할 것 · 참고</td><td class="y">늘 (참고는 접힘)</td></tr>
+          <tr><td>배치 후보 · 다른 후보</td><td>오른쪽 가운데</td><td class="y">늘</td></tr>
+          <tr><td>이름 위치</td><td>후보 바로 아래</td><td class="y">늘</td></tr>
+          <tr><td>스타일·변형 따로 고르기</td><td>후보 아래 접힌 줄</td><td class="h">누르면</td></tr>
+          <tr><td>손보기 (크게 · 작게 · 한 장 더 · 빼기 · 되돌리기 · 처음 배치로)</td><td>시트 왼쪽 세로 줄</td><td class="y">늘</td></tr>
+          <tr><td>데코 그림 바꾸기</td><td>데코를 골랐을 때 시트 왼쪽 줄에</td><td class="h">고르면</td></tr>
+          <tr><td>시트 여러 장</td><td>시트 위 탭</td><td class="h">해당 주문만</td></tr>
+          <tr><td>Illustrator 에서 만들기</td><td>오른쪽 아래, 확인할 것 바로 밑</td><td class="y">늘</td></tr>
+          <tr><td>Christmas · Special Day · Ring 화면</td><td>이번 범위 아님 — 지금 그대로</td><td class="h">—</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="sec">
+    <h2>제가 정하고 그린 것</h2>
+    <p class="lede">ROUND 1의 2·3번 질문은 답을 받기 전이라 아래처럼 정했어요. 틀린 곳만 알려 주시면 됩니다.</p>
+    <div class="decide"><ul>
+      <li><b>늘 보이는 것</b> — 손님 메모 · 스티커 이름과 스타일 · 사진별 장수 · 확인할 것 · 후보 8개.</li>
+      <li><b>설정 안으로 간 것</b> — 고객 이름 · 주문번호 · 재질 · 날짜 · 흰 테두리 · 새 방식 · 장수 맞추기.</li>
+      <li><b>창 크기</b> — 폭 1100px부터 세 칸, 그 아래는 좁은 배치로 저절로 바뀜.</li>
+      <li><b>바꾸는 범위</b> — Composed 화면만. 새 화면은 <b>새 방식</b>을 켰을 때만 나오고, 끄면 지금 화면 그대로입니다.</li>
+      <li><b>만드는 순서</b> — ① 오른쪽 칸(장수 막대 · 만들기 전에 · 만들기 버튼) → ② 왼쪽 정리(이름 칸 · 사진 한 줄 · 고르기 창 · 설정) → ③ 좁은 창. 단계마다 따로 확인하고 저장합니다.</li>
+    </ul></div>
+  </section>
+
+  <section class="ask">
+    <h2>이대로 만들까요</h2>
+    <p>괜찮으면 작업 가지에 위 순서로 만들기 시작할게요. 운영 중인 보드는 그대로 두고, 머지 전까지는 영향이 없습니다. 바꾸고 싶은 자리가 있으면 그것만 말씀해 주세요 — 같은 주소에 ROUND 3으로 고쳐 올립니다.</p>
+  </section>
+
+  <hr class="rsep">
+
+  <header class="head" id="r1">
     <span class="round">ROUND 1 · 2026-12-03</span>
-    <h1>구성 화면을 어떻게 다시 짤까</h1>
+    <h2 class="big">구성 화면을 어떻게 다시 짤까</h2>
+    <span class="decided">결정 (12-03) — A 작업대로 간다 → 위 ROUND 2</span>
     <p class="lede">주문 보드의 구성 화면(Composed 미리보기)을 세 가지 방향으로 그려 봤어요. 기능은 지금 있는 것 그대로이고 자리와 보여 주는 순서만 다릅니다. 사진·이름·주문번호는 모두 가짜 예시입니다.</p>
   </header>
 
@@ -418,10 +747,17 @@
       if (!opt.thumb) { var tn = el("text", { x: x + 7.5, y: 14.3, "text-anchor": "middle", "font-size": 11, "font-weight": 800, fill: "#fff", "font-family": "Helvetica, Arial, sans-serif" }, g); tn.textContent = opt.mirror ? NAME[2 - i] : ch; }
     });
     if (!opt.grid) el("rect", { x: mx(84, 36), y: 160, width: 36, height: 11, rx: 5.5, fill: "#f3e3c2" }, g);
+    if (opt.pick != null && list[opt.pick]) {   // 고른 조각 — 파란 틀 + 모서리 손잡이
+      var k = list[opt.pick], kx = mx(k[1], k[3]) - 1.3, ky = k[2] - 1.3, kw = k[3] + 2.6, kh = k[4] + 2.6;
+      el("rect", { x: kx, y: ky, width: kw, height: kh, rx: 1.5, fill: "none", stroke: "#2b6fff", "stroke-width": .8 }, g);
+      [[kx, ky], [kx + kw, ky], [kx, ky + kh], [kx + kw, ky + kh]].forEach(function (c) {
+        el("rect", { x: c[0] - 1.3, y: c[1] - 1.3, width: 2.6, height: 2.6, fill: "#fff", stroke: "#2b6fff", "stroke-width": .6 }, g);
+      });
+    }
     return svg;
   }
 
-  document.querySelectorAll("[data-sheet]").forEach(function (box) { box.appendChild(sheet(+box.dataset.sheet)); });
+  document.querySelectorAll("[data-sheet]").forEach(function (box) { box.appendChild(sheet(+box.dataset.sheet, box.dataset.pick ? { pick: +box.dataset.pick } : null)); });
 
   var CANDS = [["가장자리", { mirror: true, shift: 2 }], ["가운데~", {}], ["양옆", { shift: 3 }], ["모으기↔", { mirror: true }], ["아래쪽", { shift: 1 }], ["격자", { grid: true }]];
   function cands(id, n, h) {
@@ -435,10 +771,12 @@
   }
   cands("A-cands", 6, 120); cands("B-cands", 6, 160); cands("C-cands", 6, 120);
 
-  function bars(id) {
-    var box = document.getElementById(id), max = Math.max.apply(null, COUNT);
+  function bars(id, cnt) {
+    cnt = cnt || COUNT;
+    var box = document.getElementById(id), max = Math.max.apply(null, cnt);
     PH.forEach(function (p, i) {
-      box.insertAdjacentHTML("beforeend", '<span style="font-family:var(--num);color:var(--mu)">' + p.n + '</span><span class="bar" style="width:' + (COUNT[i] / max * 100) + '%;background:' + p.c + '"></span><span class="v">' + COUNT[i] + "</span>");
+      var low = cnt[i] <= max - 2 ? ' style="color:var(--warn)"' : "";
+      box.insertAdjacentHTML("beforeend", '<span style="font-family:var(--num);color:var(--mu)">' + p.n + '</span><span class="bar" style="width:' + (cnt[i] / max * 100) + '%;background:' + p.c + '"></span><span class="v"' + low + ">" + cnt[i] + "</span>");
     });
   }
   bars("A-bars"); bars("B-bars");
@@ -455,11 +793,40 @@
   });
   C.insertAdjacentHTML("beforeend", '<span class="more">+ 5장 더</span>');
 
+  // ── ROUND 2 ──
+  var MORE = ["#cfd9a8", "#f3c9a0", "#b7dcd9", "#e3c2c2", "#c9cbe8"];
+  function phRow(i) {
+    var p = PH[i];
+    return '<div class="m-ph' + (i === 0 ? " main" : "") + '"><span class="t" style="background:' + p.c + '"></span><div><div class="nm">' + p.n + (i === 0 ? " ★ 메인" : "") + '</div><div class="sub">' + p.k + " · " + p.r + '</div></div><span class="cnt">×' + COUNT[i] + "</span></div>";
+  }
+  function fill(id, html) { var b = document.getElementById(id); if (b) b.insertAdjacentHTML("beforeend", html); }
+  var allRows = PH.map(function (_, i) { return phRow(i); }).join("");
+  fill("R2-photos", allRows + '<div class="m-ph off"><span class="t" style="background:#d9d6cf"></span><div><div class="nm">안 넣은 사진 5장</div><div class="sub">07 · 08 · 09 · 10 · 11</div></div><span class="cnt" style="font-size:12px">▸</span></div>');
+  fill("R2n-photos", allRows);
+  fill("R2-open-a", phRow(0)); fill("R2-open-b", phRow(1)); fill("R2-open-c", phRow(2));
+  bars("R2-bars"); bars("R2-bars-warn", [4, 2, 3, 3, 4, 3]);
+  (function () {
+    var box = document.getElementById("R2-cands");
+    CANDS.concat([["가운데↔", { mirror: true, shift: 4 }], ["양옆~", { shift: 5 }]]).forEach(function (c, i) {
+      var d = document.createElement("div"); d.className = "m-cand" + (i === 1 ? " on" : "");
+      var o = { thumb: true }; for (var k in c[1]) o[k] = c[1][k];
+      var s = sheet(100, o); s.removeAttribute("width"); s.removeAttribute("height"); s.setAttribute("class", "");
+      d.appendChild(s); d.insertAdjacentHTML("beforeend", "<b>" + c[0] + "</b>16장"); box.appendChild(d);
+    });
+  })();
+  var pk = "";
+  for (var pi = 0; pi < 11; pi++) {
+    var on = pi < 6;
+    pk += '<div class="pc ' + (on ? "on" : "off") + '"><span class="t" style="background:' + (on ? PH[pi].c : MORE[pi - 6]) + '"></span>' + (pi < 9 ? "0" : "") + (pi + 1) + (pi === 0 ? " ★" : "") + "</div>";
+  }
+  fill("R2-picker", pk);
+  fill("R2n-counts", PH.map(function (p, i) { return '<i style="background:' + p.c + '">' + COUNT[i] + "</i>"; }).join(""));
+
   function fit() {
     document.querySelectorAll(".stage").forEach(function (s) {
-      var k = Math.min(1, s.clientWidth / 1240);
-      s.firstElementChild.style.transform = "scale(" + k + ")";
-      s.style.height = Math.round(760 * k) + "px";
+      var f = s.firstElementChild, w = +f.dataset.w || 1240, h = +f.dataset.h || 760, k = Math.min(1, s.clientWidth / w);
+      f.style.transform = "scale(" + k + ")";
+      s.style.height = Math.round(h * k) + "px";
     });
   }
   fit(); addEventListener("resize", fit);
