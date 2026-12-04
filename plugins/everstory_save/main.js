@@ -30,7 +30,7 @@ entrypoints.setup({
   }
 });
 
-// 버킷·사이즈 버튼은 한 줄에 여러 개 놓으려고 div 로 만들었다 (2026-11-21) — div 는 disabled 가 안 먹으므로
+// 종류 버튼(BIG·MED·SML)은 한 줄에 여러 개 놓으려고 div 로 만들었다 (2026-11-21) — div 는 disabled 가 안 먹으므로
 // 작업 중에는 isBusy 로 클릭을 막고 body.busy 로 흐리게 한다. sp-button(자동·합치기)은 disabled 도 같이 건다.
 let isBusy = false;
 const tierButtons = document.querySelectorAll(".tier-btn");
@@ -92,7 +92,7 @@ async function runNukki(requestedTier) {
         setStatus(
           `파일명에서 버킷을 못 읽었습니다.\n${baseName}\n\n` +
           `주문 인테이크로 받은 파일은 01_BIG_… 처럼 시작합니다.\n` +
-          `그 외 사진은 아래 사이즈 버튼을 직접 누르세요.`, "err");
+          `그 외 사진은 아래 종류 버튼(BIG 전신 · MED 상반신 · SML 얼굴)을 누르세요.`, "err");
         return;
       }
       tier = detected;
