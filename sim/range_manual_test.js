@@ -297,6 +297,96 @@ console.log('\n══ 장수 맞추기 판도 같은 길로 넘어간다 (2026-1
       `${res.placed.length}장 중 1″ ${small}장 · 사진별 [${res.counts}]`);
 }
 
+console.log('\n══ 칼선 윤곽으로 간격 재기 (2026-12-03) ══');
+{
+  // 경로 조각 (.evcut 모양 · Illustrator 좌표 = y 위로). 직선 = 손잡이가 마디와 같다.
+  const line = pts => ({ closed: true, pts: pts.map(([x, y]) => [x, y, x, y, x, y]) });
+  const K = 0.5522847498;
+  const circle = (cx, cy, r) => ({ closed: true, pts: [[cx + r, cy, cx + r, cy - K * r, cx + r, cy + K * r], [cx, cy + r, cx + K * r, cy + r, cx - K * r, cy + r],
+                                                      [cx - r, cy, cx - r, cy + K * r, cx - r, cy - K * r], [cx, cy - r, cx - K * r, cy - r, cx + K * r, cy - r]] });
+  const near = (a, b) => Math.abs(a - b) < 1e-9;
+  const sq = P._composedOutline([line([[10, 110], [110, 110], [110, 10], [10, 10]])]);
+  chk('사각 경로 → 꼭짓점 4개 · 칼선 박스 (0,0)~(1,1)', sq && sq.length === 4 && sq.every(q => (near(q[0], 0) || near(q[0], 1)) && (near(q[1], 0) || near(q[1], 1))));
+  // 왼쪽 아래 직각삼각형 (위 왼쪽 · 아래 왼쪽 · 아래 오른쪽) — y 를 뒤집어 v 가 아래로 가는지
+  const TRI_A = [line([[0, 100], [0, 0], [100, 0]])], TRI_B = [line([[0, 100], [100, 100], [100, 0]])];
+  const ta = P._composedOutline(TRI_A), has = (ol, u, v) => ol.some(q => near(q[0], u) && near(q[1], v));
+  chk('y 뒤집기 — 위 왼쪽 (0,0) · 아래 왼쪽 (0,1) · 아래 오른쪽 (1,1)', ta.length === 3 && has(ta, 0, 0) && has(ta, 0, 1) && has(ta, 1, 1) && !has(ta, 1, 0));
+  const circ = P._composedOutline([circle(50, 50, 40)]);
+  const rr = circ.map(q => Math.hypot(q[0] - 0.5, q[1] - 0.5));
+  chk('원(곡선 4마디) → 점이 원 위에 · 단순화 오차 안', circ.length >= 12 && Math.max(...rr) < 0.5 + 1e-3 && Math.min(...rr) > 0.5 - 2e-3, `${circ.length}점`);
+  const hole = P._composedOutline([circle(50, 50, 10), line([[0, 100], [100, 100], [100, 0], [0, 0]]), circle(30, 30, 5)]);
+  chk('여러 조각 — 가장 큰 조각(바깥 윤곽)만 쓴다', hole.length === 4);
+  chk('열린 경로 · 빈 입력 · 숫자 아님 → null', P._composedOutline([{ closed: false, pts: line([[0, 0], [1, 0], [1, 1]]).pts }]) === null &&
+      P._composedOutline([]) === null && P._composedOutline(null) === null &&
+      P._composedOutline([{ closed: true, pts: [[0, 0, 0, 0, 0, 0], [1, NaN, 1, 0, 1, 0], [1, 1, 1, 1, 1, 1]] }]) === null);
+
+  // 도형 거리 — 무작위 다각형 쌍을 통째로 잰 값과 대조
+  const rnd = (seed => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296)(7);
+  const star = (cx, cy, r, n) => { const pts = []; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, rr2 = r * (0.45 + 0.55 * rnd()); pts.push([cx + rr2 * Math.cos(a), cy + rr2 * Math.sin(a)]); } return pts; };
+  const brute = (A, B) => { let d = Infinity;
+    for (let i = 0; i < A.length; i++) for (let j = 0; j < B.length; j++) {
+      const a = A[i], b = A[(i + 1) % A.length], c = B[j], e = B[(j + 1) % B.length];
+      d = Math.min(d, Math.sqrt(P._composedSegSeg2(a[0], a[1], b[0], b[1], c[0], c[1], e[0], e[1])));
+    }
+    if (P._composedPointIn(A, B[0][0], B[0][1]) || P._composedPointIn(B, A[0][0], A[0][1])) d = 0;
+    return d; };
+  let wrong = 0, close = 0, far = 0;
+  for (let k = 0; k < 400; k++) {
+    const A = star(0, 0, 10, 5 + Math.floor(rnd() * 20)), B = star(rnd() * 30 - 15, rnd() * 30 - 15, 3 + rnd() * 8, 5 + Math.floor(rnd() * 20));
+    const d = brute(A, B), need = rnd() * 4;
+    if (Math.abs(d - need) < 1e-6) continue;
+    const got = P._composedShapesNear(P._composedShapeAt(A, 0, 0, 1, 1), P._composedShapeAt(B, 0, 0, 1, 1), need);
+    if (got !== (d < need)) wrong++;
+    if (got) close++; else far++;
+  }
+  chk('도형 거리 판정 = 통째로 잰 값 (무작위 400쌍 · 겹침·안에 든 것 포함)', wrong === 0 && close > 50 && far > 50, `가까움 ${close} · 멂 ${far}`);
+
+  // 판 — 이름 없는 시트, 삼각형 사진 둘 (정사각 2″). A = 왼쪽 아래 반, B = 오른쪽 위 반. 빗변끼리 마주 보게 박스를 겹친다.
+  const RIM = 1, hero = P._composedHero('', W, G, 'retro'), ex = (ribbon) => Object.assign(P._composedPackExtras(hero.spec, RIM * M, null, 0), ribbon ? { ribbon } : {});
+  const mk = (oa, ob) => [{ base: 'A', aspect: 1, cutAspect: 1, outline: oa }, { base: 'B', aspect: 1, cutAspect: 1, outline: ob }];
+  const tb = P._composedOutline(TRI_B), c2 = P._composedCell(1, 2, RIM);
+  // B 를 A 에서 (s, −s) 만큼 — 빗변 사이 거리 = s·√2. 필요한 거리 = 간격 1.5 + 양쪽 흰 테두리 2 = 3.5mm.
+  const NEED = P.GAP_DEFAULT_MM + 2 * RIM, SAFE = P.COMPOSED_OUTLINE_SAFETY_MM;
+  const plate = s => ({ photos: [{ p: 0, inch: 2, x: 5, y: 40, w: c2.w, h: c2.h }, { p: 1, inch: 2, x: 5 + s, y: 40 - s, w: c2.w, h: c2.h }], decos: [], name: null, name2: null });
+  const run = (sheet, pairs, lenient, extras) => P._composedManualRes(wire(sheet), pairs, 0, W, H, G, extras || ex(), lenient);
+  const sOk = (NEED + SAFE + 0.05) / Math.SQRT2, sMid = (NEED + 0.1) / Math.SQRT2, sBad = (NEED - 0.1) / Math.SQRT2;
+  chk('전제 — 세 판 모두 박스는 크게 겹친다 (예전 규칙이면 막힘)', sOk < c2.w / 2 && throwsWith(() => run(plate(sOk), mk(null, null)), '박스 간격') === '');
+  let got = run(plate(sOk), mk(ta, tb));
+  chk('박스가 겹쳐도 칼선끼리 간격이 남으면 받는다 (Illustrator)', got.placed.length === 2 && got.manual === true);
+  chk('  보드 쪽(여유 포함)도 통과', run(plate(sOk), mk(ta, tb), true).issues.length === 0);
+  chk('칼선 간격이 모자라면 막는다 — 이유에 "칼선 간격"', throwsWith(() => run(plate(sBad), mk(ta, tb)), '칼선 간격') === '');
+  const mid = run(plate(sMid), mk(ta, tb), true).issues;
+  chk('보드는 여유만큼 더 엄격하다 — 간격 +0.1mm 는 보드가 막고 Illustrator 는 받는다',
+      mid.length === 1 && mid[0].why === 'gap' && mid[0].a.kind === 'photo' && mid[0].b.kind === 'photo' && run(plate(sMid), mk(ta, tb)).placed.length === 2);
+  chk('한쪽만 윤곽이 있어도 된다 — 윤곽 ↔ 박스 (필요 거리 = 간격 + 그 사진의 흰 테두리)',
+      throwsWith(() => run(plate(sOk), mk(ta, null)), '칼선 간격') === '' &&          // B 박스가 A 의 빗변을 덮는다
+      run({ photos: [{ p: 0, inch: 2, x: 5, y: 40, w: c2.w, h: c2.h }, { p: 1, inch: 0.75, x: 5 + c2.w - 24, y: 42, w: P._composedCell(1, 0.75, RIM).w, h: P._composedCell(1, 0.75, RIM).h }],
+            decos: [], name: null, name2: null }, mk(ta, null)).placed.length === 2);   // A 의 빈 모서리에 작은 박스
+  chk('윤곽 안에 통째로 든 조각은 막는다 (변끼리는 멀어도)',
+      throwsWith(() => run({ photos: [{ p: 0, inch: 2, x: 5, y: 40, w: c2.w, h: c2.h }, { p: 1, inch: 0.75, x: 9, y: 40 + c2.h - 26, w: P._composedCell(1, 0.75, RIM).w, h: P._composedCell(1, 0.75, RIM).h }],
+                              decos: [], name: null, name2: null }, mk(ta, null)), '칼선 간격') === '');
+  chk('같은 판 · 같은 지문 — 윤곽은 자리·지문을 바꾸지 않는다', run(plate(sOk), mk(ta, tb)).sig === run(plate(sOk), mk(ta, tb), true).sig);
+  // 리본 — 칼선이 윤곽 ∪ 아래 흰 판이라 아래쪽은 박스처럼 막힌다
+  const rbKey = P.COMPOSED_RIBBONS && P.COMPOSED_RIBBONS.length ? P.COMPOSED_RIBBONS[0].key : '';
+  if (rbKey) {
+    // A = 오른쪽 위 반 삼각형(아래 왼쪽이 비어 있다) 2″ + 그 빈 모서리에 0.75″ 박스
+    const small = P._composedCell(1, 0.75, RIM);
+    const corner = { photos: [{ p: 0, inch: 2, x: 5, y: 40, w: c2.w, h: c2.h }, { p: 1, inch: 0.75, x: 6, y: 40 + c2.h - small.h - 1, w: small.w, h: small.h }], decos: [], name: null, name2: null };
+    chk('리본 없음 — 빈 모서리에 작은 스티커가 들어간다', run(corner, mk(tb, null)).placed.length === 2);
+    chk('리본을 두르면 그 모서리는 흰 판이 차지한다 → 막는다', throwsWith(() => run(corner, mk(tb, null), false, ex(rbKey)), '칼선 간격') === '');
+  }
+  // 시트 밖 규칙은 그대로 박스
+  const edge = plate(sOk);
+  edge.photos[1].y = -0.5;
+  chk('시트 밖은 여전히 박스로 본다', throwsWith(() => run(edge, mk(ta, tb)), '시트 영역을 벗어남') === '');
+  // 엔진 판에 윤곽을 실어도 결과가 같다 (박스 간격이 이미 남는다)
+  const e6 = engine([0.38, 0.78, 0.66, 0.85, 0.79, 0.89]);
+  const withOl = e6.pairs.map(q => Object.assign({}, q, { outline: circ }));
+  chk('엔진 판(박스 간격 충분)은 윤곽이 있어도 그대로 — 같은 지문 · 위반 없음',
+      P._composedManualRes(wire(P._composedManualSheet(e6.res)), withOl, 0, W, H, G, e6.extras(), true).issues.length === 0 &&
+      P._composedManualRes(wire(P._composedManualSheet(e6.res)), withOl, 0, W, H, G, e6.extras()).sig === e6.msig);
+}
+
 fs.rmSync(dir, { recursive: true, force: true });
 assert(before.equals(fs.readFileSync(SOURCE)), '소스가 바뀌었다');
 console.log(`\n${checks} 검사 통과 ✅  (소스 무변경 확인)`);

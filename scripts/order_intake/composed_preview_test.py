@@ -386,9 +386,18 @@ console.log(JSON.stringify({ same: JSON.stringify(a) === JSON.stringify(b), shee
     c = cp.read_cut_cache(cache_a, "Order A EVS-1_01_BIG", sil1)
     chk("칼선 캐시: 지문이 맞으면 srcOk · 박스 숫자", c and c["srcOk"] and c["rel"] == [0.125, 0.1, 0.75, 0.8] and
         not c["bad"] and c["sig"] == sig_now, c)
+    chk("칼선 캐시: 경로도 같이 준다 — 마디마다 숫자 6개 (모서리 표시는 뺀다) · 닫힘",
+        c.get("subs") == [{"closed": True, "pts": [[1.0, 2.0, 1.0, 2.0, 1.0, 2.0], [3.0, 4.0, 3.0, 4.0, 3.0, 4.0]]}], c.get("subs"))
     evcut(cache_a, "Order A EVS-1_02_SML", sil2, src="1,1")
-    chk("칼선 캐시: 실루엣이 바뀌었으면 srcOk 아님 (Illustrator 가 새로 딴다)",
-        cp.read_cut_cache(cache_a, "Order A EVS-1_02_SML", sil2)["srcOk"] is False)
+    chk("칼선 캐시: 실루엣이 바뀌었으면 srcOk 아님 (Illustrator 가 새로 딴다) · 경로도 안 준다",
+        cp.read_cut_cache(cache_a, "Order A EVS-1_02_SML", sil2)["srcOk"] is False and
+        "subs" not in cp.read_cut_cache(cache_a, "Order A EVS-1_02_SML", sil2))
+    for i, bad_line in enumerate(("S=1|1,2,1,2,1,2", "S=1|1,2,1,2,1,x,1", "S=1|1,2,1,2,1,nan,1", "S=1", "S=1|")):
+        write(os.path.join(cache_a, "s%d.evcut" % i), "\n".join(["EVCUT1", "sig=" + sig_now, "src=" + cp.fingerprint(sil1),
+                                                               "info=0,0,1,1", "S=1|1,2,1,2,1,2,1;3,4,3,4,3,4,1", bad_line]))
+    chk("칼선 캐시: 경로 한 줄이라도 이상하면 경로 없음 (박스 숫자는 그대로 · JSON 에 NaN 없음)",
+        all(cp.read_cut_cache(cache_a, "s%d" % i, sil1)["subs"] is None and cp.read_cut_cache(cache_a, "s%d" % i, sil1)["rel"] == [0, 0, 1, 1] and
+            json.dumps(cp.read_cut_cache(cache_a, "s%d" % i, sil1), allow_nan=False) for i in range(5)))
     evcut(cache_a, "Order A EVS-1_03", sil3, info="nan,0,1,1")
     c3 = cp.read_cut_cache(cache_a, "Order A EVS-1_03", sil3)
     chk("칼선 캐시: 숫자가 아니면 bad (JSON 에 NaN 을 싣지 않는다)", c3["bad"] and c3["rel"] is None and

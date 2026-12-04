@@ -149,7 +149,8 @@
   .deco { position:absolute; display:flex; align-items:center; justify-content:center; line-height:1; }
   .deco img { width:100%; height:100%; object-fit:contain; display:block;
               filter:drop-shadow(0 0 .5px #d6336c) drop-shadow(0 0 .5px #d6336c); }
-  /* 손 편집 (새 방식, 2026-12-03) — 스티커·데코·이름을 끌어 옮긴다. 빨강 = 간격이 모자라거나 시트 밖 */
+  /* 손 편집 (새 방식, 2026-12-03) — 스티커·데코·이름을 끌어 옮긴다. 빨강 = 간격이 모자라거나 시트 밖
+     (사진은 사각형이 아니라 칼선 윤곽끼리 잰다 — 빈 모서리는 겹쳐 놓아도 된다) */
   .body.edit [data-e] { cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none; }
   .body.edit [data-e] img, .body.edit [data-e] i, .body.edit [data-e] b { -webkit-user-drag:none; pointer-events:none; }
   .body.edit [data-e].pick { outline:2.5px solid #f08c00; outline-offset:2px; border-radius:2px; z-index:5; }
@@ -684,6 +685,11 @@ function preparePair(raw, keep) {
       else cutState = "bad";
     }
   }
+  // 칼선 윤곽 — 손 편집이 사진 간격을 사각형이 아니라 실제 칼선으로 잰다 (캐시가 맞는 사진만 · 없으면 예전처럼 사각형).
+  let outline = null;
+  if (cutState === "ok" && raw.cut.subs && typeof E._composedOutline === "function") {
+    try { outline = E._composedOutline(raw.cut.subs); } catch (e) { outline = null; }
+  }
   let guess = null;
   if (!nt && raw.face) {
     if (raw.face.type) guess = { key: raw.face.type, note: "전에 고른 종류", confirm: false };
@@ -698,7 +704,7 @@ function preparePair(raw, keep) {
   const prev = keep && keep.get(raw.base);
   return {
     base: raw.base, label: raw.label, nn: shortName(raw.label), v: raw.v,
-    canvasAspect, cutInfo, cutState, est: prev ? prev.est : null,
+    canvasAspect, cutInfo, cutState, outline, est: prev ? prev.est : null,
     nameType: nt, guess,
     userType: prev ? prev.userType : (nt ? "" : (guess ? guess.key : "")),
     selected: prev ? prev.selected : false,
@@ -1048,7 +1054,8 @@ function compute() {
   }
   const approx = sel.filter(p => p.cutState === "none" || p.cutState === "stale");
   if (approx.length) notes.push(["warn", `칼선 캐시가 없거나 오래된 사진 ${approx.length}장(${approx.map(p => p.nn).join(", ")}) — 실루엣으로 크기를 어림했어요. ` +
-    "Illustrator 는 칼선을 새로 따므로 스티커 수가 조금 다를 수 있어요 (완료 창에 비교가 나와요)."]);
+    "Illustrator 는 칼선을 새로 따므로 스티커 수가 조금 다를 수 있어요 (완료 창에 비교가 나와요)." +
+    (manualOn() ? " 이 사진은 손으로 옮길 때 사각형으로 간격을 재요 (칼선 윤곽이 아직 없어요)." : "")]);
   const unsure = sel.filter(p => !p.nameType && p.guess && p.guess.confirm && p.userType === p.guess.key);
   if (unsure.length) notes.push(["warn", "자동 판별이 불확실한 사진: " + unsure.map(p => p.nn + " (" + p.guess.note + ")").join(", ") + " — 종류를 확인하세요."]);
   const custom = sel.filter(customSize);
@@ -1664,6 +1671,13 @@ function applyBoard(x, s) {
   if (!x.r || !manualOn()) return;
   const g = S.geo;
   x.extras = E._composedPackExtras(g.hero, g.rimPt, x.layout, s);
+  x.extras.ribbon = ribbonOn();      // 리본을 두르는 스티커는 칼선이 윤곽 + 흰 판 (간격을 그 모양으로 잰다)
+  // 칼선 윤곽 — 받는 쪽(Illustrator)이 사진에 싣는 것과 같은 자리. 열거되지 않게 실어 지문·후보 키(JSON)에 안 들어간다.
+  x.eng.forEach((q, i) => {
+    if (!Object.prototype.hasOwnProperty.call(q, "outline")) {
+      Object.defineProperty(q, "outline", { value: (x.pairs[i] && x.pairs[i].outline) || null, enumerable: false });
+    }
+  });
   const build = sheet => E._composedManualRes(sheet, x.eng, x.main, g.binW, g.binH, g.gapPt, x.extras, true);
   try { x.manual = E._composedManualSheet(x.r); }
   catch (e) { x.boardError = e.message; return; }
@@ -1693,7 +1707,7 @@ function paintNotes() {
   if (manualOn()) S.results.forEach((x, s) => {
     if (x.boardError) blockers.push("시트 " + (s + 1) + " 넘길 자리 확인 실패: " + x.boardError);
     const n = badSet(x).size;
-    if (n) blockers.push(`시트 ${s + 1}: 간격이 모자라거나 시트 밖으로 나간 조각 ${n}개 (빨간 표시) — 옮기거나 줄이거나 빼세요.`);
+    if (n) blockers.push(`시트 ${s + 1}: 칼선 간격이 모자라거나 시트 밖으로 나간 조각 ${n}개 (빨간 표시) — 옮기거나 줄이거나 빼세요.`);
     if (x.dropped) notes.push(["warn", `시트 ${s + 1}: 저장해 둔 손 편집을 지금 배치에 쓸 수 없어 지웠어요 (${x.dropped})`]);
     if (x.edited) notes.push(["info", `시트 ${s + 1}: 손으로 고친 배치예요 — 사진·이름·배치 선택을 바꾸면 엔진 배치로 돌아가요 (같은 설정으로 돌아오면 다시 보여요).`]);
   });
@@ -1776,10 +1790,16 @@ function resetEdit(s) {              // 처음 배치로 = 엔진 판 (되돌리
 }
 
 // 놓는 자리(조각 가운데)가 다른 사진·데코 박스 안이면 그 조각 — 자리를 바꾼다.
-function swapTarget(board, pk, cx, cy) {
+function swapTarget(board, pk, cx, cy, x) {
   if (pk.kind !== "photo" && pk.kind !== "deco") return null;
   const hit = b => cx >= b.x && cx <= b.x + b.w && cy >= b.y && cy <= b.y + b.h;
-  for (let i = 0; i < board.photos.length; i++) if (!(pk.kind === "photo" && pk.index === i) && hit(board.photos[i])) return { kind: "photo", index: i };
+  const rim = S.rim, inCut = b => {          // 사진 = 칼선 윤곽 안 (윤곽이 없으면 박스)
+    const ol = x && x.eng && x.eng[b.p] ? x.eng[b.p].outline : null, aw = b.w - 2 * rim, ah = b.h - 2 * rim;
+    if (!hit(b)) return false;
+    if (!ol || !(aw > 0) || !(ah > 0)) return true;
+    return E._composedPointIn(ol, (cx - b.x - rim) / aw, (cy - b.y - rim) / ah);
+  };
+  for (let i = 0; i < board.photos.length; i++) if (!(pk.kind === "photo" && pk.index === i) && inCut(board.photos[i])) return { kind: "photo", index: i };
   for (let i = 0; i < board.decos.length; i++) if (!(pk.kind === "deco" && pk.index === i) && hit(board.decos[i])) return { kind: "deco", index: i };
   return null;
 }
@@ -1789,7 +1809,7 @@ function moveItem(s, pk, dx, dy, swap) {
   if (!x || !x.board || (!dx && !dy)) return;
   const board = draftOf(x), b = boxRef(board, pk);
   if (!b) return;
-  const t = swap ? swapTarget(board, pk, b.x + dx + b.w / 2, b.y + dy + b.h / 2) : null;
+  const t = swap ? swapTarget(board, pk, b.x + dx + b.w / 2, b.y + dy + b.h / 2, x) : null;
   if (t) {
     const o = boxRef(board, t), mc = [b.x + b.w / 2, b.y + b.h / 2], oc = [o.x + o.w / 2, o.y + o.h / 2];
     b.x = oc[0] - b.w / 2; b.y = oc[1] - b.h / 2;
@@ -1945,7 +1965,7 @@ function dupItem(s, pk) {
 }
 
 // 시트 아래 편집 줄 — 고른 조각의 버튼 · 사진 넣기 · 데코 넣기/바꾸기.
-const EDIT_HINT = "끌어서 옮겨요 · 다른 스티커 위에 놓으면 자리 바꿈 · 눌러서 고르면 버튼이 켜져요 (화살표 = 0.5mm, ⇧ = 2mm)";
+const EDIT_HINT = "끌어서 옮겨요 · 다른 스티커 위에 놓으면 자리 바꿈 · 눌러서 고르면 버튼이 켜져요 (화살표 = 0.5mm, ⇧ = 2mm) · 사진은 칼선끼리 간격을 재요 — 빈 모서리는 겹쳐도 돼요";
 // 고른 조각 — 설명 한 줄 · 크기/복사/빼기 버튼을 켤지(can) · 데코인지
 function editInfo(x, s) {
   const R = x.sent, pk = S.pick && S.pick.s === s ? S.pick : null;
@@ -2025,11 +2045,31 @@ function editBarClick(target, s) {
   }
 }
 
+// 누른 자리의 조각 — 박스가 겹친 곳(위 조각의 빈 모서리)에서는 칼선 윤곽 안을 누른 사진을 고른다. 그런 사진이 없으면 맨 위 조각.
+function pieceAt(body, e) {
+  const top = e.target.closest("[data-e]");
+  if (!top || typeof document.elementsFromPoint !== "function") return top;
+  const x = S.results[+body.dataset.s], seen = new Set();
+  for (const n of document.elementsFromPoint(e.clientX, e.clientY)) {
+    const el = n.closest ? n.closest("[data-e]") : null;
+    if (!el || seen.has(el) || !body.contains(el)) continue;
+    seen.add(el);
+    const [kind, idx] = el.dataset.e.split(":");
+    if (kind !== "photo") return el;
+    const a = x && x.sent ? x.sent.placed[+idx] : null, ol = a && x.eng[a.photo] ? x.eng[a.photo].outline : null;
+    if (!ol) return el;
+    const r = el.getBoundingClientRect();        // .st = 칼선 박스 그대로
+    if (r.width > 0 && r.height > 0 && E._composedPointIn(ol, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height)) return el;
+  }
+  return top;
+}
+
 // 끌기 — 누른 채 3px 넘게 움직이면 끌기, 아니면 고르기. 끄는 동안은 그 조각만 옮겨 그리고, 놓을 때 한 번 다시 계산한다.
 let DRAG = null;
 function editDown(e) {
   if (!manualOn() || e.button !== 0 || e.target.closest(".ebar")) return;
-  const el = e.target.closest("[data-e]"), body = e.target.closest(".body.edit");
+  const body = e.target.closest(".body.edit");
+  const el = body ? pieceAt(body, e) : null;
   if (!el || !body) {
     if (S.pick && e.target.closest(".paper")) { S.pick = null; renderSheets(); }
     return;
@@ -2048,7 +2088,7 @@ function editMove(e) {
   DRAG.el.style.transform = `translate(${dx}px,${dy}px)`;
   const x = S.results[DRAG.s], b = x && x.board && boxRef(x.board, DRAG.pk);
   DRAG.body.querySelectorAll(".swapto").forEach(n => n.classList.remove("swapto"));
-  const t = b ? swapTarget(x.board, DRAG.pk, b.x + b.w / 2 + dx / S.k, b.y + b.h / 2 + dy / S.k) : null;
+  const t = b ? swapTarget(x.board, DRAG.pk, b.x + b.w / 2 + dx / S.k, b.y + b.h / 2 + dy / S.k, x) : null;
   const to = t && DRAG.body.querySelector(`[data-e="${t.kind}:${t.index}"]`);
   if (to) to.classList.add("swapto");
 }

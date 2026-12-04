@@ -846,6 +846,63 @@ async function main() {
     read('S.busy = false');
   }
 
+  // ── 칼선 윤곽으로 간격 재기 (2026-12-03 사용자 "사각형으로 잡혀서 공간이 너무 남아") ──
+  // 서버가 칼선 경로(cut.subs)를 주면 손 편집이 사진 간격을 사각형이 아니라 윤곽으로 잰다. 없으면 예전 그대로.
+  {
+    const ALL = ['layouts', 'sizes', 'nameStyles', 'counts', 'smallName', 'ribbon', 'manual', 'units'];
+    const line = pts => ({closed: true, pts: pts.map(([x, y]) => [x, y, x, y, x, y])});
+    // 정사각 칼선 박스 — 사진 1 = 왼쪽 아래 반 삼각형, 사진 2 = 오른쪽 위 반 삼각형 (Illustrator 좌표 = y 위로)
+    const TRI = [[line([[0, 100], [0, 0], [100, 0]])], [line([[0, 100], [100, 100], [100, 0]])]];
+    const fixtureO = withSubs => ({features: ALL, today: '2026-12-03', sheets: 0, board: {},
+      prefill: {nameText: 'SYNTHETIC', stickerName: '', orderNumber: 'TEST'},
+      pairs: [0, 1].map(i => ({base: 'OL_' + (i + 1) + '_BIG', label: 'OL_' + (i + 1) + '_BIG', canvas: [60, 60], v: 'test',
+        cut: Object.assign({bad: false, srcOk: true, sig: engine._traceSignature(), rel: [0, 0, 1, 1]}, withSubs ? {subs: TRI[i]} : {})}))});
+    const X = () => read('S.results[0]');
+    saved.clear();
+    read('S.manual = true; S.balance = false; S.choice = []; S.edits = {}; S.undo = {}');
+    payload = fixtureO(true);
+    await read('loadFolder("OL ORDER", true)');
+    check('칼선 경로가 오면 사진마다 윤곽이 생긴다 (꼭짓점 3개 · 칼선 박스 0~1)',
+      read('S.pairs.every(p => Array.isArray(p.outline) && p.outline.length === 3 && p.outline.every(q => q[0] >= 0 && q[0] <= 1 && q[1] >= 0 && q[1] <= 1))'));
+    check('윤곽은 엔진 사진에 실리지만 열거되지 않는다 — 판 지문·후보 키(JSON)에 안 들어간다',
+      read('S.results[0].eng.every(q => q.outline && q.outline.length === 3 && Object.keys(q).indexOf("outline") < 0 && JSON.stringify(q).indexOf("outline") < 0)'));
+    check('엔진 판은 그대로 — 위반 없음', X().sent.issues.length === 0 && X().edited === false);
+    // 두 장만 남기고 박스를 크게 겹친다 — 빗변끼리 4.2mm (필요 = 간격 1.5 + 흰 테두리 2 + 보드 여유 0.3 = 3.8mm)
+    const rim = read('S.rim'), cell = engine._composedCell(1, 2, rim), s = 4.2 / Math.SQRT2;
+    // 판은 화면이 하듯 JSON 으로 만든다 (배열 리터럴은 검사용 vm 에서 다른 Array 가 된다)
+    const put = board => read(`commitEdit(0, JSON.parse(${JSON.stringify(JSON.stringify(board))}), null)`);
+    const nest = d => ({photos: [{p: 0, inch: 2, x: 5, y: 40, w: cell.w, h: cell.h}, {p: 1, inch: 2, x: 5 + d, y: 40 - d, w: cell.w, h: cell.h}], decos: [], name: null, name2: null});
+    put(nest(s));
+    check('박스가 겹쳐도 칼선 간격이 남으면 위반 없음 · 막는 것 없음 · 만들기 켜짐',
+      X().edited === true && X().sent.issues.length === 0 && read('S.blockers.length') === 0 && element('#make').disabled === false);
+    put(nest(3.4 / Math.SQRT2));
+    check('칼선끼리 가까우면 빨간 표시 · 만들기 막힘', X().sent.issues.length === 1 && read('S.blockers.join()').includes('칼선 간격') &&
+      read('badSet(S.results[0]).has("photo:0") && badSet(S.results[0]).has("photo:1")') && element('#make').disabled === true);
+    put(nest(s));
+    // 자리 바꿈 — 가운데가 다른 사진의 박스 안이어도 칼선 밖(빈 모서리)이면 바꾸지 않는다
+    const b0 = nest(s).photos[0];
+    const corner = [b0.x + b0.w - 6, b0.y + 6], filled = [b0.x + 8, b0.y + b0.h - 8];
+    check('빈 모서리에 놓으면 자리 바꿈이 아니다 · 칼선 안에 놓으면 자리 바꿈',
+      read(`swapTarget(S.results[0].board, {kind: "photo", index: 1}, ${corner[0]}, ${corner[1]}, S.results[0])`) === null &&
+      read(`swapTarget(S.results[0].board, {kind: "photo", index: 1}, ${filled[0]}, ${filled[1]}, S.results[0]).index`) === 0);
+    posts.length = 0;
+    read('S.busy = false');
+    await read('make()');
+    const sent = posts.find(q => q.url.startsWith('/api/composed/make'));
+    check('만들기 요청은 예전 모양 그대로 — 자리만 넘기고 윤곽은 안 넘긴다 (Illustrator 가 자기 칼선으로 다시 잰다)',
+      !!sent && JSON.stringify(sent.body).indexOf('outline') < 0 && sent.body.manual[0].photos.length === 2);
+    // 칼선 경로가 없으면(예전 서버 · 캐시 없음) 예전 규칙 = 박스
+    saved.clear();
+    read('S.edits = {}; S.undo = {}');
+    payload = fixtureO(false);
+    await read('loadFolder("OL ORDER", true)');
+    put(nest(s));
+    check('칼선 경로가 없으면 예전처럼 박스로 막는다', read('S.pairs.every(p => p.outline === null)') && X().sent.issues.length === 1);
+    read('S.manual = false; S.edits = {}; S.undo = {}; compute()');
+    saved.clear();
+    read('S.busy = false');
+  }
+
   const boardSource = fs.readFileSync(path.join(__dirname, 'webui.py'), 'utf8');
   const boardScript = boardSource.match(/<script>([\s\S]*?)<\/script>/)[1];
   const boardRows = {innerHTML: ''};

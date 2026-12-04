@@ -277,6 +277,15 @@
   var COMPOSED_MANUAL_SIZE_TOL_MM = 0.3;   // 받은 셀 ↔ 실제 칼선으로 다시 잰 셀. 이 안이면 받은 셀 그대로 (칼선을 셀 안에 맞춘다)
   var COMPOSED_MANUAL_PHOTOS_MAX = 80;     // 시트 한 장의 사진 스티커 상한 (이상한 요청을 끊는다)
   var COMPOSED_MANUAL_DECOS_MAX = 24;
+  // 칼선 윤곽으로 간격 재기 (2026-12-03 사용자 "이미지들이 다 사각형으로 잡혀서 공간이 너무 남아") — 받은 판(손 편집)에서만.
+  // 박스끼리 간격이 모자라도 **실제 칼선 윤곽끼리** 간격(= 간격 + 양쪽 흰 테두리)이 남으면 통과시킨다. 윤곽은 .evcut 의 칼선 경로
+  // (Illustrator 가 그릴 그 경로)에서 온다 — 캐시가 없는 사진은 윤곽이 없어 예전처럼 박스로 본다. 엔진 배치(_packComposed)는 그대로.
+  var COMPOSED_OUTLINE_STEPS = 6;          // 곡선 한 마디를 직선 몇 토막으로 펴는가
+  var COMPOSED_OUTLINE_TOL = 0.0008;       // 윤곽 단순화 허용 오차 (칼선 박스 대비) — 2.5″ 스티커에서 0.05mm
+  // 주문 보드 쪽 여유: 보드와 Illustrator 가 윤곽을 따로 단순화해 최대 4 × 0.05mm 달라질 수 있다 → 보드가 통과시킨 판은
+  // Illustrator 검사(여유 0)와 출력 검사(실제 경로)를 반드시 통과한다.
+  var COMPOSED_OUTLINE_SAFETY_MM = 0.3;
+  var COMPOSED_OUTLINE_AUDIT_TOL_MM = 0.05;  // 출력 검사 — 실제 칼선 경로끼리 잰 거리의 허용 오차
 
   // ── 헤더 · 칼선 여백 (mixed.jsx 와 동일) ────────────────────
   var MATERIAL_OPTIONS = ["White Matte", "Translucent", "Silver", "Gold"];
@@ -3370,6 +3379,213 @@
     return { x: b.x * MM_TO_PT, y: b.y * MM_TO_PT, w: b.w * MM_TO_PT, h: b.h * MM_TO_PT };
   }
 
+  // ── 칼선 윤곽 (순수 계산 — 주문 보드와 Illustrator 가 같이 쓴다) ──────────────
+  // 경로 한 조각 { closed, pts: [[ax, ay, lx, ly, rx, ry, …], …] } (.evcut 의 S= 줄과 같은 모양) → 직선으로 편 점 [x, y, x, y, …].
+  // 마디 i → i+1 = 베지어 (anchor i, rightDirection i, leftDirection i+1, anchor i+1). 값이 이상하면 null.
+  function _composedFlatSub(sub, steps) {
+    var pts = sub ? sub.pts : null, out = [], n, i, k, a, b, t, mt, c0, c1, c2, c3, curve;
+    if (!pts || !(pts.length >= 3) || sub.closed === false) return null;
+    n = pts.length;
+    for (i = 0; i < n; i++) {
+      a = pts[i];
+      b = pts[(i + 1) % n];
+      if (!a || !b || !(a.length >= 6) || !(b.length >= 6)) return null;
+      for (k = 0; k < 6; k++) if (!isFinite(a[k])) return null;
+      out.push(a[0], a[1]);
+      curve = (a[4] !== a[0] || a[5] !== a[1] || b[2] !== b[0] || b[3] !== b[1]);
+      if (!curve) continue;
+      for (k = 1; k < steps; k++) {
+        t = k / steps;
+        mt = 1 - t;
+        c0 = mt * mt * mt; c1 = 3 * mt * mt * t; c2 = 3 * mt * t * t; c3 = t * t * t;
+        out.push(c0 * a[0] + c1 * a[4] + c2 * b[2] + c3 * b[0], c0 * a[1] + c1 * a[5] + c2 * b[3] + c3 * b[1]);
+      }
+    }
+    return out;
+  }
+
+  // 닫힌 다각형 q ([[x, y], …], q[0] 이 맨 왼쪽 점) 를 허용 오차 tol 안에서 줄인다 (Douglas–Peucker, 재귀 없이).
+  function _composedSimplifyRing(q, tol) {
+    var n = q.length, keep = [], stack = [], out = [], i, far = 0, fd = -1, d, lo, hi, ax, ay, bx, by, dx, dy, len2, t, px, py, tol2 = tol * tol;
+    if (n < 4) return q;
+    for (i = 0; i < n; i++) {
+      keep.push(false);
+      d = (q[i][0] - q[0][0]) * (q[i][0] - q[0][0]) + (q[i][1] - q[0][1]) * (q[i][1] - q[0][1]);
+      if (d > fd) { fd = d; far = i; }
+    }
+    keep[0] = true;
+    keep[far] = true;
+    // 두 사슬: 0 → far, far → n (= 0 으로 돌아옴). 번호 n 은 점 0 을 뜻한다.
+    stack.push([0, far], [far, n]);
+    while (stack.length > 0) {
+      lo = stack[stack.length - 1][0];
+      hi = stack[stack.length - 1][1];
+      stack.length = stack.length - 1;
+      if (hi - lo < 2) continue;
+      ax = q[lo][0]; ay = q[lo][1];
+      bx = q[hi % n][0]; by = q[hi % n][1];
+      dx = bx - ax; dy = by - ay;
+      len2 = dx * dx + dy * dy;
+      far = -1;
+      fd = tol2;
+      for (i = lo + 1; i < hi; i++) {
+        t = len2 > 0 ? ((q[i][0] - ax) * dx + (q[i][1] - ay) * dy) / len2 : 0;
+        if (t < 0) t = 0; else if (t > 1) t = 1;
+        px = q[i][0] - (ax + t * dx);
+        py = q[i][1] - (ay + t * dy);
+        d = px * px + py * py;
+        if (d > fd) { fd = d; far = i; }
+      }
+      if (far < 0) continue;
+      keep[far] = true;
+      stack.push([lo, far], [far, hi]);
+    }
+    for (i = 0; i < n; i++) if (keep[i]) out.push(q[i]);
+    return out;
+  }
+
+  // 칼선 경로 조각들 → 가장 큰 닫힌 조각의 윤곽 [[u, v], …] — 칼선 박스 왼쪽 위 (0, 0) ~ 오른쪽 아래 (1, 1), v 는 아래로.
+  // 입력 좌표는 Illustrator 그대로 (y 위로). 구멍·작은 조각은 버린다 (간격은 바깥 윤곽만 본다). 못 만들면 null.
+  function _composedOutline(subs) {
+    var best = null, bestArea = 0, s, i, n, flat, area, x0, y0, x1, y1, w, h, q, start, out;
+    if (!subs || !(subs.length > 0)) return null;
+    for (s = 0; s < subs.length; s++) {
+      flat = _composedFlatSub(subs[s], COMPOSED_OUTLINE_STEPS);
+      if (!flat || flat.length < 6) continue;
+      n = flat.length / 2;
+      area = 0;
+      for (i = 0; i < n; i++) area += flat[2 * i] * flat[2 * ((i + 1) % n) + 1] - flat[2 * ((i + 1) % n)] * flat[2 * i + 1];
+      area = Math.abs(area) / 2;
+      if (area > bestArea) { bestArea = area; best = flat; }
+    }
+    if (!best) return null;
+    n = best.length / 2;
+    x0 = Infinity; y0 = Infinity; x1 = -Infinity; y1 = -Infinity;
+    start = 0;
+    for (i = 0; i < n; i++) {
+      if (best[2 * i] < x0) { x0 = best[2 * i]; start = i; }
+      if (best[2 * i] > x1) x1 = best[2 * i];
+      if (best[2 * i + 1] < y0) y0 = best[2 * i + 1];
+      if (best[2 * i + 1] > y1) y1 = best[2 * i + 1];
+    }
+    w = x1 - x0;
+    h = y1 - y0;
+    if (!(w > 0) || !(h > 0) || !isFinite(w + h)) return null;
+    q = [];
+    for (i = 0; i < n; i++) {
+      s = (start + i) % n;
+      q.push([(best[2 * s] - x0) / w, (y1 - best[2 * s + 1]) / h]);
+    }
+    out = _composedSimplifyRing(q, COMPOSED_OUTLINE_TOL);
+    return out.length >= 3 ? out : null;
+  }
+
+  // 간격을 잴 도형 { pts: [[x, y], …], x0, y0, x1, y1 } — 윤곽([[u, v], …])을 박스 (x, y, w, h) 에 얹은 것.
+  function _composedShapeAt(outline, x, y, w, h) {
+    var pts = [], i, px, py, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (i = 0; i < outline.length; i++) {
+      px = x + outline[i][0] * w;
+      py = y + outline[i][1] * h;
+      pts.push([px, py]);
+      if (px < x0) x0 = px;
+      if (px > x1) x1 = px;
+      if (py < y0) y0 = py;
+      if (py > y1) y1 = py;
+    }
+    return { pts: pts, x0: x0, y0: y0, x1: x1, y1: y1 };
+  }
+  function _composedRectShape(x, y, w, h) {
+    return { pts: [[x, y], [x + w, y], [x + w, y + h], [x, y + h]], x0: x, y0: y, x1: x + w, y1: y + h };
+  }
+
+  // 점이 다각형 안인가 (짝·홀 규칙).
+  function _composedPointIn(pts, x, y) {
+    var inside = false, n = pts.length, i, j, xi, yi, xj, yj;
+    for (i = 0, j = n - 1; i < n; j = i++) {
+      xi = pts[i][0]; yi = pts[i][1];
+      xj = pts[j][0]; yj = pts[j][1];
+      if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) inside = !inside;
+    }
+    return inside;
+  }
+
+  // 점 (px, py) ↔ 선분 (ax, ay)-(bx, by) 거리의 제곱.
+  function _composedPointSeg2(px, py, ax, ay, bx, by) {
+    var dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy, t = len2 > 0 ? ((px - ax) * dx + (py - ay) * dy) / len2 : 0;
+    if (t < 0) t = 0; else if (t > 1) t = 1;
+    dx = px - (ax + t * dx);
+    dy = py - (ay + t * dy);
+    return dx * dx + dy * dy;
+  }
+
+  // 선분 ↔ 선분 거리의 제곱 (만나면 0).
+  function _composedSegSeg2(ax, ay, bx, by, cx, cy, dx, dy) {
+    var d1 = (dx - cx) * (ay - cy) - (dy - cy) * (ax - cx), d2 = (dx - cx) * (by - cy) - (dy - cy) * (bx - cx);
+    var d3 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax), d4 = (bx - ax) * (dy - ay) - (by - ay) * (dx - ax);
+    if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return 0;
+    return Math.min(_composedPointSeg2(ax, ay, cx, cy, dx, dy), _composedPointSeg2(bx, by, cx, cy, dx, dy),
+                    _composedPointSeg2(cx, cy, ax, ay, bx, by), _composedPointSeg2(dx, dy, ax, ay, bx, by));
+  }
+
+  // 한 도형의 변 가운데 상대 도형 상자에서 need 안에 드는 것만 — [ax, ay, bx, by, …].
+  function _composedNearSegs(S, T, need) {
+    var out = [], n = S.pts.length, i, p, q;
+    for (i = 0; i < n; i++) {
+      p = S.pts[i];
+      q = S.pts[(i + 1) % n];
+      if ((p[0] > q[0] ? p[0] : q[0]) < T.x0 - need || (p[0] < q[0] ? p[0] : q[0]) > T.x1 + need ||
+          (p[1] > q[1] ? p[1] : q[1]) < T.y0 - need || (p[1] < q[1] ? p[1] : q[1]) > T.y1 + need) continue;
+      out.push(p[0], p[1], q[0], q[1]);
+    }
+    return out;
+  }
+
+  // 두 도형이 need 보다 가까운가 — 변끼리 need 안이거나, 만나거나, 한쪽이 다른 쪽 안에 통째로 들어 있으면 true.
+  function _composedShapesNear(A, B, need) {
+    if (A.x0 - B.x1 >= need || B.x0 - A.x1 >= need || A.y0 - B.y1 >= need || B.y0 - A.y1 >= need) return false;
+    var sa = _composedNearSegs(A, B, need), sb = _composedNearSegs(B, A, need), need2 = need > 0 ? need * need : 0, i, j, d, ax, ay, bx, by, lox, hix, loy, hiy;
+    for (i = 0; i < sa.length; i += 4) {
+      ax = sa[i]; ay = sa[i + 1]; bx = sa[i + 2]; by = sa[i + 3];
+      lox = (ax < bx ? ax : bx) - need; hix = (ax > bx ? ax : bx) + need;
+      loy = (ay < by ? ay : by) - need; hiy = (ay > by ? ay : by) + need;
+      for (j = 0; j < sb.length; j += 4) {
+        if ((sb[j] > sb[j + 2] ? sb[j] : sb[j + 2]) < lox || (sb[j] < sb[j + 2] ? sb[j] : sb[j + 2]) > hix ||
+            (sb[j + 1] > sb[j + 3] ? sb[j + 1] : sb[j + 3]) < loy || (sb[j + 1] < sb[j + 3] ? sb[j + 1] : sb[j + 3]) > hiy) continue;
+        d = _composedSegSeg2(ax, ay, bx, by, sb[j], sb[j + 1], sb[j + 2], sb[j + 3]);
+        if (d < need2 || d === 0) return true;
+      }
+    }
+    return _composedPointIn(A.pts, B.pts[0][0], B.pts[0][1]) || _composedPointIn(B.pts, A.pts[0][0], A.pts[0][1]);
+  }
+
+  // 받은 판의 사진 조각 → 간격을 잴 도형들 { shapes, rim } — 칼선 윤곽(+ 리본 판). 윤곽이 없는 사진이면 null (박스로 본다).
+  // 칼선 박스 = 셀에서 흰 테두리(rim)를 뺀 안쪽 (_placeComposedSticker 와 같다). 리본을 두르는 스티커는 칼선이 윤곽 ∪ 흰 판이다.
+  function _composedManualShapes(res, a) {
+    var ol = (a && a.payload) ? a.payload.outline : null, rim = (res.rimPt > 0) ? res.rimPt : 0, shapes, aw, ah, rb;
+    if (!ol || !(ol.length >= 3)) return null;
+    aw = a.w - 2 * rim;
+    ah = a.h - 2 * rim;
+    if (!(aw > 0) || !(ah > 0)) return null;
+    shapes = [_composedShapeAt(ol, a.x + rim, a.y + rim, aw, ah)];
+    rb = res.ribbon ? _composedRibbonBox(res.ribbon, aw, ah, a.inch, COMPOSED_RIBBON_EDGE_MM * MM_TO_PT) : null;
+    if (rb) shapes.push(_composedRectShape(a.x + rim + rb.plate.x, a.y + rim + rb.plate.y, rb.plate.w, rb.plate.h));
+    return { shapes: shapes, rim: rim };
+  }
+
+  // 박스 두 개(_composedManualBoxes)가 너무 가까운가. 박스끼리 간격이 남으면 통과. 모자라면 윤곽이 있는 쪽은 윤곽으로 다시 잰다:
+  // 윤곽 ↔ 윤곽 = 간격 + 양쪽 흰 테두리, 윤곽 ↔ 박스(이름·데코·윤곽 없는 사진) = 간격 + 그 사진의 흰 테두리. safety = 보드 쪽 여유.
+  function _composedManualClose(ba, bb, gap, safety) {
+    var eps = 0.001 * MM_TO_PT, i, j, sa, sb, need;
+    if (ba.x + ba.w + gap <= bb.x + eps || bb.x + bb.w + gap <= ba.x + eps) return false;
+    if (ba.y + ba.h + gap <= bb.y + eps || bb.y + bb.h + gap <= ba.y + eps) return false;
+    if (!ba.shapes && !bb.shapes) return true;
+    sa = ba.shapes ? ba.shapes : [_composedRectShape(ba.x, ba.y, ba.w, ba.h)];
+    sb = bb.shapes ? bb.shapes : [_composedRectShape(bb.x, bb.y, bb.w, bb.h)];
+    need = gap + (ba.shapes ? ba.rim : 0) + (bb.shapes ? bb.rim : 0) + (safety > 0 ? safety : 0) - eps;
+    for (i = 0; i < sa.length; i++) for (j = 0; j < sb.length; j++) if (_composedShapesNear(sa[i], sb[j], need)) return true;
+    return false;
+  }
+
   function _composedManualHas(list, name) {
     for (var i = 0; list && i < list.length; i++) if (list[i] === name) return true;
     return false;
@@ -3511,6 +3727,7 @@
                 name2Spec: (name2 && name2.spec) ? name2.spec : null,
                 name2Missing: !!(name2 && !name2Box),
                 mainIndex: mainIndex, method: "manual", manual: true, resized: resized, approx: approx,
+                ribbon: (extras.ribbon && _composedRibbon(extras.ribbon)) ? extras.ribbon : "",
                 ms: new Date().getTime() - start };
     if (lenient) {
       res.issues = _composedManualIssues(res, binW, binH, gap);
@@ -3525,9 +3742,12 @@
   // 받은 판의 박스 목록 — 사진(placed 순서) → 데코 → 이름 → 작은 이름. kind·index 로 화면이 어느 조각인지 안다.
   function _composedManualBoxes(res) {
     var boxes = [], i, a;
+    var sh;
     for (i = 0; i < res.placed.length; i++) {
       a = res.placed[i];
-      boxes.push({ kind: "photo", index: i, x: a.x, y: a.y, w: a.w, h: a.h, name: a.payload.base + " " + a.inch + "\"" });
+      sh = _composedManualShapes(res, a);
+      boxes.push({ kind: "photo", index: i, x: a.x, y: a.y, w: a.w, h: a.h, name: a.payload.base + " " + a.inch + "\"",
+                   shapes: sh ? sh.shapes : null, rim: sh ? sh.rim : 0 });
     }
     for (i = 0; i < res.decos.length; i++) {
       a = res.decos[i];
@@ -3540,8 +3760,9 @@
 
   // 받은 판의 위반 전부 (_composedManualValidate 와 같은 규칙·같은 허용 오차 — 첫 위반에서 멈추지 않을 뿐).
   // [{ why: "out" | "gap", a: { kind, index, name }, b: { kind, index, name } | null }].  비어 있으면 통과.
+  // 사진끼리·사진과 다른 조각은 칼선 윤곽으로 잰다 (_composedManualClose) — 여기는 주문 보드용이라 여유(COMPOSED_OUTLINE_SAFETY_MM)를 둔다.
   function _composedManualIssues(res, binW, binH, gap) {
-    var eps = 0.001 * MM_TO_PT, boxes = _composedManualBoxes(res), out = [], i, j, ba, bb, sepX, sepY;
+    var eps = 0.001 * MM_TO_PT, boxes = _composedManualBoxes(res), out = [], i, j, ba, bb, safety = COMPOSED_OUTLINE_SAFETY_MM * MM_TO_PT;
     for (i = 0; i < boxes.length; i++) {
       ba = boxes[i];
       if (!isFinite(ba.x) || !isFinite(ba.y) || !(ba.w > 0) || !(ba.h > 0) ||
@@ -3553,9 +3774,7 @@
       for (j = 0; j < i; j++) {
         ba = boxes[i];
         bb = boxes[j];
-        sepX = ba.x + ba.w + gap <= bb.x + eps || bb.x + bb.w + gap <= ba.x + eps;
-        sepY = ba.y + ba.h + gap <= bb.y + eps || bb.y + bb.h + gap <= ba.y + eps;
-        if (!sepX && !sepY) {
+        if (_composedManualClose(ba, bb, gap, safety)) {
           out.push({ why: "gap", a: { kind: ba.kind, index: ba.index, name: ba.name }, b: { kind: bb.kind, index: bb.index, name: bb.name } });
         }
       }
@@ -3566,12 +3785,13 @@
   // 받은 판 검사 — 시트 안 · 박스끼리 간격 (엔진 판의 _composedValidate 와 같은 간격 규칙, 계획 대조는 없다).
   // 반환 "" 또는 이유 한 줄. 주문 보드도 같은 함수로 손본 판을 본다 (간격이 모자라면 만들기를 막는다).
   function _composedManualValidate(res, binW, binH, gap) {
-    var eps = 0.001 * MM_TO_PT, boxes = [], i, j, a, ba, bb, sepX, sepY;
+    var eps = 0.001 * MM_TO_PT, boxes = [], i, j, a, ba, bb, sh;
     for (i = 0; i < res.placed.length; i++) {
       a = res.placed[i];
       if (!isFinite(a.x) || !isFinite(a.y) || !(a.w > 0) || !(a.h > 0)) return "비정상 박스: " + a.payload.base;
       if (a.x < -eps || a.y < -eps || a.x + a.w > binW + eps || a.y + a.h > binH + eps) return "박스가 시트 영역을 벗어남: " + a.payload.base + " " + a.inch + "\"";
-      boxes.push({ x: a.x, y: a.y, w: a.w, h: a.h, name: a.payload.base + " " + a.inch + "\"" });
+      sh = _composedManualShapes(res, a);
+      boxes.push({ x: a.x, y: a.y, w: a.w, h: a.h, name: a.payload.base + " " + a.inch + "\"", shapes: sh ? sh.shapes : null, rim: sh ? sh.rim : 0 });
     }
     for (i = 0; i < res.decos.length; i++) {
       a = res.decos[i];
@@ -3592,9 +3812,9 @@
       for (j = 0; j < i; j++) {
         ba = boxes[i];
         bb = boxes[j];
-        sepX = ba.x + ba.w + gap <= bb.x + eps || bb.x + bb.w + gap <= ba.x + eps;
-        sepY = ba.y + ba.h + gap <= bb.y + eps || bb.y + bb.h + gap <= ba.y + eps;
-        if (!sepX && !sepY) return "박스 간격 " + (gap / MM_TO_PT) + "mm 미만: " + ba.name + " / " + bb.name;
+        if (_composedManualClose(ba, bb, gap, 0)) {
+          return ((ba.shapes || bb.shapes) ? "칼선 간격 " : "박스 간격 ") + (gap / MM_TO_PT) + "mm 미만: " + ba.name + " / " + bb.name;
+        }
       }
     }
     return "";
@@ -4068,10 +4288,49 @@
     return { art: art, plate: plate };
   }
 
+  // 실제 경로(PathItem · CompoundPathItem · GroupItem) → 조각 목록 [{ closed, pts: [[ax, ay, lx, ly, rx, ry], …] }] (.evcut 과 같은 모양).
+  function _composedItemSubs(item, out) {
+    var i, k, pts, pp, list;
+    if (!out) out = [];
+    if (!item) return out;
+    if (item.typename === "PathItem") {
+      pts = [];
+      for (k = 0; k < item.pathPoints.length; k++) {
+        pp = item.pathPoints[k];
+        pts.push([pp.anchor[0], pp.anchor[1], pp.leftDirection[0], pp.leftDirection[1], pp.rightDirection[0], pp.rightDirection[1]]);
+      }
+      out.push({ closed: item.closed, pts: pts });
+    } else if (item.typename === "CompoundPathItem") {
+      for (i = 0; i < item.pathItems.length; i++) _composedItemSubs(item.pathItems[i], out);
+    } else if (item.typename === "GroupItem") {
+      list = item.pageItems;
+      for (i = 0; i < list.length; i++) _composedItemSubs(list[i], out);
+    }
+    return out;
+  }
+
+  // 실제 칼선 두 개가 need 이상 떨어져 있는가 — 닫힌 조각마다 곧게 펴서 조각끼리 전부 잰다 (단순화 없음). 못 재면 false.
+  function _composedCutsApart(cutA, cutB, need) {
+    var shapes = [[], []], items = [cutA, cutB], s, i, j, k, subs, flat, pts;
+    for (s = 0; s < 2; s++) {
+      subs = _composedItemSubs(items[s]);
+      for (i = 0; i < subs.length; i++) {
+        flat = _composedFlatSub(subs[i], COMPOSED_OUTLINE_STEPS);
+        if (!flat || flat.length < 6) continue;
+        pts = [];
+        for (k = 0; k < flat.length; k += 2) pts.push([flat[k], flat[k + 1]]);
+        shapes[s].push(_composedShapeAt(pts, 0, 0, 1, 1));
+      }
+      if (shapes[s].length === 0) return false;
+    }
+    for (i = 0; i < shapes[0].length; i++) for (j = 0; j < shapes[1].length; j++) if (_composedShapesNear(shapes[0][i], shapes[1][j], need)) return false;
+    return true;
+  }
+
   // 출력 검사 — 실제 칼선(PathItem, bounds 가 항상 정확) 을 재서 계획과 대조한다.
   // v3 감사와 같은 규약이지만 **크기까지** 본다: Composed 는 칼선 박스 = 셀이 계약이다.
   function _composedAuditOutput(records, plan, ctx, gap, inset) {
-    var errors = [], cuts = [], perPhoto = [], i, j, sizeTol = COMPOSED_FIT_TOL_MM * MM_TO_PT, gapEps = 0.01 * MM_TO_PT;
+    var errors = [], cuts = [], perPhoto = [], i, j, sizeTol = COMPOSED_FIT_TOL_MM * MM_TO_PT, gapEps = 0.01 * MM_TO_PT, nested = 0;
     var body = { x: ctx.bL + ctx.padXPt, y: -(ctx.bT - ctx.padYPt), w: ctx.binW, h: ctx.binH };
     for (i = 0; i < plan.counts.length; i++) perPhoto.push(0);
     for (i = 0; i < records.length; i++) {
@@ -4093,10 +4352,15 @@
           var separation = Math.max(cut.x - other.x - other.w, other.x - cut.x - cut.w,
                                     cut.y - other.y - other.h, other.y - cut.y - cut.h);
           if (separation < gap - gapEps) {
-            throw new Error("실제 칼선 간격이 " + (gap / MM_TO_PT).toFixed(2) + "mm 미만입니다 (" + other.base + ")");
+            // 받은 판(손 편집)은 칼선 박스가 겹쳐도 된다 — 실제 경로끼리 간격 + 양쪽 흰 테두리가 남는지 본다 (엔진 판은 예전 그대로).
+            if (!(plan.manual && _composedCutsApart(r.cut, other.item, gap + 2 * inset - COMPOSED_OUTLINE_AUDIT_TOL_MM * MM_TO_PT))) {
+              throw new Error("실제 칼선 간격이 " + (gap / MM_TO_PT).toFixed(2) + "mm 미만입니다 (" + other.base + ")");
+            }
+            nested++;
           }
         }
         cut.base = base;
+        cut.item = r.cut;
         cuts.push(cut);
         perPhoto[r.placement.photo]++;
       } catch (eAudit) {
@@ -4111,6 +4375,7 @@
         errors.push({ base: "사진 " + (i + 1), error: "실제 수량 " + perPhoto[i] + "개가 계획 " + plan.counts[i] + "개와 다릅니다" });
       }
     }
+    plan.nested = nested;      // 칼선 박스가 겹친 채 윤곽 간격으로 통과한 쌍 (완료 창에 적는다)
     return errors;
   }
 
@@ -4168,6 +4433,14 @@
       var t0 = new Date().getTime();
       // 주문 보드가 자리를 넘겼으면(스위치 켬) 엔진을 다시 돌리지 않고 그 자리 그대로 — _composedManualRes.
       var manualSheet = (options.manual && sIdx < options.manual.length) ? options.manual[sIdx].sheet : null;
+      if (manualSheet) {
+        // 받은 판은 칼선 윤곽으로 간격을 본다 (보드도 같은 .evcut 경로로 봤다). 윤곽을 못 읽은 사진은 박스로 본다.
+        for (i = 0; i < sheetPairs.length; i++) {
+          try { sheetPairs[i].outline = _composedOutline(_composedItemSubs(sheetPairs[i].cachedCutline)); }
+          catch (eOl) { sheetPairs[i].outline = null; }
+        }
+        packExtras.ribbon = _composedRibbon(options.ribbon) ? options.ribbon : "";
+      }
       if (manualSheet) packResult = _composedManualRes(manualSheet, sheetPairs, mainIndex, ctx.binW, ctx.binH, gapPt, packExtras);
       else packResult = _packComposed(sheetPairs, mainIndex, ctx.binW, ctx.binH, gapPt, packExtras);
       packMs = new Date().getTime() - t0;
@@ -4650,6 +4923,9 @@
         " · 가장 큰 빈 곳 " + pr.evaluation.hole + "mm · 배치 " + out.packMs + "ms\n" +
         "    사진별:\n      " + parts.join("\n      ") + "\n";
       if (pr.manual && pr.approx > 0) msg += "    칼선 크기를 어림한 스티커 " + pr.approx + "장 — 받은 칸 안에 맞춤 (차이 " + COMPOSED_MANUAL_SIZE_TOL_MM + "mm 이하)\n";
+      if (pr.manual && pr.nested > 0) {
+        msg += "    칼선 박스가 겹친 채 맞물린 쌍 " + pr.nested + "개 — 실제 칼선끼리 간격 " + GAP_DEFAULT_MM + "mm + 양쪽 흰 테두리 확인\n";
+      }
       if (pr.manual && pr.resized.length > 0) {
         msg += "    ⚠ 실제 칼선 크기가 미리보기와 달라 실제 크기로 그린 스티커 (가운데는 그대로): " + pr.resized.join(", ") + "\n";
       }

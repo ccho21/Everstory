@@ -172,7 +172,7 @@ def _read_lines(path, header):
 
 
 def read_cut_cache(cache_dir, base, sil_path):
-    """.evcut → {sig, srcOk, rel:[L,T,W,H] | None, bad}. 파일이 없거나 형식이 틀리면 None.
+    """.evcut → {sig, srcOk, rel:[L,T,W,H] | None, bad, subs?}. 파일이 없거나 형식이 틀리면 None.
 
     range.jsx 는 sig(트레이스 설정)와 src(실루엣 크기·시각)가 둘 다 맞아야 캐시를 쓰고, 아니면 칼선을 새로 딴다.
     info 가 숫자가 아니면(손상) bad=True — 그 캐시를 쓰는 Illustrator 는 "칼선 값이 비정상" 으로 멈춘다
@@ -183,6 +183,7 @@ def read_cut_cache(cache_dir, base, sil_path):
         return None
     sig = src = info = None
     subs = 0
+    paths = []
     for ln in lines[1:]:
         if ln.startswith("sig="):
             sig = ln[4:]
@@ -192,6 +193,7 @@ def read_cut_cache(cache_dir, base, sil_path):
             info = ln[5:]
         elif ln.startswith("S="):
             subs += 1
+            paths.append(ln)
     if info is None or not subs:
         return None
     try:
@@ -207,7 +209,42 @@ def read_cut_cache(cache_dir, base, sil_path):
             bad = True
     except ValueError:
         bad = True
-    return {"sig": sig or "", "srcOk": src_ok, "rel": rel, "bad": bad}
+    out = {"sig": sig or "", "srcOk": src_ok, "rel": rel, "bad": bad}
+    if rel and src_ok:
+        out["subs"] = _cut_subs(paths)        # 칼선 경로 — 손 편집이 간격을 윤곽으로 잰다 (range.jsx _composedOutline)
+    return out
+
+
+CUT_SUB_POINTS_MAX = 6000
+
+
+def _cut_subs(lines):
+    """.evcut 의 S= 줄들 → [{closed, pts: [[ax, ay, lx, ly, rx, ry], …]}] (range.jsx _readCutCache 와 같은 해석, 모서리 표시는 뺀다).
+
+    한 줄이라도 이상하면 None — 그 사진은 윤곽 없이 예전처럼 박스로 간격을 잰다 (Illustrator 는 그 캐시를 버리고 다시 딴다).
+    """
+    out, total = [], 0
+    for ln in lines:
+        bar = ln.find("|")
+        if bar < 0 or not ln[bar + 1:]:
+            return None
+        pts = []
+        for chunk in ln[bar + 1:].split(";"):
+            n = chunk.split(",")
+            if len(n) != 7:
+                return None
+            try:
+                vals = [float(v) for v in n[:6]]
+            except ValueError:
+                return None
+            if not all(math.isfinite(v) for v in vals):
+                return None
+            pts.append(vals)
+        total += len(pts)
+        if total > CUT_SUB_POINTS_MAX:
+            return None
+        out.append({"closed": ln[2:bar] == "1", "pts": pts})
+    return out or None
 
 
 def read_face_cache(cache_dir, base, psd_path):
