@@ -47,9 +47,13 @@ async function main() {
   // 그림·카드 레이아웃만 제외한다. loadFolder/compute/make/요약/스타일 버튼은 실제 코드다.
   vm.runInContext('E = engine; buildList = () => {}; updateList = () => {}; renderSheets = () => {}; scheduleStyles = () => {};', context);
   const read = expression => vm.runInContext(expression, context);
+  // 엔진은 이 파일의 realm 에서 돈다 — 화면이 만든 범위 배열을 같은 realm 의 배열로 바꿔 넘긴다 (브라우저에서는 한 realm 이라 필요 없다).
+  read('{ const own = engRange; engRange = p => { const r = own(p); return r ? JSON.parse(JSON.stringify(r)) : r; }; }');
   // 장수 맞추기(2026-12-03)는 기본 켬이다. 아래 블록들은 그 전부터 있던 동작(끈 상태)을 그대로 본다 —
   // 켠 상태는 맨 뒤 전용 블록에서 본다.
   read('S.balance = false');
+  // 최대 크기(2026-12-03)는 기본 1.5″ 다. 아래 블록들은 그 전부터 있던 동작(종류 범위 그대로 = 2.5″)을 본다 — 기본값은 맨 뒤 전용 블록에서.
+  read('MAXIN.def = 2.5; S.maxIn = 2.5');
   const key = 'everstory.composed.nameStyle';
   function fixture(n, prefill = {}) {
     return {features: ['layouts', 'sizes', 'nameStyles', 'counts'], today: '2026-09-21', sheets: 0,
@@ -847,6 +851,61 @@ async function main() {
     put(nest(s));
     check('칼선 경로가 없으면 예전처럼 박스로 막는다', read('S.pairs.every(p => p.outline === null)') && X().sent.issues.length === 1);
     read('S.edits = {}; S.undo = {}; compute()');
+    saved.clear();
+    read('S.busy = false');
+  }
+
+  // 최대 크기 (2026-12-03 사용자 "0.75~2.5 까지 있지만 디폴트를 1.5로 … 2.5 로 맞춰서 하니까 너무 커") — 자동으로 정하는 범위만 자른다.
+  // 기본 1.5″ · 설정 창에서 2″·2.5″ · 주문마다 저장. 엔진·Illustrator 요청은 그대로 (자른 범위는 sizeRange 로 엔진에만).
+  {
+    const ALL = ['layouts', 'sizes', 'nameStyles', 'counts', 'smallName', 'ribbon', 'manual', 'units'];
+    const shapes = [[40, 90, 'BIG'], [40, 90, 'BIG'], [50, 60, 'MED'], [50, 50, 'SML'], [60, 50, 'FAM']];
+    const fixtureM = () => ({features: ALL, today: '2026-12-03', sheets: 0, board: {},
+      prefill: {nameText: 'MAX TEST', stickerName: 'MIA', orderNumber: 'MX'},
+      pairs: shapes.map((q, i) => ({base: 'MX_' + (i + 1) + '_' + q[2], label: 'MX_' + (i + 1) + '_' + q[2], canvas: [q[0], q[1]], v: 'test',
+        cut: {bad: false, srcOk: true, sig: engine._traceSignature(), rel: [0, 0, 1, 1]}}))});
+    const X = () => read('S.results[0]');
+    const rng = i => read('rangeOf(S.pairs[' + i + '])').join('~');
+    const fixed = '{style: "center", kind: "base", seed: 0}';
+    saved.clear();
+    read('MAXIN.def = 1.5; S.balance = false; S.choice = []; S.edits = {}; S.undo = {}');
+    payload = fixtureM();
+    await read('loadFolder("MX ORDER", true)');
+    read('S.choice[0] = ' + fixed + '; compute()');
+    check('새로 연 주문의 최대 크기는 1.5″ · 고를 수 있는 값은 1.5 · 2 · 2.5', read('S.maxIn') === 1.5 && read('MAXIN.choices').join() === '1.5,2,2.5' &&
+      html.includes('id="fMaxIn"'));
+    check('자동 범위를 자른다: 전신 1.25~1.5 · 상반신 1~1.5 · 얼굴은 그대로 0.75~1.5 · 커플·단체는 1.5 한 크기',
+      rng(0) === '1.25~1.5' && rng(2) === '1~1.5' && rng(3) === '0.75~1.5' && rng(4) === '1.5~1.5');
+    check('판의 스티커는 모두 1.5″ 이하 (넘길 판도)', X().r.placed.length > 0 && X().r.placed.every(a => a.inch <= 1.5) && X().sent.placed.every(a => a.inch <= 1.5) &&
+      read('S.blockers.length') === 0);
+    check('엔진에는 잘린 사진만 범위를 넘긴다 (얼굴은 종류 그대로)',
+      X().eng[0].sizeRange.join() === '1.25,1.5' && X().eng[2].sizeRange.join() === '1,1.5' && X().eng[3].sizeRange === null && X().eng[4].sizeRange.join() === '1.5,1.5');
+    check('안내 한 줄 · 사진 칸의 종류 줄도 자른 범위',
+      element('#wbChecks').innerHTML.includes('최대 크기 1.5″: 사진 4장') && read('kindLabel("full")') === '전신 1.25~1.5"' &&
+      read('kindLabel("group")') === '커플·단체 1.5"' && read('kindLabel("face")') === engine._composedTypeLabel('face'));
+    read('S.busy = false');
+    await read('make()');
+    check('만들기: 요청은 그대로 — 크기 범위에는 직접 고른 것만 · 자리에는 1.5″ 이하만',
+      Object.keys(submitted.sizeRanges).length === 0 && !('maxIn' in submitted) && submitted.manual[0].photos.every(e => e.inch <= 1.5) &&
+      submitted.expect.sigs[0] === X().sent.sig);
+    read('S.busy = false');
+
+    read('S.pairs[0].sizeMin = 2; S.pairs[0].sizeMax = 2.5; compute()');
+    check('사진별로 직접 고른 범위는 자르지 않는다 (그 사진만 크게)',
+      rng(0) === '2~2.5' && X().eng[0].sizeRange.join() === '2,2.5' && X().r.placed.some(a => a.photo === 0 && a.inch >= 2) &&
+      X().r.placed.every(a => a.photo === 0 || a.inch <= 1.5));
+    read('S.pairs[0].sizeMin = S.pairs[0].sizeMax = null; S.balance = true; paintBalance(); compute()');
+    check('장수 맞추기와 함께: 전신 1~1.5 · 넓힌 사진 안내는 그대로', rng(0) === '1~1.5' && X().eng[0].sizeRange.join() === '1,1.5' &&
+      X().r.placed.every(a => a.inch <= 1.5) && element('#wbChecks').innerHTML.includes('큰 사진 3장'));
+    read('S.balance = false; paintBalance(); S.maxIn = 2; compute()');
+    check('2″ 로 올리면 전신 1.25~2 · 상반신은 종류 그대로', rng(0) === '1.25~2' && rng(2) === '1~2' && X().eng[2].sizeRange === null && rng(4) === '2~2');
+    read('S.maxIn = 2.5; compute()');
+    check('2.5″ 면 종류 범위 그대로 — 넘기는 범위도 안내도 없다',
+      rng(0) === '1.25~2.5' && X().eng.every(q => q.sizeRange === null) && !element('#wbChecks').innerHTML.includes('최대 크기') &&
+      read('kindLabel("full")') === engine._composedTypeLabel('full'));
+    check('주문마다 저장: 아는 값만 받는다', read('savedForm({maxIn: 2}).maxIn') === 2 && read('"maxIn" in savedForm({maxIn: 3})') === false &&
+      read('formOf({maxIn: 2}).maxIn') === 2);
+    read('MAXIN.def = 2.5; S.maxIn = 2.5; S.choice = []; compute()');
     saved.clear();
     read('S.busy = false');
   }

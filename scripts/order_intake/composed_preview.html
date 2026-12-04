@@ -353,7 +353,7 @@
     <option value="composed">Composed</option><option value="xmas">Christmas</option><option value="bday">Special Day</option></select>
   <button id="reload" title="폴더를 다시 읽는다 (Photoshop 에서 누끼를 새로 저장했을 때)">새로고침</button>
   <span id="sum"></span>
-  <button type="button" class="wbonly" id="setBtn" title="시트 머리말(고객 이름·주문번호·재질·날짜) · 흰 테두리 · 장수 맞추기">설정</button>
+  <button type="button" class="wbonly" id="setBtn" title="시트 머리말(고객 이름·주문번호·재질·날짜) · 흰 테두리 · 최대 크기 · 장수 맞추기">설정</button>
   <button class="primary" id="make" disabled>Illustrator 에서 만들기</button>
 </header>
 <div id="msg"></div>
@@ -386,6 +386,8 @@
         <label for="fDate">날짜</label><input id="fDate" autocomplete="off" spellcheck="false" placeholder="2026-09-16">
         <b class="setlab">만들기</b>
         <label>흰 테두리</label><div class="seg" id="fRim"></div>
+        <label>최대 크기</label><div class="seg" id="fMaxIn"
+          title="자동으로 정하는 스티커 크기의 상한 (긴 변). 기본 1.5″ — 종류 범위(전신 2.5″ · 상반신 2″ 까지)를 여기서 자른다. 사진 하나만 더 크게 = 그 사진의 크기 범위를 직접 고르거나, 시트에서 조각을 골라 크게"></div>
         <label id="fBalanceLab" hidden>장수 맞추기</label><div class="seg" id="fBalance" hidden
           title="켜면 사진마다 스티커 수를 비슷하게 맞춰요 (같은 종류끼리 1장 차이 안 · 얼굴은 더 많아도 됨). 전신·반려동물 전신은 1″, 커플은 1.5″ 까지 작게 넣을 수 있어요. 크기를 직접 정한 사진은 그 범위 그대로"></div>
         </div>
@@ -409,7 +411,7 @@
         <button type="button" data-size="all" title="모든 사진을 0.75~2.5″ 어느 크기든 되게">모두 0.75~2.5″</button></div>
       <div class="plist" id="plist"></div>
       <button type="button" id="restRow" hidden></button>
-      <p class="hint" id="photoHint">클릭 = 넣기·빼기 · ★ = 메인 (첫 시트에서 가장 크게). 크기 범위는 파일명 표시가 정해요 —
+      <p class="hint" id="photoHint">클릭 = 넣기·빼기 · ★ = 메인 (첫 시트에서 가장 크게). 크기 범위는 파일명 표시가 정해요 (설정의 <b>최대 크기</b>까지 — 기본 1.5″) —
         BIG 전신 1.25–2.5″ · MED 상반신 1–2″ · SML 얼굴 0.75–1.5″. 표시 없는 사진은 종류를 고르세요.
         <span id="sizeHint" hidden>카드의 <b>최소~최대</b>를 바꾸면 그 사진만 그 범위로 만들어요 (↺ = 되돌리기).</span></p>
     </div>
@@ -542,7 +544,7 @@ const PAPER = { pad: 4, head: 20 };
 let E = null;                 // 배치 엔진 (Everstory_range.jsx 에서 추출)
 // 앱 창(WKWebView)은 진행 중인 이동이 새 이동에 취소되면(-999) 보드를 오류 화면으로 바꾼다 — 두 번 눌러도 한 번만 이동.
 let leaving = false;
-const S = { folder: "", data: null, pairs: [], main: "", rim: 1, sel: [], results: [], hero: null,
+const S = { folder: "", data: null, pairs: [], main: "", rim: 1, maxIn: 1.5, sel: [], results: [], hero: null,
             blockers: [], busy: false, timer: 0, hot: -1,
             features: [], namePos: "auto", choice: [], geo: null, gen: 0, nameStyle: "", smallName: true, ribbon: "", art: {},
             balance: true, unit: 0, unitState: [], saveTimer: 0,
@@ -694,13 +696,24 @@ function typeRange(key) {
   const lad = E.COMPOSED_GRADES_IN;
   return t ? [t.minIn, t.maxIn] : [Math.min(...lad), Math.max(...lad)];
 }
+// 최대 크기 (2026-12-03 사용자 "0.75~2.5 까지 있지만 디폴트를 1.5로 … 2.5 로 맞춰서 하니까 너무 커") — 사다리는 그대로 두고,
+// 자동으로 정하는 범위(종류 · 장수 맞추기)만 여기서 자른다. 최소가 상한보다 큰 종류(커플·단체 2″~)는 상한 한 크기만 쓴다.
+// 사진별로 직접 고른 범위와 시트에서 손으로 키운 조각은 그대로다. 엔진에는 자른 범위를 sizeRange 로 넘긴다 (엔진·Illustrator 는 그대로).
+const MAXIN = { choices: [1.5, 2, 2.5], def: 1.5 };
+const capRange = r => [Math.min(r[0], S.maxIn), Math.min(r[1], S.maxIn)];
 // 장수 맞추기를 켜면 큰 사진의 종류 범위가 한 칸 넓다 (엔진 표 그대로 — 사진 칸의 크기 범위도 그렇게 보인다).
-const autoRange = p => (balanceOn() && E._composedBalanceRange(typeOf(p))) || typeRange(typeOf(p));
+const baseRange = p => (balanceOn() && E._composedBalanceRange(typeOf(p))) || typeRange(typeOf(p));
+const autoRange = p => capRange(baseRange(p));
+const cappedSize = p => !customSize(p) && String(autoRange(p)) !== String(baseRange(p));
+// 엔진에 넘기는 사진별 범위 — 직접 고른 범위 · 최대 크기에 잘린 범위 · 없으면 null (종류 범위 그대로).
+function engRange(p) { return customSize(p) ? [p.sizeMin, p.sizeMax] : (cappedSize(p) ? autoRange(p) : null); }
 const rangeOf = p => customSize(p) ? [p.sizeMin, p.sizeMax] : autoRange(p);
 // 사진 칸의 종류 줄 (파일명이 종류를 정한 사진) — 장수 맞추기를 켜면 넓힌 범위로 (모양은 엔진 _composedTypeLabel 그대로).
 function kindLabel(key) {
-  const r = balanceOn() ? E._composedBalanceRange(key) : null, t = E.COMPOSED_SHOT_TYPES[E._composedTypeIndex(key)];
-  return (r && t) ? `${t.label} ${r[0]}~${r[1]}"` : E._composedTypeLabel(key);
+  const t = E.COMPOSED_SHOT_TYPES[E._composedTypeIndex(key)];
+  if (!t) return E._composedTypeLabel(key);
+  const r = capRange((balanceOn() && E._composedBalanceRange(key)) || [t.minIn, t.maxIn]);
+  return (r[0] === t.minIn && r[1] === t.maxIn) ? E._composedTypeLabel(key) : `${t.label} ${r[0] === r[1] ? r[0] : r[0] + "~" + r[1]}"`;
 }
 const relOf = p => p.cutInfo || p.est || { relL: 0, relT: 0, relW: 1, relH: 1 };
 function cutAspectOf(p) {
@@ -788,6 +801,8 @@ async function loadFolder(name, fresh) {
     S.pairs.forEach((p, i) => { p.selected = i < E.COMPOSED_DEFAULT_SELECT; });
     S.main = "";
     S.rim = E.COMPOSED_RIM_MM;
+    S.maxIn = MAXIN.def;
+    paintMaxIn();
     S.namePos = "auto";
     S.choice = [];
     S.candSalt = 0;
@@ -952,7 +967,7 @@ function compute() {
     let mainIdx = S.main ? sel.findIndex(p => p.base === S.main) : 0;
     if (mainIdx < 0) { S.main = ""; mainIdx = 0; }
     const eng = sel.map(p => ({ base: p.base, aspect: p.canvasAspect, cutAspect: cutAspectOf(p), shotType: typeOf(p),
-                                sizeRange: customSize(p) ? [p.sizeMin, p.sizeMax] : null,
+                                sizeRange: engRange(p),
                                 maxCopies: cappedCount(p) ? p.maxCopies : 0 }));
     if (balanceOn()) eng.forEach(q => { q.balance = true; });
     const bin = E._composedPreviewBin();          // Illustrator 도 같은 식 — 같은 판·같은 지문
@@ -1014,11 +1029,14 @@ function compute() {
       .filter(Boolean).join(" · ") + ") — 인쇄할 때 장수를 맞추세요."]);
   if (balanceOn() && sel.length) {
     const grid = S.results.some(x => x.layout && x.layout.style === "grid");
-    const wide = sel.filter(p => !customSize(p) && String(autoRange(p)) !== String(typeRange(typeOf(p))));
+    const wide = sel.filter(p => !customSize(p) && baseRange(p)[0] < typeRange(typeOf(p))[0]);
     notes.push(["info", "장수 맞추기: 사진마다 스티커 수를 비슷하게 맞췄어요 (같은 종류끼리 1장 차이 안 · 얼굴은 더 많아도 됨)" +
       (wide.length ? ` — 큰 사진 ${wide.length}장(${wide.map(p => p.nn).join(", ")})은 작은 크기까지 써요 (전신 1″ · 커플 1.5″ 부터)` : "") +
       (grid ? ". 격자 배치에는 적용되지 않아요" : "") + "."]);
   }
+  const shrunk = sel.filter(cappedSize);
+  if (shrunk.length) notes.push(["info", `최대 크기 ${S.maxIn}″: 사진 ${shrunk.length}장(${shrunk.map(p => p.nn).join(", ")})은 종류 범위보다 작게 넣었어요 — ` +
+    "전체를 더 크게 = 설정의 최대 크기 · 한 사진만 = 그 사진의 크기 범위 · 한 조각만 = 시트에서 골라 '크게'."]);
   const approx = sel.filter(p => p.cutState === "none" || p.cutState === "stale");
   if (approx.length) notes.push(["warn", `칼선 캐시가 없거나 오래된 사진 ${approx.length}장(${approx.map(p => p.nn).join(", ")}) — 실루엣으로 크기를 어림했어요. ` +
     "Illustrator 는 칼선을 새로 따므로 스티커 수가 조금 다를 수 있어요 (완료 창에 비교가 나와요)." +
@@ -2339,6 +2357,13 @@ function wire() {
     paintRim();
     compute();
   });
+  $("#fMaxIn").addEventListener("click", e => {
+    const b = e.target.closest("[data-maxin]");
+    if (!b || +b.dataset.maxin === S.maxIn) return;
+    S.maxIn = +b.dataset.maxin;
+    paintMaxIn();
+    compute();
+  });
   $("#folder").addEventListener("change", () => loadFolder($("#folder").value, true));
   $("#reload").addEventListener("click", () => loadFolder(S.folder, false));
   $("#make").addEventListener("click", make);
@@ -2347,6 +2372,9 @@ function wire() {
 
 function paintRim() {
   document.querySelectorAll("#fRim [data-rim]").forEach(b => b.classList.toggle("on", +b.dataset.rim === S.rim));
+}
+function paintMaxIn() {
+  document.querySelectorAll("#fMaxIn [data-maxin]").forEach(b => b.classList.toggle("on", +b.dataset.maxin === S.maxIn));
 }
 
 function paintSmall() {
@@ -2404,7 +2432,7 @@ function initUnits() {
     // 저장해 둔 사진이 있으면 그대로. 없으면 한 장짜리 주문 = 지금 고른 것(앞 6장), 여러 장 주문 = 비워 두고 고르게 한다.
     const sel = (sv && Array.isArray(sv.bases)) ? sv.bases.filter(b => have.has(b))
       : (us.length > 1 ? [] : S.pairs.filter(p => p.selected).map(p => p.base));
-    const st = Object.assign({ sel, main: (sv && sel.indexOf(sv.main) >= 0) ? sv.main : "", smallName: true, rim: E.COMPOSED_RIM_MM,
+    const st = Object.assign({ sel, main: (sv && sel.indexOf(sv.main) >= 0) ? sv.main : "", smallName: true, rim: E.COMPOSED_RIM_MM, maxIn: MAXIN.def,
                                namePos: "auto", choice: [], sentAt: (sv && sv.sentAt) || "", savedKey: "", edits: {}, photo: {} },
                              unitDefaults(u), savedForm(sv && sv.form));
     if (sv && sv.edits && typeof sv.edits === "object" && !Array.isArray(sv.edits)) st.edits = JSON.parse(JSON.stringify(sv.edits));
@@ -2427,6 +2455,7 @@ function savedForm(f) {
   if (typeof f.smallName === "boolean") out.smallName = f.smallName;
   if (f.ribbon === "" || (typeof f.ribbon === "string" && hasRibbon() && E._composedRibbon(f.ribbon))) out.ribbon = f.ribbon;
   if (E.CUT_MARGIN_VALUES.indexOf(f.rim) >= 0) out.rim = f.rim;
+  if (MAXIN.choices.indexOf(f.maxIn) >= 0) out.maxIn = f.maxIn;
   if (["auto"].concat(E.COMPOSED_NAME_POSITIONS || []).indexOf(f.namePos) >= 0) out.namePos = f.namePos;
   if (Array.isArray(f.choice)) out.choice = f.choice.map(c => (c && typeof c === "object" && E._composedStyleIndex(c.style) >= 0)
     ? Object.assign({ style: c.style, kind: String(c.kind || "base"), seed: +c.seed || 0 },
@@ -2457,7 +2486,7 @@ function applyPhotoOpts(st) {
   });
 }
 const formOf = st => ({ sticker: st.sticker, material: st.material, nameStyle: st.nameStyle, smallName: st.smallName, ribbon: st.ribbon,
-                        rim: st.rim, namePos: st.namePos, choice: st.choice, photo: st.photo || {} });
+                        rim: st.rim, maxIn: st.maxIn, namePos: st.namePos, choice: st.choice, photo: st.photo || {} });
 // 자동으로 고른 판(auto)은 "바뀐 것" 으로 치지 않는다 — 주문을 열기만 해도 저장되는 일이 없게. (다른 것이 바뀌어 저장할 때는 같이 실린다.)
 function keptChoice(choice) {
   const out = Array.from(choice || [], c => (c && !c.auto) ? c : null);
@@ -2472,7 +2501,7 @@ function stashUnit() {
   st.sel = S.pairs.filter(p => p.selected).map(p => p.base);
   st.main = S.main;
   Object.assign(st, { sticker: $("#fSticker").value, material: $("#fMat").value, nameStyle: S.nameStyle, smallName: S.smallName,
-                      ribbon: S.ribbon, rim: S.rim, namePos: S.namePos, choice: S.choice, edits: S.edits, photo: photoOpts(st.sel) });
+                      ribbon: S.ribbon, rim: S.rim, maxIn: S.maxIn, namePos: S.namePos, choice: S.choice, edits: S.edits, photo: photoOpts(st.sel) });
 }
 
 function applyUnit(k) {
@@ -2484,9 +2513,10 @@ function applyUnit(k) {
   S.main = st.main;
   $("#fSticker").value = st.sticker;
   $("#fMat").value = st.material;
-  Object.assign(S, { nameStyle: st.nameStyle, smallName: st.smallName, ribbon: st.ribbon, rim: st.rim, namePos: st.namePos, choice: st.choice,
+  Object.assign(S, { nameStyle: st.nameStyle, smallName: st.smallName, ribbon: st.ribbon, rim: st.rim, maxIn: st.maxIn, namePos: st.namePos, choice: st.choice,
                      edits: st.edits || (st.edits = {}), undo: {}, pick: null, lastEdit: -1 });
   paintRim();
+  paintMaxIn();
   paintNamePos();
   paintSmall();
   paintRibbon();
@@ -2609,6 +2639,7 @@ async function init() {
   catch (e) { say(e.message + " — 보드를 다시 켜 보세요.", "err"); $("#sheets").innerHTML = ""; return; }
   $("#fMat").innerHTML = E.MATERIAL_OPTIONS.map(m => `<option>${esc(m)}</option>`).join("");
   $("#fRim").innerHTML = E.CUT_MARGIN_VALUES.map(v => `<button type="button" data-rim="${v}">${v}mm</button>`).join("");
+  $("#fMaxIn").innerHTML = MAXIN.choices.map(v => `<button type="button" data-maxin="${v}">${v}″</button>`).join("");
   $("#fSmall").innerHTML = `<button type="button" data-small="1">넣기</button><button type="button" data-small="0">빼기</button>`;
   $("#fRibbon").innerHTML = `<button type="button" data-ribbon="">없음</button>` + (E.COMPOSED_RIBBONS || []).map(rb =>
     `<button type="button" data-ribbon="${esc(rb.key)}">${esc(rb.label)}</button>`).join("");
@@ -2621,6 +2652,7 @@ async function init() {
   // 이름 스타일 — 지난번에 고른 것 (엔진이 모르는 값이면 첫 번째 = 레트로).
   S.nameStyle = savedNameStyle();
   paintRim();
+  paintMaxIn();
   paintNamePos();
   paintSmall();
   wire();
@@ -2628,6 +2660,7 @@ async function init() {
   if (name) {
     await loadFolder(name, true);
     paintRim();
+    paintMaxIn();
   }
 }
 // 시트 미리보기 — Everstory_ring.jsx · xmas · birthday 가 그리는 것을 브라우저 SVG 로 그대로 옮긴다.
