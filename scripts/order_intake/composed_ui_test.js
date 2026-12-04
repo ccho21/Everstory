@@ -47,7 +47,7 @@ async function main() {
   // 그림·카드 레이아웃만 제외한다. loadFolder/compute/make/요약/스타일 버튼은 실제 코드다.
   vm.runInContext('E = engine; buildList = () => {}; updateList = () => {}; renderSheets = () => {}; scheduleStyles = () => {};', context);
   const read = expression => vm.runInContext(expression, context);
-  // 장수 맞추기(2026-12-03)는 새 방식 안에서 기본 켬이다. 아래 블록들은 그 전부터 있던 동작(끈 상태)을 그대로 본다 —
+  // 장수 맞추기(2026-12-03)는 기본 켬이다. 아래 블록들은 그 전부터 있던 동작(끈 상태)을 그대로 본다 —
   // 켠 상태는 맨 뒤 전용 블록에서 본다.
   read('S.balance = false');
   const key = 'everstory.composed.nameStyle';
@@ -70,9 +70,9 @@ async function main() {
     element('#orderContract').textContent === 'Name & Photo · 최종 5디자인 · A5 1장 · 수량 2 · 추가 인쇄 +3 · 같은 시트 8장 인쇄');
   // Extra sheets (2026-09-25): 인테이크가 읽은 추가 장수 × 수량 = 같은 시트 인쇄 장수 — 요약 줄 + 경고 한 줄
   check('같은 시트 여러 장 인쇄는 경고 한 줄 (만들기는 막지 않음)',
-    element('#notes').innerHTML.includes('인쇄: 같은 시트 8장 (수량 2 · 추가 인쇄 +3)') && read('S.blockers.length') === 0);
+    element('#wbChecks').innerHTML.includes('인쇄: 같은 시트 8장 (수량 2 · 추가 인쇄 +3)') && read('S.blockers.length') === 0);
   check('옵션 특수문자를 textContent에 그대로 표시', element('#orderOptions').textContent.includes('<keep & show>') && element('#orderOptions').innerHTML === '');
-  check('정상 NAME 5장에는 계약 경고 없음', !element('#notes').innerHTML.includes('Name &amp; Photo:'));
+  check('정상 NAME 5장에는 계약 경고 없음', !element('#wbChecks').innerHTML.includes('Name &amp; Photo:'));
   check('정상 NAME 주문은 만들기 가능', read('S.blockers.length') === 0 && element('#make').disabled === false);
   await read('make()');
   check('launch 지문 필드 모양 그대로', JSON.stringify(Object.keys(submitted.expect).sort()) === JSON.stringify(['decos', 'sheets', 'sigs', 'stickers']));
@@ -86,27 +86,27 @@ async function main() {
   check('새로고침하면 계약 수량과 빈 옵션 표시 갱신', element('#orderContract').textContent.endsWith('수량 8 · 같은 시트 8장 인쇄') && element('#orderOptions').hidden && !element('#orderOptions').textContent);
   read('S.busy = false');
   await load(6, contract);
-  check('NAME 6장 선택은 경고만, 6장을 자동으로 줄이지 않음', element('#notes').innerHTML.includes('선택 6장') && read('S.sel.length') === 6 && read('S.blockers.length') === 0 && !element('#make').disabled);
+  check('NAME 6장 선택은 경고만, 6장을 자동으로 줄이지 않음', element('#wbChecks').innerHTML.includes('선택 6장') && read('S.sel.length') === 6 && read('S.blockers.length') === 0 && !element('#make').disabled);
   await load(7, contract);
   read('S.pairs.forEach(p => p.selected = true); compute()');
-  check('NAME 2시트는 경고만', read('S.results.length') === 2 && element('#notes').innerHTML.includes('시트가 2장 이상') && read('S.blockers.length') === 0);
+  check('NAME 2시트는 경고만', read('S.results.length') === 2 && element('#wbChecks').innerHTML.includes('시트가 2장 이상') && read('S.blockers.length') === 0);
   await load(5, {...contract, stickerName: ''});
-  check('NAME 이름 없음은 경고만', element('#notes').innerHTML.includes('이름이 비어') && read('S.blockers.length') === 0);
+  check('NAME 이름 없음은 경고만', element('#wbChecks').innerHTML.includes('이름이 비어') && read('S.blockers.length') === 0);
   // No name 주문 (2026-09-24): 이름 빈 칸이 정상 — 경고 대신 안내, 이름을 넣으면 경고
   await load(5, {...contract, stickerName: '', noName: true});
-  check('No name 주문은 경고 대신 사진만 안내 · 막지 않음', element('#notes').innerHTML.includes('이름 없음(No name) 주문') &&
-    !element('#notes').innerHTML.includes('이름이 비어') && read('S.blockers.length') === 0 && read('S.hero.spec') === null);
+  check('No name 주문은 경고 대신 사진만 안내 · 막지 않음', element('#wbChecks').innerHTML.includes('이름 없음(No name) 주문') &&
+    !element('#wbChecks').innerHTML.includes('이름이 비어') && read('S.blockers.length') === 0 && read('S.hero.spec') === null);
   await load(5, {...contract, stickerName: 'MIA', noName: true});
-  check('No name 주문에 이름이 들어 있으면 경고', element('#notes').innerHTML.includes('No name)인데 스티커 이름'));
+  check('No name 주문에 이름이 들어 있으면 경고', element('#wbChecks').innerHTML.includes('No name)인데 스티커 이름'));
   await load(5, {...contract, stickerName: 'Chloé'});
-  check('엔진이 이름을 생략하면 기존 경고 한 번', read('!!S.hero.skipped') && (element('#notes').innerHTML.match(/스티커 이름:/g) || []).length === 1 && read('S.blockers.length') === 0);
+  check('엔진이 이름을 생략하면 기존 경고 한 번', read('!!S.hero.skipped') && (element('#wbChecks').innerHTML.match(/스티커 이름:/g) || []).length === 1 && read('S.blockers.length') === 0);
   await load(6, {quantity: 3, options: [{key: 'Crop preference', value: 'Round'}]});
   check('일반 주문으로 이동하면 저장한 스타일 복원', read('S.nameStyle') === 'retro');
-  check('일반 6사진 흐름에는 NAME 경고 없음', read('S.sel.length') === 6 && !element('#notes').innerHTML.includes('Name &amp; Photo:'));
+  check('일반 6사진 흐름에는 NAME 경고 없음', read('S.sel.length') === 6 && !element('#wbChecks').innerHTML.includes('Name &amp; Photo:'));
   check('일반 주문은 NAME 계약 없이 수량·옵션만 표시', element('#orderContract').textContent === '수량 3 · 같은 시트 3장 인쇄' && element('#orderOptions').textContent === '주문 옵션: Crop preference = Round');
   await load(5, {...contract, quantity: 1, extraSheets: 0});
   check('한 장짜리 주문은 인쇄 장수 표시·경고 없음', element('#orderContract').textContent === 'Name & Photo · 최종 5디자인 · A5 1장 · 수량 1' &&
-    !element('#notes').innerHTML.includes('인쇄: 같은 시트'));
+    !element('#wbChecks').innerHTML.includes('인쇄: 같은 시트'));
   saved.set(key, 'bubble');
   await load(5, {...contract, nameStyle: 'retro'});
   await load(5, {});
@@ -255,40 +255,33 @@ async function main() {
     read('A.script') === 'composed' && element('#script').value === 'composed' && read('S.ribbon') === 'merry');
 
   // 실제 보드 render를 실행한 뒤 표 HTML을 표준 HTML 파서로 읽어 텍스트·속성 값을 확인한다.
-  // 자리 직접 넘기기 (마스터 보드 P0, 2026-12-03) — 스위치는 서버가 받을 때만 보이고 기본 끔. 켜면 보이는 자리를 그대로 넘긴다.
+  // 자리 직접 넘기기 (마스터 보드 P0, 2026-12-03) — 화면에 보이는 자리를 그대로 넘긴다. 켜고 끄는 스위치는 12-03 에 없앴다 (늘 이 방식).
   {
     const ALL = ['layouts', 'sizes', 'nameStyles', 'counts', 'smallName', 'ribbon'];
-    const MKEY = 'everstory.composed.manual';
     const open = async (features, n = 5) => { payload = {...fixture(n, {}), features}; await read('loadFolder("SYNTHETIC", true)'); };
     const send = async () => { read('S.busy = false'); await read('make()'); return submitted; };
     saved.clear();
-    read('S.manual = savedManual()');
-    await open(ALL);
-    check('예전 서버(manual 기능 없음)면 새 방식 스위치를 숨기고 자리를 안 보낸다',
-      element('#fManual').hidden === true && read('manualOn()') === false && !('manual' in await send()));
     await open([...ALL, 'manual']);
-    const off = await send();
-    check('새 서버여도 기본은 끔 — 스위치만 보이고 요청은 예전과 같다',
-      element('#fManual').hidden === false && read('S.manual') === false && !('manual' in off) && off.expect.sigs[0] === read('S.results[0].r.sig'));
-    // 배치는 손으로 골라 둔 것으로 친다 — 켜면 아직 안 고른 시트는 후보에서 먼저 고르므로(P2) 그 영향은 따로 본다.
-    read('S.choice[0] = {style: "center", kind: "base", seed: 0}; S.manual = true; localStorage.setItem("' + MKEY + '", "1"); compute()');
+    check('새 방식 스위치는 없다 — 화면에도 저장 값에도 (12-03 예전 방식 없앰)',
+      !html.includes('fManual') && !html.includes('everstory.composed.manual') && read('typeof manualOn') === 'undefined' && !('manual' in read('S')));
+    // 배치는 손으로 골라 둔 것으로 친다 — 아직 안 고른 시트는 후보에서 먼저 고르므로(P2) 그 영향은 따로 본다.
+    read('S.choice[0] = {style: "center", kind: "base", seed: 0}; compute()');
     const on = await send();
     const r0 = read('S.results[0].r'), sent0 = read('S.results[0].sent');
-    check('켜면 시트마다 사진 목록·메인·스티커·데코·이름 자리를 넘긴다',
+    check('시트마다 사진 목록·메인·스티커·데코·이름 자리를 넘긴다',
       on.manual.length === 1 && on.manual[0].bases.join() === on.bases.join() && on.manual[0].main === read('S.results[0].main') &&
       on.manual[0].photos.length === r0.placed.length && on.manual[0].decos.length === r0.decos.length &&
       !!on.manual[0].name === !!r0.nameBox && !!on.manual[0].name2 === !!r0.name2Box &&
       on.manual[0].photos.every((e, i) => e.p === r0.placed[i].photo && e.inch === r0.placed[i].inch &&
         Math.abs(e.x - r0.placed[i].x / engine.MM_TO_PT) < 1e-4 && Math.abs(e.w - r0.placed[i].w / engine.MM_TO_PT) < 1e-4));
-    check('켜도 나머지 요청은 그대로 (배치 선택·예상 스티커 수·데코) + 지문은 받은 판의 것',
-      JSON.stringify(on.layouts) === JSON.stringify(off.layouts) && JSON.stringify(on.expect.stickers) === JSON.stringify(off.expect.stickers) &&
-      JSON.stringify(on.expect.decos) === JSON.stringify(off.expect.decos) && on.expect.sigs[0] === sent0.sig && sent0.manual === true);
+    check('나머지 요청은 그대로 (배치 선택·예상 스티커 수·데코) + 지문은 받은 판의 것',
+      JSON.stringify(on.layouts[0]) === JSON.stringify(read('S.results[0].layout')) && on.expect.stickers[0] === r0.placed.length &&
+      JSON.stringify(on.expect.decos[0]) === JSON.stringify(r0.decos.map(d => d.payload.deco)) && on.expect.sigs[0] === sent0.sig && sent0.manual === true);
     // Illustrator 쪽이 받은 값으로 다시 만든 결과 = 보드가 보낸 지문 (같은 함수 · JSON 을 거친 값)
     const eng0 = read('S.results[0].eng'), geo = read('S.geo');
     const again = engine._composedManualRes(JSON.parse(JSON.stringify(on.manual[0])), eng0, on.manual[0].main, geo.binW, geo.binH, geo.gapPt,
       engine._composedPackExtras(geo.hero, geo.rimPt, on.layouts[0], 0));
     check('받는 쪽이 같은 값으로 다시 계산한 지문 = 보낸 지문', again.sig === on.expect.sigs[0] && again.placed.length === on.expect.stickers[0]);
-    check('켠 동안 안내 한 줄', element('#notes').innerHTML.includes('새 방식: 이 화면의 자리를 그대로'));
     await open([...ALL, 'manual'], 8);
     read('S.pairs.forEach(p => p.selected = true); compute()');
     const multi = await send();
@@ -296,17 +289,13 @@ async function main() {
       multi.manual.length === 2 && multi.manual.length === multi.expect.sheets.length &&
       multi.manual.every((m, i) => m.bases.join() === multi.expect.sheets[i].join()) &&
       new Set(multi.manual.flatMap(m => m.bases)).size === 8 && read('S.blockers.length') === 0);
-    check('새로 연 주문에서도 켠 상태가 남는다 (브라우저에 저장)', read('savedManual()') === true && read('S.manual') === true);
-    read('S.manual = false; localStorage.setItem("' + MKEY + '", "0"); compute()');
-    check('끄면 다시 예전 요청', !('manual' in await send()) && !element('#notes').innerHTML.includes('새 방식'));
     saved.clear();
     read('S.busy = false');
   }
 
-  // 주문 칸 · 여러 장 주문 (마스터 보드 P0.5, 2026-12-03) — 새 방식을 켰고 서버가 장 정보를 줄 때만. 장마다 값·고른 사진이 따로.
+  // 주문 칸 · 여러 장 주문 (마스터 보드 P0.5, 2026-12-03) — 서버가 장 정보를 줄 때만. 장마다 값·고른 사진이 따로.
   {
     const ALL = ['layouts', 'sizes', 'nameStyles', 'counts', 'smallName', 'ribbon', 'manual'];
-    const MKEY = 'everstory.composed.manual';
     const unit = (i, over) => ({lineItem: i, title: 'Fixture Sheet', sku: 'EVS-NAME-5-XX', quantity: 1, material: 'Translucent', stickerName: 'MIA',
       nameStyle: 'retro', noName: false, extraSheets: 0, pack: 'NAME', photosOrdered: 5, photos: 5, files: [], instructions: [], options: [],
       notes: [], xmas: null, specialDay: false, ...over});
@@ -317,8 +306,6 @@ async function main() {
     };
     const base = i => 'SYNTHETIC_' + i + '_SML';
     saved.clear();
-    saved.set(MKEY, '1');
-    read('S.manual = savedManual()');
     await open([...ALL, 'units'], two);
     check('두 장 주문: 주문 칸이 보이고 장 2개 · 처음에는 사진을 비워 둔다 (어느 누끼가 몇 장째인지 파일 이름으로는 모른다)',
       read('unitList().length') === 2 && read('multiUnit()') === true && element('#orderSec').hidden === false &&
@@ -372,23 +359,13 @@ async function main() {
       element('#orderSec').hidden === false && read('S.sel.length') === 6 && element('#fSticker').value === '');
     await open(ALL, two);
     check('예전 서버(units 기능 없음)면 장 나눔 없이 예전 화면', read('unitList().length') === 0 && element('#orderSec').hidden === true && read('S.sel.length') === 6);
-    saved.set(MKEY, '0');
-    read('S.manual = savedManual()');
-    posts.length = 0;
-    await open([...ALL, 'units'], two);
-    read('compute()');
-    await read('saveUnit(false)');
-    check('새 방식을 끄면 장 나눔도 꺼진다 — 주문 칸 숨김 · 앞 6장 · 상태 파일을 적지 않는다',
-      read('unitList().length') === 0 && element('#orderSec').hidden === true && element('#pickRest').hidden === true &&
-      read('S.sel.length') === 6 && posts.length === 0);
     saved.clear();
     read('S.busy = false');
   }
 
-  // 손 편집 (마스터 보드 P1, 2026-12-03) — 새 방식을 켰을 때만. 엔진 판을 손으로 고친 사본이 그대로 Illustrator 로 간다.
+  // 손 편집 (마스터 보드 P1, 2026-12-03) — 엔진 판을 손으로 고친 사본이 그대로 Illustrator 로 간다.
   {
     const ALL = ['layouts', 'sizes', 'nameStyles', 'counts', 'smallName', 'ribbon', 'manual', 'units'];
-    const MKEY = 'everstory.composed.manual';
     const unit = {lineItem: 0, title: 'Fixture Sheet', sku: 'EVS-NAME-5-WM', quantity: 1, material: 'White Matte', stickerName: 'MIA',
       nameStyle: 'retro', noName: false, extraSheets: 0, pack: 'NAME', photosOrdered: 5, photos: 5, files: [], instructions: [], options: [],
       notes: [], xmas: null, specialDay: false};
@@ -397,8 +374,6 @@ async function main() {
     const near = (a, b) => Math.abs(a - b) < 2e-4;
     const center = b => [b.x + b.w / 2, b.y + b.h / 2];
     saved.clear();
-    saved.set(MKEY, '1');
-    read('S.manual = savedManual()');
     await open();
     const W = read('S.geo.binW') / engine.MM_TO_PT, H = read('S.geo.binH') / engine.MM_TO_PT;
     const base0 = JSON.parse(JSON.stringify(B()));
@@ -514,7 +489,7 @@ async function main() {
     check('이름은 옮기기만 (크기·빼기는 알리고 그대로)', nameMsg.includes('옮기기만') && msg().includes('못 빼요') && !!B().name);
     read(`moveItem(0, {s: 0, kind: 'name', index: 0}, 0, 1, true)`);
     check('이름 옮기기', near(B().name.y, Math.min(base0.name.y + 1, H - base0.name.h)));
-    check('되돌리기는 한 단계씩 쌓인다', read('S.undo[S.results[0].key].length') >= 6 && element('#notes').innerHTML.includes('손으로 고친 배치'));
+    check('되돌리기는 한 단계씩 쌓인다', read('S.undo[S.results[0].key].length') >= 6 && element('#wbChecks').innerHTML.includes('손으로 고친 배치'));
 
     // 배치를 바꾸면 엔진 판으로, 돌아오면 고친 판이 다시
     const keyA = X().key, editA = JSON.stringify(B());
@@ -533,17 +508,14 @@ async function main() {
     await open({version: 1, units: {'0': {bases: stored.bases, main: '', form: {...stored.form, material: 'Gold', rim: 99, nameStyle: 'nope'}, edits: {zz: {photos: 'x'}, [keyA]: {photos: [{p: 9, inch: 1, x: 0, y: 0, w: 5, h: 5}], decos: []}}}}});
     check('저장 값이 이상하면: 아는 값만 받고(재질), 못 쓰는 편집은 지우고 엔진 판으로 + 알림',
       element('#fMat').value === 'Gold' && read('S.rim') === engine.COMPOSED_RIM_MM && read('S.nameStyle') === 'retro' &&
-      X().edited === false && X().sent.issues.length === 0 && element('#notes').innerHTML.includes('손 편집을 지금 배치에 쓸 수 없어'));
-    read('S.manual = false; localStorage.setItem("' + MKEY + '", "0"); initUnits(); compute()');
-    check('새 방식을 끄면 편집 표시·판이 없다 (예전 그대로)', X().board === null && X().sent === null && X().edited === false && read('shown(S.results[0]) === S.results[0].r'));
+      X().edited === false && X().sent.issues.length === 0 && element('#wbChecks').innerHTML.includes('손 편집을 지금 배치에 쓸 수 없어'));
     saved.clear();
     read('S.busy = false');
   }
 
-  // 후보 한 번에 보기 · 주문마다 다른 판 (마스터 보드 P2, 2026-12-03) — 새 방식을 켰을 때만. 끄면 예전 그대로(가운데 · 기본).
+  // 후보 한 번에 보기 · 주문마다 다른 판 (마스터 보드 P2, 2026-12-03) — 아직 고르지 않은 시트는 후보에서 먼저 고른다.
   {
     const ALL = ['layouts', 'sizes', 'nameStyles', 'counts', 'smallName', 'ribbon', 'manual', 'units'];
-    const MKEY = 'everstory.composed.manual';
     const shapes = [[40, 60, 'BIG'], [50, 50, 'SML'], [60, 44, 'MED'], [44, 58, 'SML'], [36, 60, 'BIG'], [52, 48, 'SML']];
     const mixed = prefill => ({features: ALL, today: '2026-12-03', sheets: 0,
       prefill: {nameText: 'SYNTHETIC', stickerName: 'MIA', orderNumber: 'TEST', ...prefill},
@@ -553,17 +525,9 @@ async function main() {
     const X = () => read('S.results[0]'), C = () => read('S.choice[0]');
     const pool = salt => read('candPool(S.results[0], 0, ' + (salt || 0) + ')');
     saved.clear();
-    read('S.manual = savedManual()');
     await open('ORDER A');
-    const offSig = X().r.sig;
-    check('끔: 고른 것이 없으면 예전 그대로 가운데 · 기본 판 (후보 계산 없음)',
-      read('candOn()') === false && C() === undefined && X().layout.style === engine.COMPOSED_STYLES[0].key && !X().layout.mirror && !X().layout.seed &&
-      !read('picksHtml(S.results[0], 0)').includes('cdRow'));
-
-    saved.set(MKEY, '1');
-    read('S.manual = savedManual(); compute()');
     const list = pool().list, auto = pool().auto;
-    check('켬: 후보 6~8개 · 지문이 모두 다름 · 여러 스타일이 섞임',
+    check('후보 6~8개 · 지문이 모두 다름 · 여러 스타일이 섞임',
       list.length >= 6 && list.length <= 8 && new Set(list.map(c => c.res.sig)).size === list.length &&
       new Set(list.map(c => c.style)).size >= 4);
     check('후보 순서 = 못 넣은 조각 없음 → 스티커 많은 순', list.every((c, i) => !i ||
@@ -619,16 +583,8 @@ async function main() {
     await read('make()');
     check('만들기: 고른 후보의 자리가 그대로 나간다 (지문 = 넘길 판)', submitted.layouts[0].seed === far.seed && submitted.layouts[0].style === far.style &&
       submitted.expect.sigs[0] === X().sent.sig && submitted.manual[0].photos.length === far.res.placed.length);
-    read('S.busy = false; S.manual = false; compute()');
-    await read('make()');
-    check('스위치를 꺼도 손으로 고른 판은 그대로 (예전 방식 요청 — 배치 선택으로 나간다)',
-      X().r.sig === far.res.sig && !('manual' in submitted) && submitted.layouts[0].seed === far.seed && submitted.expect.sigs[0] === far.res.sig);
-    read('S.busy = false; S.manual = true; S.choice = []; compute()');
+    read('S.busy = false; S.choice = []; compute()');
     check('고른 것을 지우면 다시 이 주문의 기본 판', X().r.sig === sigA);
-    read('S.manual = false; compute()');
-    check('자동으로 고른 판은 스위치를 끄면 쓰지 않는다 — 예전 그대로 가운데 · 기본', X().r.sig === offSig && X().layout.style === engine.COMPOSED_STYLES[0].key);
-    read('S.manual = true; compute()');
-    check('다시 켜면 같은 기본 판', X().r.sig === sigA);
 
     // 다른 후보 — 섞기 번호만 바꿔 새로 뽑는다. 지금 판은 그대로.
     const more = pool(1).list;
@@ -656,15 +612,14 @@ async function main() {
     await open('ORDER A', {units: [unit]}, {version: 1, units: {'0': {bases: body.bases, main: '', form: body.form}}});
     check('다시 열면 저장해 둔 판 그대로', read('S.rim') === 2 && C().style === body.form.choice[0].style && C().seed === body.form.choice[0].seed && C().auto === body.form.choice[0].auto);
     check('장(line item)이 다르면 씨앗이 다르다', read('orderSeed(0)') !== read('hashNum(S.folder + "|7|0")') && unitSig.length > 0);
-    read('S.manual = false; localStorage.setItem("' + MKEY + '", "0"); initUnits(); compute()');
     saved.clear();
     read('S.busy = false');
   }
 
-  // 장수 맞추기 (2026-12-03 사용자 "디자인당 개수가 비슷해야") — 새 방식을 켰을 때만. 사진에 balance 를 실어 엔진을 돌린다.
+  // 장수 맞추기 (2026-12-03 사용자 "디자인당 개수가 비슷해야") — 사진에 balance 를 실어 엔진을 돌린다.
   {
     const ALL = ['layouts', 'sizes', 'nameStyles', 'counts', 'smallName', 'ribbon', 'manual', 'units'];
-    const MKEY = 'everstory.composed.manual', BKEY = 'everstory.composed.balance';
+    const BKEY = 'everstory.composed.balance';
     const shapes = [[36, 60, 'BIG'], [44, 58, 'BIG'], [40, 60, 'BIG'], [50, 58, 'BIG'], [46, 58, 'MED']];
     const fixtureB = () => ({features: ALL, today: '2026-12-03', sheets: 0, board: {},
       prefill: {nameText: 'SYNTHETIC', stickerName: 'MIA', orderNumber: 'TEST'},
@@ -677,22 +632,23 @@ async function main() {
     saved.clear();
     check('저장한 값이 없으면 켬 · "0" 이면 끔', read('savedBalance()') === true && (saved.set(BKEY, '0'), read('savedBalance()')) === false);
     saved.clear();
-    read('S.manual = savedManual(); S.balance = savedBalance(); S.choice = []');
+    read('S.balance = false; S.choice = []');
     await open();
+    read('S.choice[0] = ' + fixed + '; paintBalance(); compute()');
     const oldSig = X().r.sig, oldCounts = X().r.counts.slice();
-    check('새 방식이 꺼져 있으면 장수 맞추기도 안 탄다 — 칸 숨김 · 사진에 표시 없음 · 전신 범위 1.25″ 부터',
-      read('balanceOn()') === false && element('#fBalance').hidden === true && X().eng.every(q => !('balance' in q)) && X().r.balance === false &&
-      read('rangeOf(S.pairs[0])[0]') === 1.25 && !element('#notes').innerHTML.includes('장수 맞추기'));
+    check('장수 맞추기를 끄면 사진에 표시 없음 · 전신 범위 1.25″ 부터 · 칸은 보인다',
+      read('balanceOn()') === false && element('#fBalance').hidden === false && X().eng.every(q => !('balance' in q)) && X().r.balance === false &&
+      read('rangeOf(S.pairs[0])[0]') === 1.25 && !element('#wbChecks').innerHTML.includes('장수 맞추기'));
 
-    read('S.manual = true; S.choice[0] = ' + fixed + '; paintBalance(); compute()');
+    read('S.balance = true; paintBalance(); compute()');
     const on = X().r;
-    check('새 방식 + 장수 맞추기: 사진마다 balance · 전신끼리 1장 차이 안 · 사진마다 2장 이상',
+    check('장수 맞추기 켬: 사진마다 balance · 전신끼리 1장 차이 안 · 사진마다 2장 이상',
       read('balanceOn()') === true && element('#fBalance').hidden === false && X().eng.every(q => q.balance === true) && on.balance === true &&
       gap(on) <= 1 && on.counts.every(v => v >= 2));
     console.log('     사진별 장수: 예전 [' + oldCounts.join('·') + '] → 맞추기 [' + on.counts.join('·') + ']');
     check('사진 칸의 크기 범위도 넓힌 범위로 보인다 (전신 1″ 부터 · 상반신은 그대로) · 안내 한 줄',
       read('rangeOf(S.pairs[0])[0]') === 1 && read('rangeOf(S.pairs[0])[1]') === 2.5 && read('rangeOf(S.pairs[4])[0]') === 1 && read('rangeOf(S.pairs[4])[1]') === 2 &&
-      element('#notes').innerHTML.includes('장수 맞추기: 사진마다 스티커 수를 비슷하게') && element('#notes').innerHTML.includes('큰 사진 4장'));
+      element('#wbChecks').innerHTML.includes('장수 맞추기: 사진마다 스티커 수를 비슷하게') && element('#wbChecks').innerHTML.includes('큰 사진 4장'));
     check('넘길 판 = 맞춘 판 그대로 (받는 쪽 지문과 같다)',
       X().sent.placed.length === on.placed.length && X().sent.issues.length === 0 && read('S.blockers.length') === 0);
     read('S.busy = false');
@@ -709,11 +665,11 @@ async function main() {
     read('S.pairs[0].sizeMin = S.pairs[0].sizeMax = null; compute()');
     check('되돌리면 같은 판', X().r.sig === on.sig);
 
-    // 새 방식 안에서 끄면 맞추기 전 판
+    // 끄면 맞추기 전 판
     read('S.balance = false; paintBalance(); compute()');
-    check('장수 맞추기만 끄면 예전 판 (새 방식은 그대로) · 칸은 계속 보인다',
-      read('manualOn()') === true && read('balanceOn()') === false && X().r.sig === oldSig && X().r.balance === false &&
-      element('#fBalance').hidden === false && read('rangeOf(S.pairs[0])[0]') === 1.25 && !element('#notes').innerHTML.includes('장수 맞추기'));
+    check('장수 맞추기를 끄면 맞추기 전 판 · 칸은 계속 보인다',
+      read('balanceOn()') === false && X().r.sig === oldSig && X().r.balance === false &&
+      element('#fBalance').hidden === false && read('rangeOf(S.pairs[0])[0]') === 1.25 && !element('#wbChecks').innerHTML.includes('장수 맞추기'));
 
     // 예전 엔진(규칙 없음)이면 칸이 없다
     const keepFn = engine._composedBalanceRange;
@@ -722,13 +678,12 @@ async function main() {
     check('엔진에 규칙이 없으면(예전 엔진) 칸을 숨기고 예전 판',
       read('hasBalance()') === false && read('balanceOn()') === false && element('#fBalance').hidden === true && X().r.sig === oldSig);
     engine._composedBalanceRange = keepFn;
-    read('S.manual = false; S.balance = false; S.choice = []; paintBalance(); compute()');
-    check('새 방식을 끄면 처음 판 그대로', X().r.sig === oldSig && element('#fBalance').hidden === true);
+    read('S.balance = false; S.choice = []; paintBalance(); compute()');
     saved.clear();
     read('S.busy = false');
   }
 
-  // 작업대 화면 (2026-12-03, 시안 ROUND 2) — 새 방식을 켠 Composed 에서만. 오른쪽 칸 = 사진별 장수 · 만들기 전에 · 만들기.
+  // 작업대 화면 (2026-12-03, 시안 ROUND 2) — Composed 화면. 오른쪽 칸 = 사진별 장수 · 만들기 전에 · 만들기.
   // 여기서는 칸에 들어가는 내용만 본다 (자리·모양은 화면에서 확인).
   {
     const ALL = ['layouts', 'sizes', 'nameStyles', 'counts', 'smallName', 'ribbon', 'manual', 'units'];
@@ -740,23 +695,19 @@ async function main() {
     const open = async (n, prefill) => { payload = fixtureW(n, prefill); await read('loadFolder("WB ORDER", true)'); };
     const rowsOf = html => (html.match(/class="wrow"/g) || []).length;
     saved.clear();
-    read('S.manual = false; S.balance = true; S.choice = []');
+    read('S.balance = true; S.choice = []');
     await open(6);
-    const oldSig = read('S.results[0].r.sig');
-    check('새 방식이 꺼져 있으면 작업대 화면이 아니다 — 오른쪽 칸 숨김',
-      read('S.wb') === false && read('wbOn()') === false && element('#wbRight').hidden === true);
-
-    read('S.manual = true; paintBalance(); compute()');
-    check('새 방식을 켜면 작업대 화면 — 오른쪽 칸이 보인다',
-      read('S.wb') === true && element('#wbRight').hidden === false && element('#wbNamePos').hidden === false);
+    read('paintBalance(); compute()');
+    check('Composed 는 늘 작업대 화면 — 오른쪽 칸이 보인다',
+      read('S.wb') === true && read('wbOn()') === true && element('#wbRight').hidden === false && element('#wbNamePos').hidden === false);
     const counts = element('#wbCounts').innerHTML, R = read('shown(S.results[0])');
     check('사진별 장수: 고른 사진마다 한 줄 · 숫자는 넘길 판의 장수 · 파일명 표시 색',
       rowsOf(counts) === 6 && R.counts.every(v => counts.includes('">' + v + '</span></span>')) &&
       counts.includes('class="bar BIG"') && counts.includes('class="bar MED"') && counts.includes('class="bar SML"'));
     check('장수 맞추기를 켠 판은 "1장 차이 안" 표시', read('S.countGap') === 0 && element('#wbBal').innerHTML.includes('wchip ok'));
-    check('만들기 전에: 막는 것이 없으면 그렇게 적고 · 참고는 접어 둔다 · 예전 안내 줄(#notes)도 그대로 채운다',
+    check('만들기 전에: 막는 것이 없으면 그렇게 적고 · 참고는 접어 둔다 (예전 안내 줄 #notes 는 없다)',
       element('#wbChecks').innerHTML.includes('막는 것 없음') && /<details><summary>참고 \d+개<\/summary>/.test(element('#wbChecks').innerHTML) &&
-      element('#notes').innerHTML.includes('새 방식:') && read('S.blockers.length') === 0);
+      element('#wbChecks').innerHTML.includes('장수 맞추기:') && !html.includes('id="notes"') && read('S.blockers.length') === 0);
     check('만들기 버튼: 머리 버튼과 같은 상태', element('#wbMake').disabled === false && element('#wbMake').textContent === 'Illustrator 에서 만들기');
 
     // 확인할 것 = 경고 줄 (NAME 주문에 6장)
@@ -815,13 +766,12 @@ async function main() {
       read('compute()');
 
       const X = () => read('S.results[0]');
-      const oldBar = read('editBarHtml(S.results[0], 0)'), vBar = read('editBarVHtml(S.results[0], 0, "500px")');
+      const vBar = read('editBarVHtml(S.results[0], 0, "500px")');
       const eds = h => (h.match(/data-ed="[a-z]+"( disabled)?/g) || []).sort().join('|');
       const adds = h => (h.match(/data-addp=/g) || []).length + '/' + (h.match(/data-deco=/g) || []).length;
-      check('손보기: 세로 줄은 예전 줄과 같은 버튼 · 같은 사진·데코 그림 (자리만 다르다)',
-        oldBar.startsWith('<div class="ebar" data-s="0">') && vBar.startsWith('<div class="ebar v" data-s="0"') &&
-        eds(oldBar) === eds(vBar) && (eds(vBar).match(/data-ed/g) || []).length === 6 && adds(oldBar) === adds(vBar) && adds(vBar).startsWith('6/') &&
-        oldBar.includes('<span class="elab">사진 넣기</span>') && oldBar.includes('끌어서 옮겨요'));
+      check('손보기: 시트 왼쪽 세로 줄 — 버튼 6개 · 사진·데코 그림 (예전 가로 줄은 없다)',
+        vBar.startsWith('<div class="ebar v" data-s="0"') && (eds(vBar).match(/data-ed/g) || []).length === 6 && adds(vBar).startsWith('6/') &&
+        vBar.includes('<span class="elab">사진 넣기</span>') && read('typeof editBarHtml') === 'undefined');
       check('고른 조각이 없으면 시트 위에 안내 한 줄', read('editSelHtml(S.results[0], 0)').includes('끌어서 옮기기') && !read('editSelHtml(S.results[0], 0)').includes('wbsel on'));
       read('S.pick = {s: 0, kind: "photo", index: 0}');
       const a0 = X().sent.placed[0];
@@ -839,9 +789,7 @@ async function main() {
       check('주문을 새로 열면 고르기 창·펼친 줄이 닫혀 있다', read('S.picking') === false && read('S.openRow') === '');
     }
 
-    // 끄면 예전 화면 · 예전 판
-    read('S.manual = false; S.balance = false; S.choice = []; paintBalance(); compute()');
-    check('새 방식을 끄면 작업대 화면도 꺼지고 처음 판 그대로', read('S.wb') === false && element('#wbRight').hidden === true && read('S.results[0].r.sig') === oldSig);
+    read('S.balance = false; S.choice = []; paintBalance(); compute()');
     saved.clear();
     read('S.busy = false');
   }
@@ -859,7 +807,7 @@ async function main() {
         cut: Object.assign({bad: false, srcOk: true, sig: engine._traceSignature(), rel: [0, 0, 1, 1]}, withSubs ? {subs: TRI[i]} : {})}))});
     const X = () => read('S.results[0]');
     saved.clear();
-    read('S.manual = true; S.balance = false; S.choice = []; S.edits = {}; S.undo = {}');
+    read('S.balance = false; S.choice = []; S.edits = {}; S.undo = {}');
     payload = fixtureO(true);
     await read('loadFolder("OL ORDER", true)');
     check('칼선 경로가 오면 사진마다 윤곽이 생긴다 (꼭짓점 3개 · 칼선 박스 0~1)',
@@ -898,7 +846,7 @@ async function main() {
     await read('loadFolder("OL ORDER", true)');
     put(nest(s));
     check('칼선 경로가 없으면 예전처럼 박스로 막는다', read('S.pairs.every(p => p.outline === null)') && X().sent.issues.length === 1);
-    read('S.manual = false; S.edits = {}; S.undo = {}; compute()');
+    read('S.edits = {}; S.undo = {}; compute()');
     saved.clear();
     read('S.busy = false');
   }

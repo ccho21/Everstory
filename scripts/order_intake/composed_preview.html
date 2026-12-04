@@ -87,7 +87,7 @@
   .ph select.need { border-color:var(--warn); color:var(--warn); }
   .ph .flag { font-size:10.5px; color:var(--warn); }
   .ph .flag.err { color:var(--err); }
-  /* 주문 칸 · 여러 장 주문 (마스터 보드 R6, 2026-12-03 — 새 방식 스위치를 켰을 때만) */
+  /* 주문 칸 · 여러 장 주문 (마스터 보드 R6, 2026-12-03) */
   .ph.taken:not(.sel) .thumb { opacity:.55; }
   .ph.taken:not(.sel) .where { color:var(--warn); }
   #orderSec .utabs { display:flex; gap:5px; margin-bottom:8px; }
@@ -119,11 +119,6 @@
   .sizetools { display:flex; align-items:center; gap:4px; font-size:12px; color:var(--mut); margin:0 0 7px; }
   .sizetools button { padding:2px 8px; font-size:12px; }
   #view { flex:1; min-width:0; overflow:auto; padding:12px 16px 24px; background:var(--soft); }
-  #notes:empty { display:none; }
-  #notes { list-style:none; margin:0 0 12px; padding:8px 12px; border-radius:8px; background:var(--bg);
-           border:1px solid var(--line); font-size:12.5px; }
-  #notes li { margin:2px 0; padding-left:18px; text-indent:-18px; }
-  #notes li.err { color:var(--err); } #notes li.warn { color:var(--warn); } #notes li.info { color:var(--mut); }
   #sheets { display:flex; flex-wrap:wrap; gap:16px; align-items:flex-start; }
   .sheet { flex:none; }
   .paper { position:relative; background:#fff; color:#222; border-radius:3px; box-shadow:0 1px 4px rgba(0,0,0,.18); overflow:hidden; }
@@ -149,7 +144,7 @@
   .deco { position:absolute; display:flex; align-items:center; justify-content:center; line-height:1; }
   .deco img { width:100%; height:100%; object-fit:contain; display:block;
               filter:drop-shadow(0 0 .5px #d6336c) drop-shadow(0 0 .5px #d6336c); }
-  /* 손 편집 (새 방식, 2026-12-03) — 스티커·데코·이름을 끌어 옮긴다. 빨강 = 간격이 모자라거나 시트 밖
+  /* 손 편집 (2026-12-03) — 스티커·데코·이름을 끌어 옮긴다. 빨강 = 간격이 모자라거나 시트 밖
      (사진은 사각형이 아니라 칼선 윤곽끼리 잰다 — 빈 모서리는 겹쳐 놓아도 된다) */
   .body.edit [data-e] { cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none; }
   .body.edit [data-e] img, .body.edit [data-e] i, .body.edit [data-e] b { -webkit-user-drag:none; pointer-events:none; }
@@ -181,7 +176,7 @@
   .empty { color:var(--mut); padding:48px 12px; text-align:center; }
   /* 배치 고르기 — 시트 오른쪽 세로 칸 (위에 두면 큰 미리보기가 작아진다) */
   .sheetrow { display:flex; gap:14px; align-items:flex-start; }
-  .picks { flex:none; width:var(--pickw); }
+  .picks { flex:none; }
   .plab { font-size:11.5px; color:var(--mut); font-weight:600; margin:0 0 5px; display:flex; align-items:center; gap:6px; }
   .plab + .pgrid { margin-bottom:12px; }
   .pnote { font-size:10.5px; color:var(--mut); line-height:1.35; margin:-6px 0 10px; }
@@ -202,8 +197,8 @@
   .mini .cap { font-size:10.5px; line-height:1.3; margin-top:2px; text-align:center; white-space:nowrap; }
   .mini .cap b { font-weight:650; }
   .mini .cap span { color:var(--mut); }
-  /* 작업대 화면 (2026-12-03, 시안 ROUND 2 — docs/mockups/composed_ui_rounds.html) — 새 방식을 켠 Composed 에서만 (body.wb).
-     오른쪽 칸 = 사진별 장수 · 배치 후보 · 이름 위치 · 만들기 전에 · 만들기. 끄면 이 칸이 숨고 예전 화면 그대로. */
+  /* 작업대 화면 (2026-12-03, 시안 ROUND 2 — docs/mockups/composed_ui_rounds.html) — Composed 화면 (body.wb · Christmas·Special Day 화면에서는 꺼진다).
+     오른쪽 칸 = 사진별 장수 · 배치 후보 · 이름 위치 · 만들기 전에 · 만들기. */
   #wbRight { width:304px; flex:none; overflow:auto; border-right:0; border-left:1px solid var(--line); padding:12px;
              display:flex; flex-direction:column; gap:14px; }
   #wbRight[hidden] { display:none; }
@@ -223,7 +218,6 @@
   .wbars .bar.old { background:var(--old); }
   .wbars .v { font-weight:700; font-variant-numeric:tabular-nums; text-align:right; }
   .wbars .v.low { color:var(--warn); }
-  #wbPicks .picks { width:auto; }
   #wbPicks .pgrid { grid-template-columns:repeat(4, max-content); }
   #wbPicks .pnote { margin:-6px 0 8px; }
   #wbPicks .mini .cap { white-space:normal; font-size:10px; overflow:hidden; }
@@ -241,17 +235,16 @@
   .wchk details > summary { font-size:12px; color:var(--mut); cursor:pointer; padding:2px 8px; }
   .wchk .row.info { color:var(--mut); padding:3px 8px; font-size:12px; }
   #wbMake { width:100%; padding:11px 0; font-size:14px; }
-  body.wb #notes, body.wb #make, body.wb #layoutSec { display:none; }
+  body.wb #make { display:none; }
   body.wb #sheets { justify-content:center; }
   .stabs { width:100%; display:flex; gap:5px; justify-content:center; }
   .stabs button { padding:3px 12px; font-size:12.5px; }
   .stabs button.on { background:var(--fg); color:var(--bg); border-color:var(--fg); }
   /* 작업대 화면 — 왼쪽 칸. 시트 정보는 두 묶음: 이름(왼쪽에 늘 보임) + 설정(머리 '설정' 을 누르면 뜨는 창).
-     예전 화면에서는 묶음이 display:contents 라 한 표 안에서 예전 순서 그대로 (고객 이름이 맨 위 = order:-1). */
+     body.wb 없이 걸린 기본값(display:contents · order:-1)은 스위치가 있던 때의 예전 화면 것 — 지금은 body.wb 규칙이 덮는다. */
   .fg { display:contents; }
   .form .first { order:-1; }
-  .sethead, .setlab, .setnote, .wbonly, .rowact, #pickOpen, #pickClose, #restRow { display:none; }
-  body.wb .oldonly { display:none; }
+  .sethead, .setlab, .wbonly, .rowact, #pickOpen, #pickClose, #restRow { display:none; }
   body.wb .wbonly { display:inline-block; }
   .sec h2 .hbtn { margin-left:auto; padding:1px 8px; font-size:11.5px; font-weight:400; }
   body.wb #cmain > aside:not(#wbRight) { width:300px; padding:12px 12px 20px; }
@@ -272,7 +265,6 @@
   body.wb .setlab { display:block; grid-column:1 / -1; font-size:11px; font-weight:600; color:var(--mut);
                     border-top:1px solid var(--line); padding-top:9px; margin-top:4px; }
   body.wb .setlab.top { border-top:0; padding-top:0; margin-top:0; }
-  body.wb .setnote { display:block; grid-column:1 / -1; font-size:11.5px; color:var(--mut); margin:0; }
   body.wb #setBtn.on { background:var(--fg); color:var(--bg); border-color:var(--fg); }
   /* 주문 칸 — 요약만 (나머지는 '자세히') */
   body.wb #orderSec:not(.more) .oinfo .min, body.wb #orderSec:not(.more) .origs { display:none; }
@@ -361,7 +353,7 @@
     <option value="composed">Composed</option><option value="xmas">Christmas</option><option value="bday">Special Day</option></select>
   <button id="reload" title="폴더를 다시 읽는다 (Photoshop 에서 누끼를 새로 저장했을 때)">새로고침</button>
   <span id="sum"></span>
-  <button type="button" class="wbonly" id="setBtn" title="시트 머리말(고객 이름·주문번호·재질·날짜) · 흰 테두리 · 새 방식 · 장수 맞추기">설정</button>
+  <button type="button" class="wbonly" id="setBtn" title="시트 머리말(고객 이름·주문번호·재질·날짜) · 흰 테두리 · 장수 맞추기">설정</button>
   <button class="primary" id="make" disabled>Illustrator 에서 만들기</button>
 </header>
 <div id="msg"></div>
@@ -375,7 +367,7 @@
       <div class="origs" id="unitOrig" hidden></div>
     </div>
     <div class="sec" id="formSec">
-      <h2><span class="oldonly">시트 정보</span><span class="wbonly">이름</span></h2>
+      <h2>이름</h2>
       <div class="form" id="sheetForm">
         <div class="fg" id="fgName">
         <label for="fSticker">스티커 이름</label><input id="fSticker" autocomplete="off" spellcheck="false" placeholder="비우면 이름·데코 없음">
@@ -394,25 +386,13 @@
         <label for="fDate">날짜</label><input id="fDate" autocomplete="off" spellcheck="false" placeholder="2026-09-16">
         <b class="setlab">만들기</b>
         <label>흰 테두리</label><div class="seg" id="fRim"></div>
-        <b class="setlab">방식</b>
-        <label id="fManualLab" hidden>새 방식</label><div class="seg" id="fManual" hidden
-          title="켜면 이 화면에 보이는 자리를 그대로 Illustrator 로 넘겨요 (Illustrator 가 배치를 다시 계산하지 않음). 끄면 예전 방식 그대로"></div>
         <label id="fBalanceLab" hidden>장수 맞추기</label><div class="seg" id="fBalance" hidden
-          title="켜면 사진마다 스티커 수를 비슷하게 맞춰요 (같은 종류끼리 1장 차이 안 · 얼굴은 더 많아도 됨). 전신·반려동물 전신은 1″, 커플은 1.5″ 까지 작게 넣을 수 있어요. 크기를 직접 정한 사진은 그 범위 그대로. 새 방식을 켰을 때만"></div>
-        <p class="setnote">새 방식을 끄면 화면도 예전 모습으로 돌아가요.</p>
+          title="켜면 사진마다 스티커 수를 비슷하게 맞춰요 (같은 종류끼리 1장 차이 안 · 얼굴은 더 많아도 됨). 전신·반려동물 전신은 1″, 커플은 1.5″ 까지 작게 넣을 수 있어요. 크기를 직접 정한 사진은 그 범위 그대로"></div>
         </div>
       </div>
       <p class="hint" id="formHint"></p>
       <p class="hint" id="orderContract" hidden></p>
       <p class="hint" id="orderOptions" hidden></p>
-    </div>
-    <div class="sec" id="layoutSec" hidden>
-      <h2>배치</h2>
-      <div class="form" id="namePosForm">
-        <label>이름 위치</label><div class="seg" id="fNamePos"></div>
-      </div>
-      <p class="hint">시트 오른쪽의 작은 그림을 누르면 그 배치로 바뀌어요 — <b>스타일</b>(큰 사진을 어디에 둘지)과
-        그 스타일의 <b>변형</b>(좌우 바꿈·섞기). 크기 규칙은 어느 배치든 같고, Illustrator 가 고른 배치 그대로 만들어요.</p>
     </div>
     <div class="sec" id="photoSec">
       <h2>사진 <span id="pcount"></span>
@@ -435,7 +415,6 @@
     </div>
   </aside>
   <section id="view">
-    <ul id="notes"></ul>
     <div id="sheets"><div class="empty">불러오는 중…</div></div>
   </section>
   <aside id="wbRight" hidden>
@@ -446,7 +425,9 @@
     <button type="button" class="nbtn" id="nbPicks" title="배치 후보 · 이름 위치">후보 ▴</button>
     <div id="wbPickSec">
       <div id="wbPicks"></div>
-      <div id="wbNamePos"></div>
+      <div id="wbNamePos"><div class="form" id="namePosForm">
+        <label>이름 위치</label><div class="seg" id="fNamePos"></div>
+      </div></div>
     </div>
     <div class="wfoot">
       <h2 class="wh">만들기 전에</h2>
@@ -564,7 +545,7 @@ let leaving = false;
 const S = { folder: "", data: null, pairs: [], main: "", rim: 1, sel: [], results: [], hero: null,
             blockers: [], busy: false, timer: 0, hot: -1,
             features: [], namePos: "auto", choice: [], geo: null, gen: 0, nameStyle: "", smallName: true, ribbon: "", art: {},
-            manual: false, balance: true, unit: 0, unitState: [], saveTimer: 0,
+            balance: true, unit: 0, unitState: [], saveTimer: 0,
             edits: {}, undo: {}, pick: null, lastEdit: -1, k: 1, baseBlockers: [], baseNotes: [], openedAt: "",
             wb: false, cur: 0, infoOpen: false, picking: false, setOpen: false, openRow: "", orderMore: false, cnt: null, npop: "" };
 // 배치 고르기는 서버가 그 값을 받을 때만 (예전 서버는 배치 선택을 버린다 — 그러면 미리보기와 다른 시트가 나온다).
@@ -578,20 +559,16 @@ const hasSmallName = () => S.features.indexOf("smallName") >= 0;
 const hasRibbon = () => S.features.indexOf("ribbon") >= 0 && !!E && Array.isArray(E.COMPOSED_RIBBONS) && E.COMPOSED_RIBBONS.length > 0 &&
   typeof E._composedRibbonBox === "function";
 const ribbonOn = () => (hasRibbon() && S.ribbon && E._composedRibbon(S.ribbon)) ? S.ribbon : "";
-// 자리 직접 넘기기 (마스터 보드 P0, 2026-12-03) — 서버가 값을 받고 엔진에 받는 함수가 있을 때만 스위치가 보인다. 기본 끔.
-const MANUAL_KEY = "everstory.composed.manual";
-const hasManual = () => S.features.indexOf("manual") >= 0 && !!E && typeof E._composedManualRes === "function" &&
-  typeof E._composedManualSheet === "function";
-const manualOn = () => hasManual() && S.manual;
-function savedManual() { try { return localStorage.getItem(MANUAL_KEY) === "1"; } catch (e) { return false; } }
-// 장수 맞추기 (2026-12-03 사용자 "디자인당 개수가 비슷해야") — 새 방식을 켰을 때만, 엔진에 규칙이 있을 때만. 새 방식 안에서는 기본 켬.
+// 자리 직접 넘기기 (마스터 보드 P0, 2026-12-03) — 화면에 보이는 자리(mm)를 그대로 Illustrator 로 넘긴다.
+// 12-03 사용자 "새 방식으로 다 대체하고 기존 방식 없애기": 켜고 끄는 스위치와 예전 갈래(Illustrator 가 배치를 다시 계산)를 지웠다.
+// 장수 맞추기 (2026-12-03 사용자 "디자인당 개수가 비슷해야") — 엔진에 규칙이 있을 때만. 기본 켬.
 // 켜면 사진에 balance 를 실어 보낸다 (엔진 _packComposed 가 읽는다 — 배치 변형·후보도 같은 사진 목록을 쓴다).
 const BALANCE_KEY = "everstory.composed.balance";
-const hasBalance = () => hasManual() && typeof E._composedBalanceRange === "function";
-const balanceOn = () => manualOn() && hasBalance() && S.balance;
+const hasBalance = () => !!E && typeof E._composedBalanceRange === "function";
+const balanceOn = () => hasBalance() && S.balance;
 function savedBalance() { try { return localStorage.getItem(BALANCE_KEY) !== "0"; } catch (e) { return true; } }
-// 주문 칸 · 여러 장 주문 (마스터 보드 R6) — 한 주문의 장(line item)마다 손님이 고른 값. 새 방식을 켰고 서버가 장 정보를 줄 때만.
-const unitList = () => (manualOn() && S.features.indexOf("units") >= 0 && S.data && S.data.prefill &&
+// 주문 칸 · 여러 장 주문 (마스터 보드 R6) — 한 주문의 장(line item)마다 손님이 고른 값. 서버가 장 정보를 줄 때만.
+const unitList = () => (S.features.indexOf("units") >= 0 && S.data && S.data.prefill &&
   Array.isArray(S.data.prefill.units)) ? S.data.prefill.units : [];
 const curUnit = () => unitList()[S.unit] || null;
 const multiUnit = () => unitList().length > 1;
@@ -615,24 +592,17 @@ function artUrl(lib, name) {
   return v ? url("/api/composed/art", { lib, name, v }) : "";
 }
 const NAME_POS_CHOICES = [["auto", "자동"], ["left", "왼쪽"], ["center", "가운데"], ["right", "오른쪽"]];
-const MINI_W = 66;            // 배치 고르기 작은 그림 폭 (px)
-const MINI_W_WB = 56;         // 작업대 화면 — 오른쪽 칸에 한 줄 4개
-const PICKS_W = 2 * (MINI_W + 9) + 6;
+const MINI_W = 56;            // 배치 고르기 작은 그림 폭 (px) — 오른쪽 칸에 한 줄 4개
 
-// 작업대 화면 (2026-12-03, 시안 ROUND 2) — 새 방식을 켠 Composed 에서만. 끄면 예전 화면 그대로 (오른쪽 칸 숨김).
-// 이름 위치 칸은 화면에 하나뿐이라 오른쪽 칸(후보 아래)과 왼쪽 '배치' 칸 사이를 옮겨 다닌다.
-const wbOn = () => manualOn() && A.script === "composed";
+// 작업대 화면 (2026-12-03, 시안 ROUND 2) — Composed 화면은 이것 하나다. Christmas·Special Day 화면(#amain)에서는 끈다
+// (머리의 설정 버튼을 숨기고 만들기 버튼을 머리에 보인다).
+const wbOn = () => A.script === "composed";
 function paintWb() {
   const on = wbOn();
   S.wb = on;
   $("body").classList.toggle("wb", on);
   $("#wbRight").hidden = !on;
   $("#wbNamePos").hidden = !hasLayouts();
-  const f = $("#namePosForm"), to = on ? $("#wbNamePos") : $("#layoutSec");
-  if (f && to && typeof to.appendChild === "function" && f.parentNode !== to) {
-    if (on) to.appendChild(f);
-    else to.insertBefore(f, to.querySelector(".hint"));
-  }
   if (!on) { S.picking = S.setOpen = false; S.npop = ""; }
   paintPanels();
 }
@@ -804,12 +774,10 @@ async function loadFolder(name, fresh) {
   $("#orderOptions").hidden = !options;
   S.features = Array.isArray(d.features) ? d.features : [];
   S.art = (d.art && typeof d.art === "object") ? d.art : {};
-  $("#layoutSec").hidden = !hasLayouts();
   $("#sizeTools").hidden = $("#sizeHint").hidden = !hasSizes();
   $("#fNameStyle").hidden = $("#fNameStyleLab").hidden = !hasNameStyles();
   $("#fSmall").hidden = $("#fSmallLab").hidden = !hasSmallName();
   $("#fRibbon").hidden = $("#fRibbonLab").hidden = !hasRibbon();
-  $("#fManual").hidden = $("#fManualLab").hidden = !hasManual();
   paintBalance();
   if (fresh) { S.cur = 0; S.picking = false; S.openRow = ""; }
   paintWb();
@@ -1007,7 +975,7 @@ function compute() {
           item.layout = item.r.layout;
         } catch (e) { item.error = e.message; blockers.push("시트 " + (s + 1) + " 계산 실패: " + e.message); }
       }
-      // 새 방식 — 넘길 판(mm · 엔진 판 또는 손으로 고친 판)과, Illustrator 가 그 판을 받아 만들 결과(같은 함수)를 미리 계산한다.
+      // 넘길 판(mm · 엔진 판 또는 손으로 고친 판)과, Illustrator 가 그 판을 받아 만들 결과(같은 함수)를 미리 계산한다.
       applyBoard(item, s);
       S.results.push(item);
     });
@@ -1044,7 +1012,6 @@ function compute() {
   if (printCount(contract) > 1) notes.push(["warn", `인쇄: 같은 시트 ${printCount(contract)}장 (` +
     [contract.quantity > 1 ? "수량 " + contract.quantity : "", contract.extraSheets ? "추가 인쇄 +" + contract.extraSheets : ""]
       .filter(Boolean).join(" · ") + ") — 인쇄할 때 장수를 맞추세요."]);
-  if (manualOn() && sel.length) notes.push(["info", "새 방식: 이 화면의 자리를 그대로 Illustrator 로 넘겨요 (배치를 다시 계산하지 않음)."]);
   if (balanceOn() && sel.length) {
     const grid = S.results.some(x => x.layout && x.layout.style === "grid");
     const wide = sel.filter(p => !customSize(p) && String(autoRange(p)) !== String(typeRange(typeOf(p))));
@@ -1055,7 +1022,7 @@ function compute() {
   const approx = sel.filter(p => p.cutState === "none" || p.cutState === "stale");
   if (approx.length) notes.push(["warn", `칼선 캐시가 없거나 오래된 사진 ${approx.length}장(${approx.map(p => p.nn).join(", ")}) — 실루엣으로 크기를 어림했어요. ` +
     "Illustrator 는 칼선을 새로 따므로 스티커 수가 조금 다를 수 있어요 (완료 창에 비교가 나와요)." +
-    (manualOn() ? " 이 사진은 손으로 옮길 때 사각형으로 간격을 재요 (칼선 윤곽이 아직 없어요)." : "")]);
+    " 이 사진은 손으로 옮길 때 사각형으로 간격을 재요 (칼선 윤곽이 아직 없어요)."]);
   const unsure = sel.filter(p => !p.nameType && p.guess && p.guess.confirm && p.userType === p.guess.key);
   if (unsure.length) notes.push(["warn", "자동 판별이 불확실한 사진: " + unsure.map(p => p.nn + " (" + p.guess.note + ")").join(", ") + " — 종류를 확인하세요."]);
   const custom = sel.filter(customSize);
@@ -1094,8 +1061,8 @@ function compute() {
 function pickLayout(item, s) {
   const g = S.geo;
   let c = S.choice[s];
-  // 새 방식 — 아직 고르지 않은 시트는 후보 가운데 하나를 주문 번호로 먼저 고른다 (주문마다 다른 판).
-  // 사진이 바뀌면 다시 고르고, 손으로 고르면 그 뒤로는 건드리지 않는다. 스위치를 끄면 예전 그대로(가운데 · 기본).
+  // 아직 고르지 않은 시트는 후보 가운데 하나를 주문 번호로 먼저 고른다 (주문마다 다른 판).
+  // 사진이 바뀌면 다시 고르고, 손으로 고르면 그 뒤로는 건드리지 않는다.
   if (c && c.auto && !candOn()) c = null;
   if (candOn() && (!c || (c.auto && c.auto !== autoKey(item)))) {
     const a = candPool(item, s, 0).auto;
@@ -1161,7 +1128,7 @@ function scheduleStyles() {
   setTimeout(step, 0);
 }
 
-// ── 후보 (새 방식) ─────────────────────────────────────────────
+// ── 후보 ─────────────────────────────────────────────
 // 스타일 6 × (기본 · 좌우 바꿈 · 섞기 2) 를 한꺼번에 계산해 좋은 판 CAND_SHOW 개를 작은 그림으로 보여 준다.
 // 섞기 번호는 주문(폴더)·장·시트 번호에서 뽑는다 → 주문마다 다른 판. "다른 후보" 를 누르면 섞기 번호만 바꿔 새로 뽑는다.
 // 고른 판은 지금 배치 선택(S.choice = 스타일·변형·섞기 번호)에 그대로 실린다 — 엔진·Illustrator 는 바뀌지 않는다.
@@ -1170,7 +1137,7 @@ const CAND_PER_STYLE = 2;      // 한 스타일에서 많아야 이만큼 (구�
 const CAND_SHUFFLES = 2;       // 처음 후보 — 스타일마다 섞기 판 수
 const CAND_MORE_SHUFFLES = 4;  // "다른 후보" — 스타일마다 섞기 판 수 (기본·좌우 바꿈 없이)
 const CAND_CACHE_MAX = 16;
-const candOn = () => manualOn() && hasLayouts();
+const candOn = () => hasLayouts();
 const hashNum = str => parseInt(hash53(str), 36);
 // 주문마다 다른 씨앗 — 폴더(주문)·장(line item)·시트 번호만. 화면 값(이름·주문번호 칸)은 넣지 않는다 → 글자를 고쳐도 판이 안 바뀐다.
 const orderSeed = s => hashNum(S.folder + "|" + (curUnit() ? curUnit().lineItem : "") + "|" + s);
@@ -1295,26 +1262,19 @@ function candMinis(x, s) {
 }
 
 // ── 그리기 ────────────────────────────────────────────────────
-function scaleFor(n) {
+function scaleFor() {
   const v = $("#view");
   const bodyW = E.COMPOSED_PREVIEW_BODY_MM[0], bodyH = E.COMPOSED_PREVIEW_BODY_MM[1];
   const pw = bodyW + 2 * PAPER.pad, ph = bodyH + PAPER.head + 2 * PAPER.pad;
-  if (S.wb) {
-    // 작업대 화면 — 한 번에 한 장. 시트 왼쪽에 손보기 줄(76 + 틈 14), 위에 고른 조각 한 줄, 아래에 요약 세 줄쯤.
-    const W2 = v.clientWidth - 32 - 90, H2 = v.clientHeight - 22 - 28 - 62 - (S.results.length > 1 ? 38 : 0);
-    return Math.max(1.8, Math.min(W2 / pw, H2 / ph, 4.5));
-  }
-  const side = hasLayouts() && !S.wb ? PICKS_W + 14 : 0;        // 시트 오른쪽 배치 고르기 칸 (작업대 화면은 오른쪽 칸에 따로)
-  const W = v.clientWidth - 32, H = v.clientHeight - ($("#notes").offsetHeight || 0) - 60 - (S.wb && S.results.length > 1 ? 38 : 0);
-  const per = n > 1 && W >= 2 * (pw * 2.1 + side) + 16 ? 2 : 1;
-  const k = Math.min((W - (per - 1) * 16 - per * side) / per / pw, H / ph);
-  return Math.max(1.8, Math.min(k, 4.5));
+  // 한 번에 한 장. 시트 왼쪽에 손보기 줄(76 + 틈 14), 위에 고른 조각 한 줄, 아래에 요약 세 줄쯤.
+  const W = v.clientWidth - 32 - 90, H = v.clientHeight - 22 - 28 - 62 - (S.results.length > 1 ? 38 : 0);
+  return Math.max(1.8, Math.min(W / pw, H / ph, 4.5));
 }
 
 // 배치 고르기 작은 그림 한 칸. r = _packComposed 결과 (없으면 계산 중·안 됨).
 function miniHtml(x, r, attrs, label, title, on, err) {
   const M = E.MM_TO_PT, bodyW = E.COMPOSED_PREVIEW_BODY_MM[0], bodyH = E.COMPOSED_PREVIEW_BODY_MM[1];
-  const mw = S.wb ? MINI_W_WB : MINI_W;
+  const mw = MINI_W;
   const k = mw / bodyW, px = mm => (mm * k).toFixed(2) + "px";
   const padX = E.BODY_PADDING_X_MM, padY = E.BODY_PADDING_Y_MM;
   const items = [];
@@ -1363,10 +1323,9 @@ function picksHtml(x, s) {
     ? `<button type="button" class="allst" data-allstyle="${s}" title="이 시트의 스타일을 모든 시트에 (각 시트는 기본 판)">모든 시트에</button>` : "";
   const rows = `<div class="plab">스타일 ${all}</div><div class="pgrid" id="stRow${s}">${styleMinis(x, s)}</div>` +
     `<div class="plab">변형</div><div class="pgrid">${variantMinis(x, s)}</div>`;
-  if (!candOn()) return `<div class="picks" style="--pickw:${PICKS_W}px">${rows}</div>`;
-  // 새 방식 — 후보가 먼저. 스타일·변형을 하나씩 고르는 예전 줄은 접어 둔다 (열어 둔 채로 다시 그려도 그대로).
+  // 후보가 먼저. 스타일·변형을 하나씩 고르는 예전 줄은 접어 둔다 (열어 둔 채로 다시 그려도 그대로).
   const auto = !!(S.choice[s] && S.choice[s].auto);
-  return `<div class="picks" style="--pickw:${PICKS_W}px">` +
+  return `<div class="picks">` +
     `<div class="plab" title="여러 스타일·변형을 한꺼번에 계산해 좋은 판을 골라 보여 줘요. 처음 보이는 판은 주문마다 달라요.">후보` +
     `<button type="button" class="allst" data-candmore="1" title="섞기 번호를 바꿔 다른 후보를 뽑아요">다른 후보</button>` +
     (candSalt() ? `<button type="button" class="allst" data-candmore="0" title="처음 후보로">처음</button>` : "") + `</div>` +
@@ -1465,16 +1424,15 @@ function renderSheets() {
     $("#wbPicks").innerHTML = "";
     return;
   }
-  // 작업대 화면 — 시트는 한 번에 한 장 (여러 장이면 위에 탭), 배치 고르기는 오른쪽 칸에.
-  const wb = S.wb;
+  // 시트는 한 번에 한 장 (여러 장이면 위에 탭), 배치 고르기는 오른쪽 칸에.
   if (S.cur >= S.results.length) S.cur = S.results.length - 1;
-  const f = form(), M = E.MM_TO_PT, k = scaleFor(wb ? 1 : S.results.length);
+  const f = form(), M = E.MM_TO_PT, k = scaleFor();
   S.k = k;
   const bodyW = E.COMPOSED_PREVIEW_BODY_MM[0], bodyH = E.COMPOSED_PREVIEW_BODY_MM[1];
   const padX = E.BODY_PADDING_X_MM, padY = E.BODY_PADDING_Y_MM;
   const px = mm => (mm * k).toFixed(2) + "px";
   const html = S.results.map((x, s) => {
-    if (wb && s !== S.cur) return "";
+    if (s !== S.cur) return "";
     const parts = [];
     const bx = PAPER.pad, by = PAPER.pad + PAPER.head;
     parts.push(`<div class="hdr" style="left:${px(bx)};top:${px(PAPER.pad)};width:${px(bodyW)};height:${px(PAPER.head - 2)}">` +
@@ -1483,8 +1441,8 @@ function renderSheets() {
       `${x.pairs.length} design(s)${S.results.length > 1 ? ` • sheet ${s + 1}/${S.results.length}` : ""}\n` +
       `Order: ${esc(f.order || "—")} | date: ${esc(f.date)}</span></div>`);
     const items = [];
-    // 새 방식이면 넘길 판(손으로 고친 것 포함)을 그린다 — 끄면 x.r 그대로.
-    const R = shown(x), edit = manualOn() && !!x.sent, bad = edit ? badSet(x) : null;
+    // 넘길 판(손으로 고친 것 포함)을 그린다 — 판을 못 만든 시트는 x.r 그대로.
+    const R = shown(x), edit = !!x.sent, bad = edit ? badSet(x) : null;
     // 손 편집용 표시 — 조각 번호(data-e) · 고른 조각 · 간격 위반(빨강 + 누구와 걸렸는지)
     const mark = (kind, i) => {
       if (!edit) return { cls: "", attr: "", tip: "" };
@@ -1511,7 +1469,7 @@ function renderSheets() {
     parts.push(`<div class="body${edit ? " edit" : ""}" data-s="${s}" style="left:${px(bx)};top:${px(by)};width:${px(bodyW)};height:${px(bodyH)}">${items.join("")}</div>`);
     const paper = `<div class="paper" style="width:${px(bodyW + 2 * PAPER.pad)};height:${px(bodyH + PAPER.head + 2 * PAPER.pad)}">${parts.join("")}</div>`;
     let stats;
-    const br = wb ? " · " : "<br>";      // 작업대 화면은 요약을 이어 적는다 (시트 높이를 덜 쓴다)
+    const br = " · ";      // 요약은 이어 적는다 (시트 높이를 덜 쓴다)
     if (R) {
       const by2 = {};
       R.placed.forEach(a => { by2[a.inch] = (by2[a.inch] || 0) + 1; });
@@ -1532,21 +1490,21 @@ function renderSheets() {
       stats = `<b>시트 ${s + 1}</b> · <span class="miss">${esc(x.error)}</span>`;
     }
     const pw = px(bodyW + 2 * PAPER.pad);
-    // 작업대 화면 — 손보기 버튼은 시트 왼쪽 세로 줄, 고른 조각은 시트 위 한 줄.
-    const main = wb && edit
+    // 손보기 버튼은 시트 왼쪽 세로 줄, 고른 조각은 시트 위 한 줄.
+    const main = edit
       ? editBarVHtml(x, s, px(bodyH + PAPER.head + 2 * PAPER.pad)) + `<div style="width:${pw}">${editSelHtml(x, s)}${paper}<div class="stats">${stats}</div></div>`
-      : `<div style="width:${pw}">${paper}<div class="stats">${stats}</div>${edit ? editBarHtml(x, s) : ""}</div>`;
-    return `<article class="sheet"><div class="sheetrow">${main}${wb ? "" : picksHtml(x, s)}</div></article>`;
+      : `<div style="width:${pw}">${paper}<div class="stats">${stats}</div></div>`;
+    return `<article class="sheet"><div class="sheetrow">${main}</div></article>`;
   }).join("");
-  box.innerHTML = (wb && S.results.length > 1 ? sheetTabsHtml() : "") + html;
-  $("#wbPicks").innerHTML = wb ? picksHtml(S.results[S.cur], S.cur) : "";
+  box.innerHTML = (S.results.length > 1 ? sheetTabsHtml() : "") + html;
+  $("#wbPicks").innerHTML = picksHtml(S.results[S.cur], S.cur);
   if (S.hot >= 0) highlight(S.hot, true);
 }
 
 // 작업대 화면 — 시트가 여러 장일 때 위 탭. 막힌 시트(계산 실패 · 간격 위반)는 표시한다.
 function sheetTabsHtml() {
   return `<div class="stabs">` + S.results.map((x, s) => {
-    const R = shown(x), bad = !!x.error || !!x.boardError || (manualOn() && x.sent && badSet(x).size > 0);
+    const R = shown(x), bad = !!x.error || !!x.boardError || (x.sent && badSet(x).size > 0);
     return `<button type="button" data-cur="${s}" class="${s === S.cur ? "on" : ""}">시트 ${s + 1}` +
       (R ? ` · ${R.placed.length}장` : "") + (bad ? " ⛔" : "") + `</button>`;
   }).join("") + `</div>`;
@@ -1624,7 +1582,7 @@ function renderSummary() {
     : "";
   $("#make").disabled = S.busy || S.blockers.length > 0;
   $("#make").title = S.blockers.length ? S.blockers.join("\n")
-    : "Everstory_range.jsx 가 이 미리보기 그대로" + (manualOn() ? " (보이는 자리 그대로)" : (hasLayouts() ? " (고른 배치까지)" : "")) + " 시트를 만든다 (대화창 없음)";
+    : "Everstory_range.jsx 가 이 미리보기 그대로 (보이는 자리 그대로) 시트를 만든다 (대화창 없음)";
   // 작업대 화면의 만들기 버튼 — 머리 버튼과 같은 상태. 막히면 이유 개수를 버튼에 적는다 (이유는 바로 위 칸).
   $("#wbMake").disabled = $("#make").disabled;
   $("#wbMake").title = $("#make").title;
@@ -1640,14 +1598,14 @@ function highlight(i, on) {
   document.querySelectorAll(`.st[data-b="${i}"]`).forEach(el => el.classList.add("hl"));
 }
 
-// ── 손 편집 (새 방식, 마스터 보드 P1 · 2026-12-03) ─────────────────────────────
+// ── 손 편집 (마스터 보드 P1 · 2026-12-03) ─────────────────────────────
 // 엔진이 만든 판(x.manual, mm)을 손으로 고친 사본을 S.edits[판 지문] 에 둔다. 판 지문 = 그 시트의 사진 + 엔진 판 전체 —
 // 사진·이름·배치 선택이 바뀌어 엔진 판이 달라지면 그 편집은 보이지 않고(엔진 판으로), 같은 설정으로 돌아오면 다시 보인다.
 // 고친 판은 받는 쪽과 같은 함수(_composedManualRes)로 다시 만들어 본다 — 간격·시트 밖 위반은 빨갛게 표시하고 만들기를 막는다
 // (자동으로 밀어내지 않는다 — 고쳐 놓은 다른 자리가 바뀌므로).
 const EDITS_MAX = 12, UNDO_MAX = 60;
 const r4 = v => Math.round(v * 10000) / 10000;
-const shown = x => (manualOn() && x.sent) ? x.sent : x.r;
+const shown = x => x.sent ? x.sent : x.r;
 const stamp = d => { const z = n => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`; };
 function hash53(str) {
@@ -1668,7 +1626,7 @@ function applyBoard(x, s) {
   x.manual = x.board = x.sent = null;
   x.edited = false;
   x.boardError = x.dropped = "";
-  if (!x.r || !manualOn()) return;
+  if (!x.r) return;
   const g = S.geo;
   x.extras = E._composedPackExtras(g.hero, g.rimPt, x.layout, s);
   x.extras.ribbon = ribbonOn();      // 리본을 두르는 스티커는 칼선이 윤곽 + 흰 판 (간격을 그 모양으로 잰다)
@@ -1704,7 +1662,7 @@ function badSet(x) {
 // 막는 것·알리는 것 — 계산이 만든 목록(S.baseBlockers · S.baseNotes)에 손 편집 쪽을 더해 그린다.
 function paintNotes() {
   const blockers = S.baseBlockers.slice(), notes = S.baseNotes.slice();
-  if (manualOn()) S.results.forEach((x, s) => {
+  S.results.forEach((x, s) => {
     if (x.boardError) blockers.push("시트 " + (s + 1) + " 넘길 자리 확인 실패: " + x.boardError);
     const n = badSet(x).size;
     if (n) blockers.push(`시트 ${s + 1}: 칼선 간격이 모자라거나 시트 밖으로 나간 조각 ${n}개 (빨간 표시) — 옮기거나 줄이거나 빼세요.`);
@@ -1712,8 +1670,6 @@ function paintNotes() {
     if (x.edited) notes.push(["info", `시트 ${s + 1}: 손으로 고친 배치예요 — 사진·이름·배치 선택을 바꾸면 엔진 배치로 돌아가요 (같은 설정으로 돌아오면 다시 보여요).`]);
   });
   S.blockers = blockers;
-  $("#notes").innerHTML = blockers.map(t => `<li class="err">⛔ ${esc(t)}</li>`).join("") +
-    notes.map(([k, t]) => `<li class="${k}">${k === "info" ? "ℹ︎" : "⚠︎"} ${esc(t)}</li>`).join("");
   $("#wbChecks").innerHTML = checksHtml(blockers, notes);
   // 좁은 창의 아래 줄 — 개수만 (누르면 위 목록이 펼쳐진다)
   const warns = notes.filter(n => n[0] !== "info").length;
@@ -2005,14 +1961,7 @@ function editDecoPal(x) {          // 이 시트의 이름 스타일 데코·말
       (src ? `<img src="${src}" alt="">` : esc(DECO_EMOJI[name] || (bubble ? "💬" : "✨"))) + `</button>`; };
   return (st.decoOrder || []).map(n => one(n, false)).join("") + (st.bubbleOrder || []).map(n => one(n, true)).join("");
 }
-function editBarHtml(x, s) {
-  const { text, can, deco, pk } = editInfo(x, s), btn = editButtons(x, can), pal = editDecoPal(x);
-  return `<div class="ebar" data-s="${s}"><div class="erow"><span class="esel${pk ? " on" : ""}">${esc(text)}</span></div>` +
-    `<div class="erow">${btn[0]}<span class="sp"></span>${btn[1]}</div>` +
-    `<div class="erow epal"><span class="elab">사진 넣기</span>${editPhotoPal(x)}</div>` +
-    (pal ? `<div class="erow epal"><span class="elab">${deco ? "이 데코 바꾸기" : "데코 넣기"}</span>${pal}</div>` : "") + "</div>";
-}
-// 작업대 화면 — 같은 버튼을 시트 왼쪽 세로 줄로 (h = 시트 높이, 넘치면 줄 안에서 스크롤). 고른 조각 설명은 시트 위 한 줄.
+// 손보기 버튼 — 시트 왼쪽 세로 줄 (h = 시트 높이, 넘치면 줄 안에서 스크롤). 고른 조각 설명은 시트 위 한 줄.
 function editBarVHtml(x, s, h) {
   const { can, deco } = editInfo(x, s), btn = editButtons(x, can), pal = editDecoPal(x);
   return `<div class="ebar v" data-s="${s}" style="max-height:${h}">${btn[0]}<hr>${btn[1]}` +
@@ -2067,7 +2016,7 @@ function pieceAt(body, e) {
 // 끌기 — 누른 채 3px 넘게 움직이면 끌기, 아니면 고르기. 끄는 동안은 그 조각만 옮겨 그리고, 놓을 때 한 번 다시 계산한다.
 let DRAG = null;
 function editDown(e) {
-  if (!manualOn() || e.button !== 0 || e.target.closest(".ebar")) return;
+  if (e.button !== 0 || e.target.closest(".ebar")) return;
   const body = e.target.closest(".body.edit");
   const el = body ? pieceAt(body, e) : null;
   if (!el || !body) {
@@ -2101,7 +2050,7 @@ function editUp(e) {
   moveItem(d.s, d.pk, (e.clientX - d.x0) / S.k, (e.clientY - d.y0) / S.k, true);
 }
 function editKey(e) {
-  if (!manualOn() || A.script !== "composed") return;
+  if (A.script !== "composed") return;
   const tag = document.activeElement && document.activeElement.tagName;
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
   if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "z") {
@@ -2148,12 +2097,10 @@ async function make() {
     body.layouts = S.results.map(x => x.layout);
     body.expect.sigs = S.results.map(x => x.r ? x.r.sig : "");
   }
-  if (manualOn()) {
-    // 시트마다 사진 목록 + 스티커·데코·이름 자리 (mm). 지문 = 받은 판의 지문 (Illustrator 가 같은 함수로 다시 계산한다).
-    // 손으로 고친 시트는 고친 판(x.board)이 나간다.
-    body.manual = S.results.map(x => Object.assign({ bases: x.pairs.map(p => p.base), main: x.main }, x.board));
-    body.expect.sigs = S.results.map(x => x.sent ? x.sent.sig : "");
-  }
+  // 시트마다 사진 목록 + 스티커·데코·이름 자리 (mm). 지문 = 받은 판의 지문 (Illustrator 가 같은 함수로 다시 계산한다).
+  // 손으로 고친 시트는 고친 판(x.board)이 나간다.
+  body.manual = S.results.map(x => Object.assign({ bases: x.pairs.map(p => p.base), main: x.main }, x.board));
+  body.expect.sigs = S.results.map(x => x.sent ? x.sent.sig : "");
   S.busy = true;
   renderSummary();
   try {
@@ -2380,17 +2327,6 @@ function wire() {
     paintBalance();
     compute();
   });
-  $("#fManual").addEventListener("click", e => {
-    const b = e.target.closest("[data-manual]");
-    if (!b || (b.dataset.manual === "1") === S.manual) return;
-    S.manual = b.dataset.manual === "1";
-    try { localStorage.setItem(MANUAL_KEY, S.manual ? "1" : "0"); } catch (err) {}
-    paintManual();
-    paintBalance();
-    initUnits();          // 켜면 장마다 값·고른 사진을 채우고, 끄면 장 나눔을 치운다 (지금 화면 값은 그대로)
-    paintOrderLines();
-    compute();
-  });
   $("#unitTabs").addEventListener("click", e => {
     const b = e.target.closest("[data-unit]");
     if (b) switchUnit(+b.dataset.unit);
@@ -2406,7 +2342,7 @@ function wire() {
   $("#folder").addEventListener("change", () => loadFolder($("#folder").value, true));
   $("#reload").addEventListener("click", () => loadFolder(S.folder, false));
   $("#make").addEventListener("click", make);
-  window.addEventListener("resize", () => { if (S.results.length) renderSheets(); });
+  window.addEventListener("resize", () => { if (S.results.length && A.script === "composed") renderSheets(); });
 }
 
 function paintRim() {
@@ -2656,13 +2592,8 @@ async function saveUnit(sent) {
   }
 }
 
-function paintManual() {
-  document.querySelectorAll("#fManual [data-manual]").forEach(b => b.classList.toggle("on", (b.dataset.manual === "1") === S.manual));
-}
-
-// 장수 맞추기 칸은 새 방식을 켰을 때만 보인다.
 function paintBalance() {
-  $("#fBalance").hidden = $("#fBalanceLab").hidden = !(manualOn() && hasBalance());
+  $("#fBalance").hidden = $("#fBalanceLab").hidden = !hasBalance();
   document.querySelectorAll("#fBalance [data-balance]").forEach(b => b.classList.toggle("on", (b.dataset.balance === "1") === S.balance));
 }
 
@@ -2683,9 +2614,6 @@ async function init() {
     `<button type="button" data-ribbon="${esc(rb.key)}">${esc(rb.label)}</button>`).join("");
   $("#fNamePos").innerHTML = NAME_POS_CHOICES.map(([v, t]) =>
     `<button type="button" data-pos="${v}" title="${v === "auto" ? "스타일마다 어울리는 자리 (가운데 스타일은 왼쪽)" : "스티커 이름을 " + t + "에"}">${t}</button>`).join("");
-  $("#fManual").innerHTML = `<button type="button" data-manual="0">끔</button><button type="button" data-manual="1">켬</button>`;
-  S.manual = savedManual();
-  paintManual();
   $("#fBalance").innerHTML = `<button type="button" data-balance="0">끔</button><button type="button" data-balance="1">켬</button>`;
   S.balance = savedBalance();
   paintBalance();
@@ -4416,7 +4344,7 @@ async function setScript(v) {
   $("#xFormSec").hidden = v !== "xmas";
   $("#bFormSec").hidden = v !== "bday";
   say("");
-  if (!alt) { renderSummary(); return; }
+  if (!alt) { if (S.results.length) renderSheets(); renderSummary(); return; }
   // 헤더 Special Day — 디자인 목록(Ring 포함)을 먼저 읽고, 고른 디자인이 Ring 이면 링 배지로
   if (v === "bday") {
     if (!(await altEnsureChoices("bday"))) return;
