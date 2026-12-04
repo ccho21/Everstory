@@ -408,11 +408,11 @@
         </span></h2>
       <div class="sizetools" id="sizeTools" hidden>크기 범위
         <button type="button" data-size="type" title="직접 정한 크기를 모두 지우고 파일명 표시·종류대로">종류대로</button>
-        <button type="button" data-size="all" title="모든 사진을 0.75~2.5″ 어느 크기든 되게">모두 0.75~2.5″</button></div>
+        <button type="button" data-size="all" title="모든 사진을 2.5″ 까지 어느 크기든 되게 — 얼굴은 0.75″ 부터, 전신·상반신은 1″ 부터">모두 ~2.5″</button></div>
       <div class="plist" id="plist"></div>
       <button type="button" id="restRow" hidden></button>
       <p class="hint" id="photoHint">클릭 = 넣기·빼기 · ★ = 메인 (첫 시트에서 가장 크게). 크기 범위는 파일명 표시가 정해요 (설정의 <b>최대 크기</b>까지 — 기본 1.5″) —
-        BIG 전신 1.25–2.5″ · MED 상반신 1–2″ · SML 얼굴 0.75–1.5″. 표시 없는 사진은 종류를 고르세요.
+        BIG 전신 1.25–2.5″ · MED 상반신 1–2″ · SML 얼굴 0.75–1.5″ (0.75″ 는 얼굴만 — 그 밖은 1″ 부터). 표시 없는 사진은 종류를 고르세요.
         <span id="sizeHint" hidden>카드의 <b>최소~최대</b>를 바꾸면 그 사진만 그 범위로 만들어요 (↺ = 되돌리기).</span></p>
     </div>
   </aside>
@@ -703,11 +703,17 @@ const MAXIN = { choices: [1.5, 2, 2.5], def: 1.5 };
 const capRange = r => [Math.min(r[0], S.maxIn), Math.min(r[1], S.maxIn)];
 // 장수 맞추기를 켜면 큰 사진의 종류 범위가 한 칸 넓다 (엔진 표 그대로 — 사진 칸의 크기 범위도 그렇게 보인다).
 const baseRange = p => (balanceOn() && E._composedBalanceRange(typeOf(p))) || typeRange(typeOf(p));
-const autoRange = p => capRange(baseRange(p));
+// 크기 바닥 (2026-12-04 사용자 "전신·상반신은 절대로 0.75 없음, 최소 1부터. 오직 얼굴만 0.75. 데코는 예외") — 0.75″ 는 얼굴(사람·반려동물)만.
+// 그 밖의 사진(종류를 모르는 사진 포함)은 1″ 부터. 자동 범위 · 직접 고른 범위 · 손으로 작게 · 한 장 더 넣기 모두 여기서 막는다. 데코는 해당 없음.
+const FLOOR = { faces: ["face", "petFace"], otherIn: 1 };
+const floorOf = p => FLOOR.faces.indexOf(typeOf(p)) >= 0 ? Math.min(...E.COMPOSED_GRADES_IN) : FLOOR.otherIn;
+const floorRange = (r, p) => [Math.max(r[0], floorOf(p)), Math.max(r[1], floorOf(p))];
+const FLOOR_SAY = "전신·상반신은 1″ 가 가장 작은 크기예요 (0.75″ 는 얼굴만).";
+const autoRange = p => floorRange(capRange(baseRange(p)), p);
 const cappedSize = p => !customSize(p) && String(autoRange(p)) !== String(baseRange(p));
 // 엔진에 넘기는 사진별 범위 — 직접 고른 범위 · 최대 크기에 잘린 범위 · 없으면 null (종류 범위 그대로).
-function engRange(p) { return customSize(p) ? [p.sizeMin, p.sizeMax] : (cappedSize(p) ? autoRange(p) : null); }
-const rangeOf = p => customSize(p) ? [p.sizeMin, p.sizeMax] : autoRange(p);
+function engRange(p) { return customSize(p) ? rangeOf(p) : (cappedSize(p) ? autoRange(p) : null); }
+const rangeOf = p => customSize(p) ? floorRange([p.sizeMin, p.sizeMax], p) : autoRange(p);
 // 사진 칸의 종류 줄 (파일명이 종류를 정한 사진) — 장수 맞추기를 켜면 넓힌 범위로 (모양은 엔진 _composedTypeLabel 그대로).
 function kindLabel(key) {
   const t = E.COMPOSED_SHOT_TYPES[E._composedTypeIndex(key)];
@@ -857,7 +863,7 @@ function typeOptions(p) {
   for (const t of E.COMPOSED_SHOT_TYPES) {
     opts.push(`<option value="${t.key}" ${p.userType === t.key ? "selected" : ""}>${esc(E._composedTypeLabel(t.key))}</option>`);
   }
-  opts.push(`<option value="${E.COMPOSED_TYPE_NONE}" ${p.userType === E.COMPOSED_TYPE_NONE ? "selected" : ""}>미분류 — 크기 제한 없음</option>`);
+  opts.push(`<option value="${E.COMPOSED_TYPE_NONE}" ${p.userType === E.COMPOSED_TYPE_NONE ? "selected" : ""}>미분류 — 종류 범위 없음 (1″ 부터)</option>`);
   return opts.join("");
 }
 
@@ -922,6 +928,7 @@ function updateList() {
     const sz = el.querySelector(".size");
     if (sz) {
       const [lo, hi] = rangeOf(p);
+      sz.querySelectorAll("option").forEach(o => { o.disabled = +o.value < floorOf(p); });      // 0.75″ 는 얼굴만
       sz.querySelector("[data-min]").value = String(lo);
       sz.querySelector("[data-max]").value = String(hi);
       sz.classList.toggle("custom", customSize(p));
@@ -1684,6 +1691,8 @@ function paintNotes() {
     if (x.boardError) blockers.push("시트 " + (s + 1) + " 넘길 자리 확인 실패: " + x.boardError);
     const n = badSet(x).size;
     if (n) blockers.push(`시트 ${s + 1}: 칼선 간격이 모자라거나 시트 밖으로 나간 조각 ${n}개 (빨간 표시) — 옮기거나 줄이거나 빼세요.`);
+    const tiny = ((x.board && x.board.photos) || []).filter(e => x.pairs[e.p] && e.inch < floorOf(x.pairs[e.p])).length;
+    if (tiny) blockers.push(`시트 ${s + 1}: 1″ 보다 작은 전신·상반신 조각 ${tiny}개 — 0.75″ 는 얼굴만 돼요. 골라서 '크게' 를 누르거나 빼세요.`);
     if (x.dropped) notes.push(["warn", `시트 ${s + 1}: 저장해 둔 손 편집을 지금 배치에 쓸 수 없어 지웠어요 (${x.dropped})`]);
     if (x.edited) notes.push(["info", `시트 ${s + 1}: 손으로 고친 배치예요 — 사진·이름·배치 선택을 바꾸면 엔진 배치로 돌아가요 (같은 설정으로 돌아오면 다시 보여요).`]);
   });
@@ -1828,6 +1837,7 @@ function resizeItem(s, pk, dir) {
   if (pk.kind === "photo") {
     const lad = ladderAsc(), i = lad.indexOf(b.inch) + dir;
     if (i < 0 || i >= lad.length) return say(`${b.inch}″ 가 ${dir > 0 ? "가장 큰" : "가장 작은"} 크기예요.`, "err");
+    if (dir < 0 && lad[i] < floorOf(x.pairs[b.p])) return say(FLOOR_SAY, "err");
     const cell = photoCell(x, b.p, lad[i]);
     b.inch = lad[i];
     setSize(b, cell.w, cell.h);
@@ -1887,10 +1897,11 @@ function addPhoto(s, p, inch) {
   if (!x || !x.board || !x.eng[p]) return;
   const board = draftOf(x), lad = ladderAsc(), same = board.photos.filter(e => e.p === p);
   if (board.photos.length >= E.COMPOSED_MANUAL_PHOTOS_MAX) return say("스티커가 너무 많아요.", "err");
-  let i = lad.indexOf(inch || (same.length ? Math.min(...same.map(e => e.inch)) : lad[0]));
-  if (i < 0) i = 0;
+  const lo = Math.max(lad.indexOf(floorOf(x.pairs[p])), 0);          // 얼굴이 아니면 1″ 밑으로는 안 넣는다
+  let i = lad.indexOf(inch || (same.length ? Math.min(...same.map(e => e.inch)) : lad[lo]));
+  if (i < lo) i = lo;
   let cell = photoCell(x, p, lad[i]), at = freeSpot(board, cell.w, cell.h);
-  for (let j = i - 1; !at.free && j >= 0; j--) {
+  for (let j = i - 1; !at.free && j >= lo; j--) {
     const c2 = photoCell(x, p, lad[j]), a2 = freeSpot(board, c2.w, c2.h);
     if (a2.free) { i = j; cell = c2; at = a2; }
   }
@@ -2096,7 +2107,7 @@ async function make() {
   const shotTypes = {}, sizeRanges = {}, maxCopies = {};
   // 종류 없이 크기만 정한 사진은 "미분류"로 보낸다 (크기는 sizeRanges 가 정한다).
   S.sel.filter(p => !p.nameType).forEach(p => { shotTypes[p.base] = p.userType || E.COMPOSED_TYPE_NONE; });
-  S.sel.filter(customSize).forEach(p => { sizeRanges[p.base] = [p.sizeMin, p.sizeMax]; });
+  S.sel.filter(customSize).forEach(p => { sizeRanges[p.base] = rangeOf(p); });
   S.sel.filter(cappedCount).forEach(p => { maxCopies[p.base] = p.maxCopies; });
   const body = {
     folder: S.folder, bases: S.sel.map(p => p.base), mainBase: S.main || "",
@@ -2196,7 +2207,8 @@ function wire() {
     const isMin = sz.dataset.min !== undefined;
     const p = S.pairs[+(isMin ? sz.dataset.min : sz.dataset.max)];
     let [lo, hi] = rangeOf(p);
-    const v = +sz.value;
+    const v = Math.max(+sz.value, floorOf(p));
+    if (v !== +sz.value) say(FLOOR_SAY, "err");
     if (isMin) { lo = v; if (hi < lo) hi = lo; }
     else { hi = v; if (lo > hi) lo = hi; }
     p.sizeMin = lo;
@@ -2208,7 +2220,7 @@ function wire() {
     if (!b) return;
     const lad = E.COMPOSED_GRADES_IN;
     S.pairs.forEach(p => {
-      if (b.dataset.size === "all") { p.sizeMin = Math.min(...lad); p.sizeMax = Math.max(...lad); }
+      if (b.dataset.size === "all") { p.sizeMin = floorOf(p); p.sizeMax = Math.max(...lad); }
       else { p.sizeMin = p.sizeMax = null; }
     });
     compute();

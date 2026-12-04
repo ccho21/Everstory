@@ -910,6 +910,61 @@ async function main() {
     read('S.busy = false');
   }
 
+  // 크기 바닥 (2026-12-04 사용자 "전신·상반신은 절대로 0.75 없음, 최소 1부터. 오직 얼굴만 0.75. 데코는 예외") — 얼굴만 0.75″, 그 밖은 1″ 부터.
+  // 자동 범위 · 직접 고른 범위 · 손으로 작게 · 한 장 더 넣기 · 저장해 둔 판 모두.
+  {
+    const ALL = ['layouts', 'sizes', 'nameStyles', 'counts', 'smallName', 'ribbon', 'manual', 'units'];
+    const shapes = [[40, 90, '_BIG'], [50, 60, '_MED'], [50, 50, '_SML'], [50, 70, '']];
+    const fixtureF = () => ({features: ALL, today: '2026-12-04', sheets: 0, board: {},
+      prefill: {nameText: 'FLOOR TEST', stickerName: 'MIA', orderNumber: 'FL'},
+      pairs: shapes.map((q, i) => ({base: 'FL_' + (i + 1) + q[2], label: 'FL_' + (i + 1) + q[2], canvas: [q[0], q[1]], v: 'test',
+        cut: {bad: false, srcOk: true, sig: engine._traceSignature(), rel: [0, 0, 1, 1]}}))});
+    const X = () => read('S.results[0]');
+    const rng = i => read('rangeOf(S.pairs[' + i + '])').join('~');
+    const small = () => X().sent.placed.filter(a => a.photo !== 2 && a.inch < 1).length;
+    saved.clear();
+    read('MAXIN.def = 2.5; S.balance = false; S.choice = []; S.edits = {}; S.undo = {}');
+    payload = fixtureF();
+    await read('loadFolder("FL ORDER", true)');
+    read('S.pairs[3].userType = E.COMPOSED_TYPE_NONE; S.choice[0] = {style: "center", kind: "base", seed: 0}; compute()');
+    check('바닥: 전신·상반신·종류 모르는 사진 1″ · 얼굴만 0.75″',
+      read('S.pairs.map(floorOf)').join() === '1,1,0.75,1' && read('floorOf({nameType: {key: "petFace"}})') === 0.75 && read('floorOf({nameType: {key: "group"}})') === 1);
+    check('종류를 모르는 사진의 자동 범위도 1″ 부터 (엔진에는 그 범위를 넘긴다)', rng(3) === '1~2.5' && X().eng[3].sizeRange.join() === '1,2.5' && small() === 0);
+
+    read('S.pairs.forEach(p => { p.sizeMin = 0.75; p.sizeMax = 2.5; }); compute()');
+    check('0.75~2.5″ 를 직접 골라도 얼굴이 아니면 1″ 부터', rng(0) === '1~2.5' && rng(1) === '1~2.5' && rng(2) === '0.75~2.5' && rng(3) === '1~2.5' &&
+      X().eng[0].sizeRange.join() === '1,2.5' && X().eng[2].sizeRange.join() === '0.75,2.5' && small() === 0 && read('S.blockers.length') === 0);
+    read('S.busy = false');
+    await read('make()');
+    check('만들기 요청의 크기 범위도 바닥을 지킨 값', submitted.sizeRanges['FL_1_BIG'].join() === '1,2.5' && submitted.sizeRanges['FL_3_SML'].join() === '0.75,2.5' &&
+      submitted.manual[0].photos.every(e => e.p === 2 || e.inch >= 1));
+    read('S.busy = false; S.pairs.forEach(p => { p.sizeMin = p.sizeMax = null; }); compute()');
+
+    // 손으로 작게 — 1″ 인 전신 조각은 더 안 줄어든다, 얼굴은 0.75″ 까지
+    const at = (p, inch) => read('S.results[0].board.photos.findIndex(e => e.p === ' + p + ' && e.inch === ' + inch + ')');
+    const down = (p, from) => { read('(() => { const x = S.results[0], b = JSON.parse(JSON.stringify(x.board)), e = b.photos.find(q => q.p === ' + p + '), c = photoCell(x, ' + p +
+      ', ' + from + '); e.inch = ' + from + '; e.w = r4(c.w); e.h = r4(c.h); commitEdit(0, b, null); })()'); return at(p, from); };
+    const iFull = down(0, 1);
+    element('#msg').textContent = '';
+    read('resizeItem(0, {kind: "photo", index: ' + iFull + '}, -1)');
+    check('전신 1″ 조각에 작게: 그대로 두고 알린다', read('S.results[0].board.photos[' + iFull + '].inch') === 1 && element('#msg').textContent.includes('0.75″ 는 얼굴만'));
+    const iFace = down(2, 1);
+    read('resizeItem(0, {kind: "photo", index: ' + iFace + '}, -1)');
+    check('얼굴 1″ 조각에 작게: 0.75″ 가 된다', read('S.results[0].board.photos[' + iFace + '].inch') === 0.75);
+
+    // 한 장 더 넣기 — 얼굴이 아니면 1″ 밑으로 줄여 넣지 않는다
+    read('(() => { const x = S.results[0], b = JSON.parse(JSON.stringify(x.board)); b.photos = b.photos.filter(e => e.p !== 1); commitEdit(0, b, null); })()');
+    read('addPhoto(0, 1)');
+    check('한 장 더 넣기: 상반신은 1″ 로 들어간다', read('S.results[0].board.photos.filter(e => e.p === 1).map(e => e.inch)').join() === '1');
+
+    // 예전에 저장해 둔 판에 0.75″ 전신 조각이 남아 있으면 막는다
+    down(0, 0.75);
+    check('0.75″ 전신 조각이 든 판은 만들기를 막는다', read('S.blockers').some(b => b.includes('1″ 보다 작은 전신·상반신 조각 1개')) && element('#wbMake').disabled === true);
+    read('S.edits = {}; S.undo = {}; S.choice = []; compute()');
+    saved.clear();
+    read('S.busy = false');
+  }
+
   const boardSource = fs.readFileSync(path.join(__dirname, 'webui.py'), 'utf8');
   const boardScript = boardSource.match(/<script>([\s\S]*?)<\/script>/)[1];
   const boardRows = {innerHTML: ''};
