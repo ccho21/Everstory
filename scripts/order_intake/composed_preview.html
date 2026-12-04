@@ -151,15 +151,15 @@
   .body.edit [data-e].pick { outline:2.5px solid #f08c00; outline-offset:2px; border-radius:2px; z-index:5; }
   .body.edit [data-e].bad { outline:2px solid var(--err); outline-offset:1px; background:rgba(214,40,40,.14); border-radius:2px; }
   .body.edit [data-e].bad.pick { outline-style:dashed; }
+  /* 그림이 있는 조각(사진·그림 데코·그림 이름)은 사각형 대신 칼선 윤곽을 빨갛게 — 간격도 윤곽으로 잰다 (12-04).
+     그림 없는 조각(이모지 데코·글자 타일 이름)은 위 사각형 그대로 */
+  .body.edit .st.bad, .body.edit [data-e].bad:has(img) { outline:none; background:none; }
+  .body.edit .st.bad.pick, .body.edit [data-e].bad.pick:has(img) { outline:2.5px dashed #f08c00; outline-offset:2px; }
+  .body.edit .st.bad i, .body.edit [data-e].bad img {
+    filter:drop-shadow(0 0 1px var(--err)) drop-shadow(0 0 1px var(--err)) drop-shadow(0 0 1.5px var(--err)) drop-shadow(0 0 2.5px var(--err)) !important; }
   .body.edit [data-e].drag { cursor:grabbing; z-index:9; opacity:.88; }
   .body.edit [data-e].swapto { outline:2px dashed var(--sel); outline-offset:2px; border-radius:2px; }
   .ebar { margin-top:8px; font-size:12px; }
-  .erow { display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-top:5px; }
-  .erow .elab { color:var(--mut); min-width:62px; }
-  .erow .esel { color:var(--mut); }
-  .erow .esel.on { color:var(--fg); font-weight:600; }
-  .erow .sp { flex:1; }
-  .erow button { padding:2px 8px; font-size:12px; }
   .epal button { padding:2px; width:30px; height:30px; background:#fff; display:flex; align-items:center; justify-content:center; }
   .epal button img { max-width:24px; max-height:24px; display:block; pointer-events:none; }
   .epal button.ph2 { background-size:contain; background-repeat:no-repeat; background-position:center; }
@@ -240,10 +240,7 @@
   .stabs { width:100%; display:flex; gap:5px; justify-content:center; }
   .stabs button { padding:3px 12px; font-size:12.5px; }
   .stabs button.on { background:var(--fg); color:var(--bg); border-color:var(--fg); }
-  /* 작업대 화면 — 왼쪽 칸. 시트 정보는 두 묶음: 이름(왼쪽에 늘 보임) + 설정(머리 '설정' 을 누르면 뜨는 창).
-     body.wb 없이 걸린 기본값(display:contents · order:-1)은 스위치가 있던 때의 예전 화면 것 — 지금은 body.wb 규칙이 덮는다. */
-  .fg { display:contents; }
-  .form .first { order:-1; }
+  /* 작업대 화면 — 왼쪽 칸. 시트 정보는 두 묶음: 이름(왼쪽에 늘 보임) + 설정(머리 '설정' 을 누르면 뜨는 창). */
   .sethead, .setlab, .wbonly, .rowact, #pickOpen, #pickClose, #restRow { display:none; }
   body.wb .wbonly { display:inline-block; }
   .sec h2 .hbtn { margin-left:auto; padding:1px 8px; font-size:11.5px; font-weight:400; }
@@ -259,7 +256,6 @@
                    border:1px solid var(--line); border-radius:12px; padding:14px; box-shadow:0 12px 36px rgba(0,0,0,.22); }
   body.wb.setopen #fgSet { display:grid; }
   body.wb #fgSet [hidden] { display:none; }
-  body.wb .form .first { order:0; }
   body.wb .sethead { display:flex; grid-column:1 / -1; align-items:center; justify-content:space-between; font-weight:700; font-size:14px; }
   body.wb .sethead button { padding:2px 10px; font-size:12px; font-weight:400; }
   body.wb .setlab { display:block; grid-column:1 / -1; font-size:11px; font-weight:600; color:var(--mut);
