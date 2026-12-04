@@ -819,6 +819,18 @@ async function main() {
     check('윤곽은 엔진 사진에 실리지만 열거되지 않는다 — 판 지문·후보 키(JSON)에 안 들어간다',
       read('S.results[0].eng.every(q => q.outline && q.outline.length === 3 && Object.keys(q).indexOf("outline") < 0 && JSON.stringify(q).indexOf("outline") < 0)'));
     check('엔진 판은 그대로 — 위반 없음', X().sent.issues.length === 0 && X().edited === false);
+    // 맞물림 (2026-12-04) — 자동 배치도 윤곽끼리 간격으로 놓는다. 어떤 윤곽인지(cut/est + 꼭짓점 수)만 키에 남는다.
+    check('자동 배치도 칼선 윤곽으로 맞물린다 — 엔진 판 nested · 윤곽 표시 cut3 · 여유 0',
+      X().r.nested === true && read('S.results[0].eng.every(q => q.nest === "cut3" && q.outlinePad === 0 && Object.keys(q).indexOf("outlinePad") < 0)'));
+    {
+      const rb = engine.COMPOSED_RIBBONS && engine.COMPOSED_RIBBONS.length ? engine.COMPOSED_RIBBONS[0].key : '';
+      if (rb) {
+        read(`S.ribbon = ${JSON.stringify(rb)}; compute()`);
+        check('리본을 켜면 엔진 사진에 리본이 실리고 자동 판도 흰 판까지 띄운다 — 위반 없음',
+          read(`S.results[0].eng.every(q => q.ribbon === ${JSON.stringify(rb)})`) && X().r.ribbon === rb && X().sent.issues.length === 0);
+        read('S.ribbon = ""; compute()');
+      }
+    }
     // 두 장만 남기고 박스를 크게 겹친다 — 빗변끼리 4.2mm (필요 = 간격 1.5 + 흰 테두리 2 + 보드 여유 0.3 = 3.8mm)
     const rim = read('S.rim'), cell = engine._composedCell(1, 2, rim), s = 4.2 / Math.SQRT2;
     // 판은 화면이 하듯 JSON 으로 만든다 (배열 리터럴은 검사용 vm 에서 다른 Array 가 된다)
@@ -850,6 +862,12 @@ async function main() {
     await read('loadFolder("OL ORDER", true)');
     put(nest(s));
     check('칼선 경로가 없으면 예전처럼 박스로 막는다', read('S.pairs.every(p => p.outline === null)') && X().sent.issues.length === 1);
+    // 칼선 캐시가 없는 새 주문 — 실루엣으로 어림한 윤곽(estOutline)으로 맞물린다. 실제 칼선과의 차이를 덮게 여유(긴 변의 1.5%)를 더한다.
+    read('S.edits = {}; S.undo = {}; S.pairs[0].estOutline = [[0, 0], [0, 1], [1, 1]]; S.pairs[1].estOutline = [[0, 0], [1, 0], [1, 1]]; compute()');
+    check('칼선 캐시가 없으면 실루엣 어림 윤곽으로 맞물린다 — 표시 est3 · 여유 1.5% · 위반 없음',
+      X().r.nested === true && X().sent.issues.length === 0 &&
+      read('S.results[0].eng.every(q => q.nest === "est3" && q.outlinePad === E.COMPOSED_EST_PAD_REL && q.outline.length === 3)'));
+    read('S.pairs.forEach(p => { p.estOutline = null; })');
     read('S.edits = {}; S.undo = {}; compute()');
     saved.clear();
     read('S.busy = false');

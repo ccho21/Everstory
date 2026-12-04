@@ -286,6 +286,19 @@
   // Illustrator 검사(여유 0)와 출력 검사(실제 경로)를 반드시 통과한다.
   var COMPOSED_OUTLINE_SAFETY_MM = 0.3;
   var COMPOSED_OUTLINE_AUDIT_TOL_MM = 0.05;  // 출력 검사 — 실제 칼선 경로끼리 잰 거리의 허용 오차
+  // 자동 배치 맞물림 (2026-12-04 사용자 "응, 시작" — 사각형 배치라 시트가 60% 남짓만 찼다). 사진에 칼선 윤곽(pair.outline)이 실려 오면
+  // 엔진 배치(_packComposed)도 윤곽끼리 간격(= 간격 + 양쪽 흰 테두리 + 보드 여유)으로 자리를 찾는다 — 박스가 겹쳐도 된다.
+  // 윤곽은 띠(행·열)마다 양 끝만 보는 껍질로 잰다 (띠 안의 오목한 틈은 메운다 — 보수적이라 보드·Illustrator 검사를 늘 통과한다).
+  // 윤곽이 없는 사진(Illustrator 대화창 실행 · 칼선 캐시 없는 사진)은 예전 박스 그대로.
+  var COMPOSED_NEST_BAND_MM = 0.5;         // 띠 두께
+  // 칼선 캐시가 아직 없는 사진(새 주문의 첫 만들기) — 보드가 실루엣(_sil.png)에서 윤곽을 어림한다 (_composedMaskOutline).
+  var COMPOSED_EST_ALPHA = 24;             // 이보다 진한 알파 = 칼선 안 (estimateFromSil 과 같은 문턱)
+  var COMPOSED_EST_TOL_PX = 1;             // 어림 윤곽 단순화 허용 오차 (픽셀 — 칼선 윤곽의 COMPOSED_OUTLINE_TOL 보다 작으면 그 값)
+  // 어림 윤곽에 더 두는 여유 (사진 긴 변 대비). 실루엣 원본 해상도로 따면 실제 칼선이 어림 밖으로 나간 거리가 긴 변의 1.3% 이하였다
+  // (시험 사진 27장, 12-04 — 머리카락 가닥). 480px 로 줄여 따면 4% 까지 벌어져서 보드는 원본 해상도로 딴다.
+  var COMPOSED_EST_PAD_REL = 0.015;
+  var COMPOSED_NEST_AREA_KEEP = 0.3;       // 장수 계획: 칼선 박스 중 윤곽 밖 넓이의 이만큼을 맞물림으로 되찾는다고 본다 — 시뮬 80판(12-04):
+                                           //   0 = +14% · 0.3 = +16% · 0.5 = +19% 스티커, 0.5 는 다시 돌리기가 늘어 2배 느리고 장수 차가 벌어졌다
 
   // ── 헤더 · 칼선 여백 (mixed.jsx 와 동일) ────────────────────
   var MATERIAL_OPTIONS = ["White Matte", "Translucent", "Silver", "Gold"];
@@ -2045,14 +2058,16 @@
       cells.push([]);
       for (g = 0; g < G; g++) cells[i].push(_composedCell(photos[i].aspect, COMPOSED_GRADES_IN[g], rim));
     }
-    var prof = [];
+    var prof = [], areaK = [];
     for (i = 0; i < n; i++) prof.push(_composedWindowProfile(photos[i].window));
+    // 맞물림 — 윤곽이 있는 사진은 칼선 박스 중 윤곽 밖 넓이의 일부를 되찾는다고 보고 넓이를 줄여 센다 (없으면 1 — 예전 계획 그대로).
+    for (i = 0; i < n; i++) areaK.push(photos[i].areaK > 0 ? photos[i].areaK : 1);
     for (g = 0; g < G; g++) {
       var e = 0, sa = 0, ws = 0;
       for (i = 0; i < n; i++) {
         if (!photos[i].window[g]) continue;
         e++;
-        sa += cells[i][g].artW * cells[i][g].artH;
+        sa += cells[i][g].artW * cells[i][g].artH * areaK[i];
         ws += prof[i][g];
       }
       elig.push(e);
@@ -2104,13 +2119,13 @@
     function canAdd(p, gg) {
       var c = cells[p][gg];
       return photos[p].window[gg] && per[p][gg] < perMax[gg] && counts[gg] < gradeCap[gg] &&
-             copies[p] < copyCap(p) && cellSum + c.w * c.h <= cap + 1e-9 && balOk(p);
+             copies[p] < copyCap(p) && cellSum + c.w * c.h * areaK[p] <= cap + 1e-9 && balOk(p);
     }
     // 균형 올리기용 — 등급 상한(gradeCap)은 안 본다. 예산(셀 · 사진 박스)과 사진당 같은 등급 상한은 지킨다.
     function canAddLoose(p, gg) {
       var c = cells[p][gg];
       return photos[p].window[gg] && per[p][gg] < perMax[gg] && copies[p] < copyCap(p) &&
-             cellSum + c.w * c.h <= cap + 1e-9 && artSum < artBudget;
+             cellSum + c.w * c.h * areaK[p] <= cap + 1e-9 && artSum < artBudget;
     }
     function add(p, gg) {
       var c = cells[p][gg];
@@ -2118,9 +2133,9 @@
       copies[p]++;
       per[p][gg]++;
       counts[gg]++;
-      artByGrade[gg] += c.artW * c.artH;
-      artSum += c.artW * c.artH;
-      cellSum += c.w * c.h;
+      artByGrade[gg] += c.artW * c.artH * areaK[p];
+      artSum += c.artW * c.artH * areaK[p];
+      cellSum += c.w * c.h * areaK[p];
     }
     // 적게 나온 사진 먼저. 동률이면 입력 순 — 단 메인은 이미 가장 큰 조각을 가졌으니 **맨 뒤** (큰 두 자리가 같은 사진이 되지 않게).
     function fewest(gg) {
@@ -2296,6 +2311,7 @@
 
   // 둘레 중 이웃·시트 가장자리에 gap 거리로 닿는 비율 (0~1). 클수록 빈틈에 꼭 맞게 들어간 자리다.
   // 시트 아래 가장자리는 절반만 센다 — 아래 한 줄로 쭉 늘어서는 배치를 막는다.
+  // 맞물림(윤곽 간격)으로 박스가 gap 보다 가깝거나 겹친 이웃도 닿은 것으로 센다 — 박스 배치에선 그런 자리가 없어 값이 같다.
   function _composedContact(x, y, w, h, placed, W, H, gap) {
     var tol = 0.35, len = 0, i, p, ov, g;
     if (x < tol) len += h;
@@ -2307,12 +2323,12 @@
       ov = Math.min(y + h, p.y + p.h) - Math.max(y, p.y);
       if (ov > 0) {
         g = Math.max(p.x - (x + w), x - (p.x + p.w));
-        if (g >= gap - EPS && g <= gap + tol) len += ov;
+        if (g <= gap + tol) len += ov;
       }
       ov = Math.min(x + w, p.x + p.w) - Math.max(x, p.x);
       if (ov > 0) {
         g = Math.max(p.y - (y + h), y - (p.y + p.h));
-        if (g >= gap - EPS && g <= gap + tol) len += ov;
+        if (g <= gap + tol) len += ov;
       }
     }
     return len / (2 * (w + h));
@@ -2345,6 +2361,271 @@
     if (item.kind === "photo") {
       ctx.copies[item.photo] = ctx.copies[item.photo] + 1;
       ctx.area[item.photo] = ctx.area[item.photo] + item.w * item.h;
+      // 맞물림 — 윤곽이 있는 사진은 띠 껍질을 단다 (칼선 박스 왼쪽 위 = 셀 + rim)
+      if (ctx.nestOn && ctx.photos[item.photo].outline) {
+        item.nest = _composedNestShape(ctx, item.photo, item.grade);
+        item.ax = item.x + ctx.rim;
+        item.ay = item.y + ctx.rim;
+      }
+    }
+  }
+
+  // ── 자동 배치 맞물림 (2026-12-04) — 띠 껍질 ────────────────────────
+  // 윤곽([[u, v], …] 칼선 박스 0~1) → 띠 껍질 { n, off, lo[], hi[] }. axis 0 = 가로 띠(띠마다 왼쪽·오른쪽 끝), 1 = 세로 띠(위·아래 끝).
+  // 띠 t = 칼선 박스 기준 [(off + t)·b, (off + t + 1)·b] (mm), lo·hi = 그 띠 안 윤곽의 양 끝. 빈 띠는 lo > hi.
+  // 선분을 띠 경계에서 잘라 넣는다 — 띠 안 윤곽을 늘 다 덮는다 (경계선 위 점은 양쪽 띠에 다 들어간다).
+  function _composedBands(outline, w, h, b, axis) {
+    var len = axis ? w : h, n = Math.max(1, Math.ceil(len / b - 1e-9)), lo = [], hi = [], m = outline.length;
+    var i, k, a0, a1, c0, c1, i0, i1, y0, y1, ca, cb, tmp;
+    for (i = 0; i < n; i++) { lo.push(Infinity); hi.push(-Infinity); }
+    for (k = 0; k < m; k++) {
+      if (axis) {
+        a0 = outline[k][0] * w; c0 = outline[k][1] * h;
+        a1 = outline[(k + 1) % m][0] * w; c1 = outline[(k + 1) % m][1] * h;
+      } else {
+        a0 = outline[k][1] * h; c0 = outline[k][0] * w;
+        a1 = outline[(k + 1) % m][1] * h; c1 = outline[(k + 1) % m][0] * w;
+      }
+      if (a0 > a1) { tmp = a0; a0 = a1; a1 = tmp; tmp = c0; c0 = c1; c1 = tmp; }
+      i0 = Math.floor(a0 / b);
+      i1 = Math.floor(a1 / b);
+      if (i0 < 0) i0 = 0;
+      if (i1 > n - 1) i1 = n - 1;
+      for (i = i0; i <= i1; i++) {
+        y0 = Math.max(a0, i * b);
+        y1 = Math.min(a1, (i + 1) * b);
+        if (a1 > a0) {
+          ca = c0 + (c1 - c0) * (y0 - a0) / (a1 - a0);
+          cb = c0 + (c1 - c0) * (y1 - a0) / (a1 - a0);
+        } else { ca = c0; cb = c1; }
+        if (ca < lo[i]) lo[i] = ca;
+        if (cb < lo[i]) lo[i] = cb;
+        if (ca > hi[i]) hi[i] = ca;
+        if (cb > hi[i]) hi[i] = cb;
+      }
+    }
+    return { n: n, off: 0, lo: lo, hi: hi };
+  }
+
+  // 띠 껍질에 칼선 박스 안 사각형(리본 흰 판)을 합친다. r = { x, y, w, h } (칼선 박스 기준 mm).
+  function _composedBandsAddRect(S, r, b, axis) {
+    var a0 = axis ? r.x : r.y, a1 = axis ? r.x + r.w : r.y + r.h, c0 = axis ? r.y : r.x, c1 = axis ? r.y + r.h : r.x + r.w, t;
+    for (t = 0; t < S.n; t++) {
+      if ((S.off + t + 1) * b < a0 || (S.off + t) * b > a1) continue;
+      if (c0 < S.lo[t]) S.lo[t] = c0;
+      if (c1 > S.hi[t]) S.hi[t] = c1;
+    }
+  }
+
+  // 띠 껍질을 d (mm) 만큼 부풀린다 — 띠 t 의 끝 = 세로 거리 dy < d 인 띠 j 의 끝 ± √(d² − dy²). dy = 두 띠 사이 가장 가까운 거리
+  // (붙은 띠는 0). 띠가 위아래로 ceil(d / b) 개씩 늘어난다.
+  function _composedBandsGrow(S, d, b) {
+    var k = d > 0 ? Math.ceil(d / b - 1e-9) : 0, n = S.n + 2 * k, lo = [], hi = [], t, j, src, gapN, dy, r, L, H, j0, j1;
+    for (t = 0; t < n; t++) {
+      L = Infinity;
+      H = -Infinity;
+      src = t - k;
+      j0 = Math.max(0, src - k);
+      j1 = Math.min(S.n - 1, src + k);
+      for (j = j0; j <= j1; j++) {
+        if (S.lo[j] > S.hi[j]) continue;
+        gapN = src > j ? src - j : j - src;
+        dy = gapN <= 1 ? 0 : (gapN - 1) * b;
+        if (dy >= d && gapN > 0) continue;
+        r = d > 0 ? Math.sqrt(d * d - dy * dy) : 0;
+        if (S.lo[j] - r < L) L = S.lo[j] - r;
+        if (S.hi[j] + r > H) H = S.hi[j] + r;
+      }
+      lo.push(L);
+      hi.push(H);
+    }
+    return { n: n, off: S.off - k, lo: lo, hi: hi };
+  }
+
+  // 띠 껍질 A (왼쪽 위 (ax, ay)) 와 B ((bx, by)) 가 겹치는가 — 둘 중 하나는 이미 간격만큼 부풀린 것. 같은 방향 띠끼리.
+  // (ax, ay) 는 띠 방향 기준: 가로 띠면 (x, y), 세로 띠면 (y, x) 를 넘긴다.
+  // B 띠 i 는 A 띠 번호로 u + i ~ u + i + 1 (열린 구간) — 겹치는 A 띠는 하나나 둘. 경계선 위 점은 양쪽 띠에 다 들어 있어 열린 구간으로 충분하다.
+  function _composedBandsHit(A, ax, ay, B, bx, by, b) {
+    var u = (by - ay) / b + B.off - A.off, i0 = Math.max(0, Math.floor(-1 - u)), i1 = Math.min(B.n - 1, Math.ceil(A.n - u));
+    var i, t, t0, t1, bl, bh;
+    for (i = i0; i <= i1; i++) {
+      bl = B.lo[i];
+      bh = B.hi[i];
+      if (bl > bh) continue;
+      t0 = Math.floor(u + i + 1e-9);
+      t1 = Math.ceil(u + i + 1 - 1e-9) - 1;
+      if (t0 < 0) t0 = 0;
+      if (t1 > A.n - 1) t1 = A.n - 1;
+      for (t = t0; t <= t1; t++) {
+        if (A.lo[t] > A.hi[t]) continue;
+        if (bx + bl < ax + A.hi[t] - 1e-6 && ax + A.lo[t] < bx + bh - 1e-6) return true;
+      }
+    }
+    return false;
+  }
+
+  // 띠 껍질 A 와 사각형 (rx, ry, rw, rh) 이 겹치는가 (가로 띠 기준 좌표).
+  function _composedBandsHitRect(A, ax, ay, rx, ry, rw, rh, b) {
+    var t0 = Math.floor((ry - ay) / b - A.off + 1e-9), t1 = Math.ceil((ry + rh - ay) / b - A.off - 1e-9) - 1, t;
+    if (t0 < 0) t0 = 0;
+    if (t1 > A.n - 1) t1 = A.n - 1;
+    for (t = t0; t <= t1; t++) {
+      if (A.lo[t] > A.hi[t]) continue;
+      if (rx < ax + A.hi[t] - 1e-6 && ax + A.lo[t] < rx + rw - 1e-6) return true;
+    }
+    return false;
+  }
+
+  // B 를 A 옆으로 붙일 때의 자리 (띠 방향 좌표) — dir > 0 = A 의 뒤쪽(오른쪽·아래)에 닿는 가장 작은 bx, dir < 0 = 앞쪽에 닿는 가장 큰 bx.
+  // A 와 띠가 겹치지 않으면 null (이 이웃과는 닿지 않는다).
+  function _composedBandsPush(A, ax, ay, B, by, b, dir) {
+    var u = (by - ay) / b + B.off - A.off, i0 = Math.max(0, Math.floor(-1 - u)), i1 = Math.min(B.n - 1, Math.ceil(A.n - u));
+    var best = null, i, t, t0, t1, v;
+    for (i = i0; i <= i1; i++) {
+      if (B.lo[i] > B.hi[i]) continue;
+      t0 = Math.floor(u + i + 1e-9);
+      t1 = Math.ceil(u + i + 1 - 1e-9) - 1;
+      if (t0 < 0) t0 = 0;
+      if (t1 > A.n - 1) t1 = A.n - 1;
+      for (t = t0; t <= t1; t++) {
+        if (A.lo[t] > A.hi[t]) continue;
+        if (dir > 0) {
+          v = ax + A.hi[t] - B.lo[i];
+          if (best === null || v > best) best = v;
+        } else {
+          v = ax + A.lo[t] - B.hi[i];
+          if (best === null || v < best) best = v;
+        }
+      }
+    }
+    return best;
+  }
+
+  // 사각형 하나를 띠 껍질로 (가로 띠면 axis 0) — 이름·데코·윤곽 없는 사진. 위치는 사각형 왼쪽 위.
+  function _composedRectBands(w, h, b, axis) {
+    var len = axis ? w : h, n = Math.max(1, Math.ceil(len / b - 1e-9)), lo = [], hi = [], i;
+    for (i = 0; i < n; i++) { lo.push(0); hi.push(axis ? h : w); }
+    return { n: n, off: 0, lo: lo, hi: hi, last: len };
+  }
+
+  // 사진 p 의 등급 g 띠 껍질 (캐시) — rows/cols = 윤곽(+ 어림 여유 pad), pp = 사진끼리 부풀림(간격 + 양쪽 흰 테두리 + 보드 여유),
+  // pb = 사진 ↔ 사각형 부풀림(간격 + 이 사진의 흰 테두리 + 보드 여유).
+  function _composedNestShape(ctx, p, g) {
+    var key = "p" + p + "g" + g, ph, cell, b = COMPOSED_NEST_BAND_MM, rows, cols, pad, rb, needPP, needPB;
+    if (ctx.nestCache[key]) return ctx.nestCache[key];
+    ph = ctx.photos[p];
+    cell = _composedCell(ph.aspect, COMPOSED_GRADES_IN[g], ctx.rim);
+    rows = _composedBands(ph.outline, cell.artW, cell.artH, b, 0);
+    cols = _composedBands(ph.outline, cell.artW, cell.artH, b, 1);
+    rb = ctx.ribbon ? _composedRibbonBox(ctx.ribbon, cell.artW, cell.artH, COMPOSED_GRADES_IN[g], COMPOSED_RIBBON_EDGE_MM) : null;
+    if (rb) {
+      _composedBandsAddRect(rows, rb.plate, b, 0);
+      _composedBandsAddRect(cols, rb.plate, b, 1);
+    }
+    pad = ph.nestPad > 0 ? ph.nestPad * Math.max(cell.artW, cell.artH) : 0;
+    if (pad > 0) { rows = _composedBandsGrow(rows, pad, b); cols = _composedBandsGrow(cols, pad, b); }
+    needPP = ctx.gap + 2 * ctx.rim + COMPOSED_OUTLINE_SAFETY_MM + pad;     // 상대 사진의 pad 는 그 사진 껍질에 이미 들어 있다
+    needPB = ctx.gap + ctx.rim + COMPOSED_OUTLINE_SAFETY_MM;
+    ctx.nestCache[key] = { rows: rows, cols: cols, artW: cell.artW, artH: cell.artH,
+                           rowsPP: _composedBandsGrow(rows, needPP - pad, b), colsPP: _composedBandsGrow(cols, needPP - pad, b),
+                           rowsPB: _composedBandsGrow(rows, needPB, b), colsPB: _composedBandsGrow(cols, needPB, b) };
+    return ctx.nestCache[key];
+  }
+
+  // 놓인 조각 p 가 윤곽 사진 Q (칼선 박스 왼쪽 위 (ax, ay)) 와 너무 가까운가.
+  function _composedNestHit(ctx, p, Q, ax, ay) {
+    var b = COMPOSED_NEST_BAND_MM;
+    if (p.nest) return _composedBandsHit(p.nest.rowsPP, p.ax, p.ay, Q.rows, ax, ay, b);
+    return _composedBandsHitRect(Q.rowsPB, ax, ay, p.x, p.y, p.w, p.h, b);
+  }
+
+  // 윤곽 사진 Q 를 셀 (x, y) 에 둘 수 있는가 — 셀은 시트 안, 놓인 조각과는 박스 간격이 남거나 윤곽 간격이 남아야.
+  function _composedNestFree(ctx, x, y, w, h, Q) {
+    if (x < -EPS || y < -EPS || x + w > ctx.W + EPS || y + h > ctx.H + EPS) return false;
+    var ax = x + ctx.rim, ay = y + ctx.rim, gap = ctx.gap, i, p;
+    for (i = 0; i < ctx.placed.length; i++) {
+      p = ctx.placed[i];
+      if (!(x < p.x + p.w + gap - EPS && p.x < x + w + gap - EPS && y < p.y + p.h + gap - EPS && p.y < y + h + gap - EPS)) continue;
+      if (_composedNestHit(ctx, p, Q, ax, ay)) return false;
+    }
+    return true;
+  }
+
+  // 윤곽 사진의 후보 자리 — 예전 후보(박스가 닿는 자리) + 맞물린 자리: 정해진 y 에서 이웃 윤곽에 가로로 닿는 x,
+  // 정해진 x 에서 세로로 닿는 y. 후보마다 visit(x, y) (셀 왼쪽 위, 시트 밖은 거른다). 맞물린 후보는 겹쳐도 그냥 본다 (거르는 값이 더 비쌌다).
+  function _composedNestCandidates(ctx, Q, w, h, xs, ys, spread, visit) {
+    var rim = ctx.rim, b = COMPOSED_NEST_BAND_MM, W = ctx.W, H = ctx.H, i, j, p, v, R, C, x, y;
+    for (i = 0; i < xs.length; i++) for (j = 0; j < ys.length; j++) visit(xs[i], ys[j]);
+    // 큰 조각(분산)은 서로 멀리 가는 자리라 맞물린 후보가 쓸모없다 — 예전 후보만 (판정은 윤곽으로)
+    if (spread) return;
+    for (i = 0; i < ctx.placed.length; i++) {
+      p = ctx.placed[i];
+      if (p.nest) { R = p.nest.rowsPP; C = p.nest.colsPP; }
+      else {
+        R = null;
+        C = null;
+        if (!p.rectRows) { p.rectRows = _composedRectBands(p.w, p.h, b, 0); p.rectCols = _composedRectBands(p.w, p.h, b, 1); }
+      }
+      for (j = 0; j < ys.length; j++) {
+        y = ys[j];
+        if (y + h <= p.y - ctx.gap || y >= p.y + p.h + ctx.gap) continue;
+        if (R) {
+          v = _composedBandsPush(R, p.ax, p.ay, Q.rows, y + rim, b, 1);
+          if (v !== null && v - rim + w <= W + EPS) visit(v - rim, y);
+          v = _composedBandsPush(R, p.ax, p.ay, Q.rows, y + rim, b, -1);
+          if (v !== null && v - rim >= -EPS) visit(v - rim, y);
+        } else {
+          v = _composedBandsPush(Q.rowsPB, 0, 0, p.rectRows, p.y - (y + rim), b, -1);
+          if (v !== null && p.x - v - rim + w <= W + EPS) visit(p.x - v - rim, y);
+          v = _composedBandsPush(Q.rowsPB, 0, 0, p.rectRows, p.y - (y + rim), b, 1);
+          if (v !== null && p.x - v - rim >= -EPS) visit(p.x - v - rim, y);
+        }
+      }
+      for (j = 0; j < xs.length; j++) {
+        x = xs[j];
+        if (x + w <= p.x - ctx.gap || x >= p.x + p.w + ctx.gap) continue;
+        if (C) {
+          v = _composedBandsPush(C, p.ay, p.ax, Q.cols, x + rim, b, 1);
+          if (v !== null && v - rim + h <= H + EPS) visit(x, v - rim);
+          v = _composedBandsPush(C, p.ay, p.ax, Q.cols, x + rim, b, -1);
+          if (v !== null && v - rim >= -EPS) visit(x, v - rim);
+        } else {
+          v = _composedBandsPush(Q.colsPB, 0, 0, p.rectCols, p.x - (x + rim), b, -1);
+          if (v !== null && p.y - v - rim + h <= H + EPS) visit(x, p.y - v - rim);
+          v = _composedBandsPush(Q.colsPB, 0, 0, p.rectCols, p.x - (x + rim), b, 1);
+          if (v !== null && p.y - v - rim >= -EPS) visit(x, p.y - v - rim);
+        }
+      }
+    }
+  }
+
+  // 엔진 사진에 맞물림 정보를 싣는다 — pair.outline (칼선 윤곽, 없거나 이상하면 박스 그대로) · pair.outlinePad (윤곽을 칼선 캐시가
+  // 아니라 실루엣으로 어림했을 때 더 둘 여유, 사진 긴 변 대비 — COMPOSED_EST_PAD_REL). 좌우 바꿈 판은 배치를 뒤집은 공간에서 잡으므로 윤곽도 뒤집어 쓴다
+  // (박스를 다시 뒤집으면 실제 윤곽이 그 자리에 맞는다). areaK = 장수 계획에서 칼선 박스 넓이를 줄여 세는 비율.
+  function _composedNestPhoto(ph, pair, flip) {
+    var ol = pair ? pair.outline : null, out = [], i, area = 0, ratio, aw, ah, per = 0, du, dv;
+    if (!ol || !(ol.length >= 3)) return;
+    for (i = 0; i < ol.length; i++) {
+      if (!ol[i] || !isFinite(ol[i][0]) || !isFinite(ol[i][1])) return;
+      out.push(flip ? [1 - ol[i][0], ol[i][1]] : [ol[i][0], ol[i][1]]);
+    }
+    for (i = 0; i < out.length; i++) area += out[i][0] * out[(i + 1) % out.length][1] - out[(i + 1) % out.length][0] * out[i][1];
+    ratio = Math.abs(area) / 2;
+    if (!(ratio > 0.05) || ratio > 1.01) return;
+    ph.outline = out;
+    ph.nestPad = (pair.outlinePad > 0 && pair.outlinePad < 0.2) ? pair.outlinePad : 0;
+    ph.areaK = 1 - COMPOSED_NEST_AREA_KEEP * (1 - Math.min(1, ratio));
+    // 여유(pad)를 두르면 차지하는 넓이가 는다 (둘레 × pad + π pad²) — 맞물림 이득(KEEP 만큼만 센다)과 달리 통째로 더한다.
+    // 실측 12-04 (Hayoung 16장 → 36판, 어림 윤곽): 안 세면 다시 짜기(runs) 40 · 794장, 반만 세면 36 · 800장, 통째로 세면 36 · 806장.
+    if (ph.nestPad > 0) {
+      aw = ph.aspect >= 1 ? 1 : ph.aspect;
+      ah = ph.aspect >= 1 ? 1 / ph.aspect : 1;
+      for (i = 0; i < out.length; i++) {
+        du = (out[(i + 1) % out.length][0] - out[i][0]) * aw;
+        dv = (out[(i + 1) % out.length][1] - out[i][1]) * ah;
+        per += Math.sqrt(du * du + dv * dv);
+      }
+      ph.areaK = Math.min(1, ph.areaK + (per * ph.nestPad + Math.PI * ph.nestPad * ph.nestPad) / (aw * ah));
     }
   }
 
@@ -2551,7 +2832,19 @@
     var step = slot.spread ? COMPOSED_STEP_MM : 0;
     var xs = _composedAxis(w, ctx.W, ctx.placed, ctx.gap, true, step);
     var ys = _composedAxis(h, ctx.H, ctx.placed, ctx.gap, false, step);
-    var best = null, i, j, x, y, sc;
+    var best = null, i, j, x, y, sc, Q;
+    // 맞물림 — 윤곽 사진은 맞물린 자리까지 후보로 보고 윤곽 간격으로 판정한다.
+    if (ctx.nestOn && ctx.photos[slot.photo].outline) {
+      Q = _composedNestShape(ctx, slot.photo, slot.grade);
+      _composedNestCandidates(ctx, Q, w, h, xs, ys, slot.spread, function (cx, cy) {
+        ctx.ops++;
+        if (!_composedNestFree(ctx, cx, cy, w, h, Q)) return;
+        if (slot.minSame > 0 && _composedNearestSame(ctx, slot.photo, cx + w / 2, cy + h / 2) < slot.minSame) return;
+        var v = _composedScoreSpot(ctx, slot, cx, cy, w, h);
+        if (!best || v < best.sc - 1e-9) best = { x: cx, y: cy, sc: v };
+      });
+      return best;
+    }
     for (i = 0; i < xs.length; i++) {
       x = xs[i];
       for (j = 0; j < ys.length; j++) {
@@ -2711,10 +3004,13 @@
                 decoSizes: input.decoSizes || COMPOSED_DECO_SIZES_MM,
                 placed: [], copies: [], area: [], repel: [], missing: [], skipped: [], ops: 0,
                 sameScale: _composedSameScale(input.photos.length),
-                style: spec.style, pull: COMPOSED_STYLES[si].pull, seed: spec.seed, nameBottom: 0 };
+                style: spec.style, pull: COMPOSED_STYLES[si].pull, seed: spec.seed, nameBottom: 0,
+                nestOn: false, nestCache: {}, ribbon: input.ribbon || "" };
     ctx.dupMin = COMPOSED_DUP_MIN_MM * ctx.sameScale;
     var i, nm, nx, usable, slots, s, ph, cell, spot, cx4, cy4;
     for (i = 0; i < ctx.photos.length; i++) { ctx.copies.push(0); ctx.area.push(0); }
+    // 맞물림 — 윤곽이 실려 온 사진이 하나라도 있으면 (격자는 줄을 맞추므로 박스 그대로)
+    if (spec.style !== "grid") for (i = 0; i < ctx.photos.length; i++) if (ctx.photos[i].outline) ctx.nestOn = true;
     if (input.name) {
       nx = 0;
       if (spec.namePos === "center") nx = (ctx.W - input.name.w) / 2;
@@ -3134,7 +3430,7 @@
 
   // 엔진과 별개로 결과를 다시 검사한다 (치수·시트 밖·간격·등급 구성·누락 보고).
   function _composedValidate(res, pairsArg, binW, binH, gap) {
-    var eps = 0.001 * MM_TO_PT, boxes = [], i, j, a, ba, bb, sepX, sepY, want, got, g, ok;
+    var eps = 0.001 * MM_TO_PT, boxes = [], i, j, a, ba, bb, sepX, sepY, want, got, g, ok, sh;
     for (i = 0; i < res.placed.length; i++) {
       a = res.placed[i];
       if (!isFinite(a.x) || !isFinite(a.y) || !(a.w > 0) || !(a.h > 0)) return "비정상 박스: " + a.payload.base;
@@ -3155,6 +3451,11 @@
       // 긴 변 = 등급 인치 (짧은 변 하한에 걸린 경우만 예외 — 그때는 더 커진다).
       if (Math.max(a.artW, a.artH) < a.inch * 25.4 * MM_TO_PT - eps) return "긴 변이 등급보다 작음: " + a.payload.base + " " + a.inch;
       boxes.push({ x: a.x, y: a.y, w: a.w, h: a.h, name: a.payload.base + " " + a.inch + "\"" });
+      // 맞물림 판은 윤곽으로 간격을 잰다 (윤곽 ↔ 윤곽 = 간격 + 양쪽 흰 테두리 · 윤곽 ↔ 박스 = 간격 + 그 사진의 흰 테두리)
+      if (res.nested) {
+        sh = _composedManualShapes(res, a);
+        if (sh) { boxes[boxes.length - 1].shapes = sh.shapes; boxes[boxes.length - 1].rim = sh.rim + sh.pad; }
+      }
     }
     for (i = 0; i < res.decos.length; i++) {
       a = res.decos[i];
@@ -3177,7 +3478,8 @@
         bb = boxes[j];
         sepX = ba.x + ba.w + gap <= bb.x + eps || bb.x + bb.w + gap <= ba.x + eps;
         sepY = ba.y + ba.h + gap <= bb.y + eps || bb.y + bb.h + gap <= ba.y + eps;
-        if (!sepX && !sepY) return "박스 간격 " + (gap / MM_TO_PT) + "mm 미만: " + ba.name + " / " + bb.name;
+        if (!sepX && !sepY && (ba.shapes || bb.shapes) && !_composedManualClose(ba, bb, gap, 0)) continue;
+        if (!sepX && !sepY) return ((ba.shapes || bb.shapes) ? "칼선 간격 " : "박스 간격 ") + (gap / MM_TO_PT) + "mm 미만: " + ba.name + " / " + bb.name;
       }
     }
     // 계획 장수 = 실제 배치 + 누락. 조용히 빠지는 슬롯이 없어야 한다.
@@ -3212,6 +3514,9 @@
     var start = new Date().getTime(), i, photos = [], aspect, rng, cap, balance = false, kind;
     // 장수 맞추기 — 사진에 실려 온다 (배치 변형·후보도 같은 사진 목록을 쓰므로 한 곳에서 켜진다). 격자는 장수 계획을 안 써서 해당 없음.
     for (i = 0; i < pairsArg.length; i++) if (pairsArg[i].balance === true) balance = true;
+    // 리본 — 주문 보드는 사진에 싣는다 (배치 변형·후보가 같은 사진 목록을 쓰므로). 맞물림 판에서만 쓰인다 (흰 판까지 띄운다).
+    var ribbonKey = "";
+    for (i = 0; i < pairsArg.length; i++) if (!ribbonKey && _composedRibbon(pairsArg[i].ribbon)) ribbonKey = pairsArg[i].ribbon;
     if (layout.style === "grid") balance = false;
     for (i = 0; i < pairsArg.length; i++) {
       aspect = pairsArg[i].cutAspect > 0 ? pairsArg[i].cutAspect : pairsArg[i].aspect;
@@ -3230,6 +3535,7 @@
       photos.push({ index: i, letter: "ABCDEF".charAt(i), aspect: aspect,
                     type: kind, range: rng, maxCopies: cap,
                     window: rng ? _composedRangeWindow(rng) : (balance ? _composedBalanceWindow(kind) : _composedTypeWindow(kind)) });
+      _composedNestPhoto(photos[i], pairsArg[i], layout.mirror && layout.style !== "grid");
     }
     var hero = null, name2 = null;
     if (extras.hero && extras.hero.w > 0 && extras.hero.h > 0) hero = { w: extras.hero.w / MM_TO_PT, h: extras.hero.h / MM_TO_PT };
@@ -3252,6 +3558,7 @@
     var input = { W: binW / MM_TO_PT, H: binH / MM_TO_PT, gap: gap / MM_TO_PT, rim: rimMm, photos: photos,
                   mainIndex: mainIndex, name: hero, name2: name2, decoWant: decoWant, layout: layout, bubble: bubble,
                   balance: balance,
+                  ribbon: _composedRibbon(extras.ribbon) ? extras.ribbon : ribbonKey,   // 맞물림: 리본 흰 판도 칼선이다 (보드는 사진에 싣는다)
                   decoSizes: _composedDecoSizes(nameStyle, decoPad / MM_TO_PT) };   // decoPad 는 pt — 박스 계산은 mm
     // 계획한 조각이 다 안 들어가면(빠진 슬롯) 먼저 ④에서 마지막에 넣은 조각을 1~2장 빼고 다시 돌린다 —
     // 곧장 분산을 줄이면 작은 얼굴들이 한곳에 뭉쳤다(EVS-1007 실측 21mm). 그래도 안 되면 분산을 줄인다.
@@ -3331,6 +3638,8 @@
                 name2Spec: (name2 && extras.name2.spec) ? extras.name2.spec : null,
                 name2Missing: !!(name2 && !name2Box),
                 mainIndex: mainIndex, method: "composed", balance: balance, ms: new Date().getTime() - start };
+    // 맞물림 판 — 검증이 윤곽(+ 리본 흰 판)으로 간격을 잰다 (_composedManualShapes 가 읽는다).
+    if (st.nestOn) { res.nested = true; res.ribbon = input.ribbon; }
     var error = _composedValidate(res, pairsArg, binW, binH, gap);
     if (error) throw new Error("Composed 배치 검증 실패: " + error);
     res.sig = _composedLayoutSig(res);
@@ -3480,6 +3789,98 @@
     return out.length >= 3 ? out : null;
   }
 
+  // 실루엣 마스크 → 어림 윤곽 (주문 보드 — 칼선 캐시가 아직 없는 사진). data[i·stride + offset] > COMPOSED_EST_ALPHA 인 픽셀 중
+  // 가장 큰 덩어리(4방향 연결 — Illustrator 가 가장 큰 칼선 조각을 쓰는 것과 같은 뜻)의 바깥 둘레를 픽셀 모서리로 따라간다.
+  // 픽셀 모서리라 실제 경계보다 반 픽셀쯤 바깥이다 (보수적). 반환 { outline: [[u, v], …] (그 덩어리 박스 0~1), relL, relT, relW, relH } | null.
+  // 알파 > 24 = Illustrator 트레이스(흰 바탕 합성 · 문턱 230)가 검게 보는 픽셀과 같다.
+  function _composedMaskOutline(data, w, h, stride, offset) {
+    var n = w * h, lab, best = -1, bestN = 0, i, k, x, y, cur, cnt, stack, q, x0, y0, x1, y1;
+    if (!(w > 0) || !(h > 0)) return null;
+    lab = (typeof Int32Array !== "undefined") ? new Int32Array(n) : [];
+    for (i = 0; i < n; i++) lab[i] = data[i * stride + offset] > COMPOSED_EST_ALPHA ? 0 : -1;
+    for (i = 0; i < n; i++) {
+      if (lab[i] !== 0) continue;
+      cur = i + 1;
+      cnt = 0;
+      stack = [i];
+      lab[i] = cur;
+      while (stack.length) {
+        q = stack.pop();
+        cnt++;
+        x = q % w;
+        y = (q - x) / w;
+        if (x > 0 && lab[q - 1] === 0) { lab[q - 1] = cur; stack.push(q - 1); }
+        if (x < w - 1 && lab[q + 1] === 0) { lab[q + 1] = cur; stack.push(q + 1); }
+        if (y > 0 && lab[q - w] === 0) { lab[q - w] = cur; stack.push(q - w); }
+        if (y < h - 1 && lab[q + w] === 0) { lab[q + w] = cur; stack.push(q + w); }
+      }
+      if (cnt > bestN) { bestN = cnt; best = cur; }
+    }
+    if (best < 0) return null;
+    // 둘레 = 덩어리 픽셀의 바깥 변 (안쪽이 오른쪽에 오게 — 화면 좌표, 시계 방향). 모서리 번호 = cy·(w+1) + cx, 방향 0 +x · 1 +y · 2 −x · 3 −y.
+    var W1 = w + 1, outA = {}, outB = {}, used = {}, dx = [1, 0, -1, 0], dy = [0, 1, 0, -1];
+    function inside(px, py) { return px >= 0 && py >= 0 && px < w && py < h && lab[py * w + px] === best; }
+    function addEdge(cx, cy, d) {
+      var key = cy * W1 + cx;
+      if (outA[key] === undefined) outA[key] = d; else outB[key] = d;
+    }
+    x0 = w; y0 = h; x1 = -1; y1 = -1;
+    for (y = 0; y < h; y++) {
+      for (x = 0; x < w; x++) {
+        if (lab[y * w + x] !== best) continue;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+        if (!inside(x, y - 1)) addEdge(x, y, 0);
+        if (!inside(x + 1, y)) addEdge(x + 1, y, 1);
+        if (!inside(x, y + 1)) addEdge(x + 1, y + 1, 2);
+        if (!inside(x - 1, y)) addEdge(x, y + 1, 3);
+      }
+    }
+    // 고리를 다 따라가 넓이가 가장 큰 것(바깥 둘레)만. 모서리에서 갈 길이 둘이면 오른쪽 → 곧장 → 왼쪽 순 (대각선으로 닿은 픽셀을 가른다).
+    var bestLoop = null, bestArea = 0, key, sx, sy, sd, cx, cy, d, loop, area, nd, t, cand, guard;
+    for (key in outA) {
+      if (!outA.hasOwnProperty(key)) continue;
+      for (t = 0; t < 2; t++) {
+        sd = t === 0 ? outA[key] : outB[key];
+        if (sd === undefined || used[key + "_" + sd]) continue;
+        sx = key % W1;
+        sy = (key - sx) / W1;
+        cx = sx; cy = sy; d = sd; loop = []; area = 0;
+        for (guard = 0; guard < 4 * n + 8; guard++) {
+          used[(cy * W1 + cx) + "_" + d] = true;
+          loop.push([cx, cy, d]);
+          area += cx * (cy + dy[d]) - (cx + dx[d]) * cy;
+          cx += dx[d];
+          cy += dy[d];
+          k = cy * W1 + cx;
+          nd = -1;
+          cand = [(d + 1) % 4, d, (d + 3) % 4];
+          for (i = 0; i < 3 && nd < 0; i++) {
+            if ((outA[k] === cand[i] || outB[k] === cand[i]) && !used[k + "_" + cand[i]]) nd = cand[i];
+          }
+          if (nd < 0) break;
+          d = nd;
+        }
+        if (Math.abs(area) > bestArea) { bestArea = Math.abs(area); bestLoop = loop; }
+      }
+    }
+    if (!bestLoop || bestLoop.length < 4) return null;
+    // 방향이 바뀌는 모서리만 남기고 덩어리 박스로 정규화 → 단순화
+    var bw = x1 + 1 - x0, bh = y1 + 1 - y0, pts = [], m = bestLoop.length, start = 0, p;
+    for (i = 0; i < m; i++) {
+      p = bestLoop[i];
+      if (p[2] !== bestLoop[(i + m - 1) % m][2]) pts.push([(p[0] - x0) / bw, (p[1] - y0) / bh]);
+    }
+    for (i = 1; i < pts.length; i++) if (pts[i][0] < pts[start][0]) start = i;
+    q = [];
+    for (i = 0; i < pts.length; i++) q.push(pts[(start + i) % pts.length]);
+    q = _composedSimplifyRing(q, Math.max(COMPOSED_EST_TOL_PX / Math.max(bw, bh), COMPOSED_OUTLINE_TOL));
+    if (q.length < 3) return null;
+    return { outline: q, relL: x0 / w, relT: y0 / h, relW: bw / w, relH: bh / h };
+  }
+
   // 간격을 잴 도형 { pts: [[x, y], …], x0, y0, x1, y1 } — 윤곽([[u, v], …])을 박스 (x, y, w, h) 에 얹은 것.
   function _composedShapeAt(outline, x, y, w, h) {
     var pts = [], i, px, py, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -3561,7 +3962,7 @@
   // 받은 판의 사진 조각 → 간격을 잴 도형들 { shapes, rim } — 칼선 윤곽(+ 리본 판). 윤곽이 없는 사진이면 null (박스로 본다).
   // 칼선 박스 = 셀에서 흰 테두리(rim)를 뺀 안쪽 (_placeComposedSticker 와 같다). 리본을 두르는 스티커는 칼선이 윤곽 ∪ 흰 판이다.
   function _composedManualShapes(res, a) {
-    var ol = (a && a.payload) ? a.payload.outline : null, rim = (res.rimPt > 0) ? res.rimPt : 0, shapes, aw, ah, rb;
+    var ol = (a && a.payload) ? a.payload.outline : null, rim = (res.rimPt > 0) ? res.rimPt : 0, shapes, aw, ah, rb, pad;
     if (!ol || !(ol.length >= 3)) return null;
     aw = a.w - 2 * rim;
     ah = a.h - 2 * rim;
@@ -3569,7 +3970,9 @@
     shapes = [_composedShapeAt(ol, a.x + rim, a.y + rim, aw, ah)];
     rb = res.ribbon ? _composedRibbonBox(res.ribbon, aw, ah, a.inch, COMPOSED_RIBBON_EDGE_MM * MM_TO_PT) : null;
     if (rb) shapes.push(_composedRectShape(a.x + rim + rb.plate.x, a.y + rim + rb.plate.y, rb.plate.w, rb.plate.h));
-    return { shapes: shapes, rim: rim };
+    // 실루엣으로 어림한 윤곽(칼선 캐시 없는 사진)은 실제 칼선이 조금 더 나올 수 있어 그만큼 더 띄운다 (COMPOSED_EST_PAD_REL).
+    pad = (a.payload.outlinePad > 0 && a.payload.outlinePad < 0.2) ? a.payload.outlinePad * Math.max(aw, ah) : 0;
+    return { shapes: shapes, rim: rim, pad: pad };
   }
 
   // 박스 두 개(_composedManualBoxes)가 너무 가까운가. 박스끼리 간격이 남으면 통과. 모자라면 윤곽이 있는 쪽은 윤곽으로 다시 잰다:
@@ -3747,7 +4150,7 @@
       a = res.placed[i];
       sh = _composedManualShapes(res, a);
       boxes.push({ kind: "photo", index: i, x: a.x, y: a.y, w: a.w, h: a.h, name: a.payload.base + " " + a.inch + "\"",
-                   shapes: sh ? sh.shapes : null, rim: sh ? sh.rim : 0 });
+                   shapes: sh ? sh.shapes : null, rim: sh ? sh.rim + sh.pad : 0 });
     }
     for (i = 0; i < res.decos.length; i++) {
       a = res.decos[i];
@@ -3791,7 +4194,7 @@
       if (!isFinite(a.x) || !isFinite(a.y) || !(a.w > 0) || !(a.h > 0)) return "비정상 박스: " + a.payload.base;
       if (a.x < -eps || a.y < -eps || a.x + a.w > binW + eps || a.y + a.h > binH + eps) return "박스가 시트 영역을 벗어남: " + a.payload.base + " " + a.inch + "\"";
       sh = _composedManualShapes(res, a);
-      boxes.push({ x: a.x, y: a.y, w: a.w, h: a.h, name: a.payload.base + " " + a.inch + "\"", shapes: sh ? sh.shapes : null, rim: sh ? sh.rim : 0 });
+      boxes.push({ x: a.x, y: a.y, w: a.w, h: a.h, name: a.payload.base + " " + a.inch + "\"", shapes: sh ? sh.shapes : null, rim: sh ? sh.rim + sh.pad : 0 });
     }
     for (i = 0; i < res.decos.length; i++) {
       a = res.decos[i];

@@ -671,7 +671,7 @@ function preparePair(raw, keep) {
   const prev = keep && keep.get(raw.base);
   return {
     base: raw.base, label: raw.label, nn: shortName(raw.label), v: raw.v,
-    canvasAspect, cutInfo, cutState, outline, est: prev ? prev.est : null,
+    canvasAspect, cutInfo, cutState, outline, est: prev ? prev.est : null, estOutline: prev ? prev.estOutline : null,
     nameType: nt, guess,
     userType: prev ? prev.userType : (nt ? "" : (guess ? guess.key : "")),
     selected: prev ? prev.selected : false,
@@ -723,17 +723,29 @@ function cutAspectOf(p) {
 const thumbUrl = p => url("/api/composed/thumb", { folder: S.folder, base: p.base, v: p.v });
 
 // 칼선 캐시를 못 쓰는 사진 — 실루엣(_sil.png)의 불투명 영역으로 칼선 박스를 어림한다.
+// 맞물림 (12-04): 윤곽도 같이 어림한다 (가장 큰 덩어리의 둘레 — Illustrator 가 가장 큰 칼선 조각을 쓰는 것과 같다).
+// 원본 해상도로 딴다 — 480px 로 줄이면 머리카락 가닥이 끊겨 실제 칼선과 긴 변의 4% 까지 달랐다 (원본은 1.3% 이하).
+const EST_MAX_PX = 2400;
 async function estimateFromSil(p) {
   const img = new Image();
   img.src = url("/api/composed/sil", { folder: S.folder, base: p.base, v: p.v });
   try { await img.decode(); } catch (e) { return; }
-  const k = Math.min(1, 480 / Math.max(img.naturalWidth, img.naturalHeight));
+  const k = Math.min(1, (typeof E._composedMaskOutline === "function" ? EST_MAX_PX : 480) / Math.max(img.naturalWidth, img.naturalHeight));
   const w = Math.max(1, Math.round(img.naturalWidth * k)), h = Math.max(1, Math.round(img.naturalHeight * k));
   const c = document.createElement("canvas");
   c.width = w; c.height = h;
   const g = c.getContext("2d");
   g.drawImage(img, 0, 0, w, h);
   const d = g.getImageData(0, 0, w, h).data;
+  let est = null;
+  if (typeof E._composedMaskOutline === "function") {
+    try { est = E._composedMaskOutline(d, w, h, 4, 3); } catch (e) { est = null; }
+  }
+  if (est) {
+    p.est = { relL: est.relL, relT: est.relT, relW: est.relW, relH: est.relH };
+    p.estOutline = est.outline;
+    return;
+  }
   let x0 = w, y0 = h, x1 = -1, y1 = -1;
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
@@ -973,6 +985,16 @@ function compute() {
                                 sizeRange: engRange(p),
                                 maxCopies: cappedCount(p) ? p.maxCopies : 0 }));
     if (balanceOn()) eng.forEach(q => { q.balance = true; });
+    // 맞물림 (12-04 사용자 "응, 시작") — 칼선 윤곽(캐시) 또는 실루엣으로 어림한 윤곽을 엔진 사진에 싣는다. 엔진이 자동 배치도 윤곽끼리
+    // 간격으로 맞물리게 놓는다. 윤곽은 열거되지 않게 (판 지문·후보 키가 JSON 이라서) — 대신 어떤 윤곽인지(nest)를 키에 남긴다.
+    eng.forEach((q, i) => {
+      const p = sel[i], ol = p.outline || p.estOutline || null;
+      Object.defineProperty(q, "outline", { value: ol, enumerable: false });
+      Object.defineProperty(q, "outlinePad", { value: ol && !p.outline ? E.COMPOSED_EST_PAD_REL : 0, enumerable: false });
+      if (ol) q.nest = (p.outline ? "cut" : "est") + ol.length;
+    });
+    // 리본을 두르면 1.5″ 이상 스티커의 칼선 = 윤곽 + 흰 판 — 자동 배치도 그 모양으로 띄운다.
+    if (ribbonOn()) eng.forEach(q => { q.ribbon = ribbonOn(); });
     const bin = E._composedPreviewBin();          // Illustrator 도 같은 식 — 같은 판·같은 지문
     const binW = bin.w, binH = bin.h;
     const gapPt = E.GAP_DEFAULT_MM * M;

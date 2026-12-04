@@ -71,6 +71,9 @@ x-amz-expiration: expiry-date="...", rule-id="ExpireAllObjectsAfterNinetyDays"
 - **손 편집**: 시트에서 스티커·데코·이름을 끌어 옮기고, 골라서 `작게`·`크게`·`빼기`·사진/데코 넣기·바꾸기. 간격은 사각형이 아니라
   **칼선 윤곽**(`.evcut`)으로 잰다 — 빈 모서리는 겹쳐도 된다. 간격(1.5mm + 양쪽 흰 테두리)이 모자라거나 시트 밖이면 **빨간 칼선 윤곽**
   (그림 없는 이모지 데코·글자 타일 이름은 빨간 사각형, 12-04) + 만들기가 막힌다. 고친 판은 주문마다 저장된다.
+- **자동 배치 맞물림** (2026-12-04): 엔진도 칼선 윤곽끼리 간격으로 놓는다 — 박스가 겹쳐도 칼선 간격이 남으면 그 자리를 쓴다
+  (실제 칼선 200판 시뮬 +18%, 장수 차 그대로). 격자·윤곽 없는 사진·대화창 실행은 예전 박스 배치. 칼선 캐시가 없는 사진은
+  실루엣 윤곽(원본 해상도 · 여유 긴 변의 1.5%)으로 맞물린다. 상세 = `docs/master_board_requirements.md` §8 '자동 배치 맞물림'.
 - **만들기 = 보이는 자리 그대로**: 요청에 시트마다 자리(`manual`)와 그 판의 배치 지문이 실린다. range.jsx 는 다시 배치하지 않고
   `_composedManualRes` 로 받은 자리를 다시 검사(사다리 인치 · 시트 안 · 간격 · 데코 · 이름 크기)한 뒤 그린다. `manual` 이 없는 요청(대화창 실행)은 예전처럼 엔진이 배치한다.
 
@@ -110,7 +113,7 @@ x-amz-expiration: expiry-date="...", rule-id="ExpireAllObjectsAfterNinetyDays"
   (`/composed/engine.js` 가 .jsx 에서 함수·상수를 자동으로 뽑는다 — 엔진 사본이 없다). 이름 글자·데코는 라이브러리 그림
   (`templates/art_preview`, `/api/composed/art`)을 엔진이 정한 자리(`_artLetterBoxes`)에 놓는다 — 그림이 없으면 색 타일·이모지.
   버블 이름의 칼선(분홍)은 SVG 필터로 흉내 낸다 (여백 0 이라 글자 윤곽에 붙어 보인다).
-  칼선 캐시(`.evcut`)가 없거나 오래된 사진은 실루엣으로 크기를 어림하고(주황 윤곽) 알린다 — Illustrator 가 칼선을 새로 따면
+  칼선 캐시(`.evcut`)가 없거나 오래된 사진은 실루엣으로 크기·윤곽을 어림하고(주황 윤곽) 알린다 — Illustrator 가 칼선을 새로 따면
   스티커 수가 조금 다를 수 있다.
 - **Illustrator 에서 만들기**: 고른 값을 `$.global.__EVERSTORY_LAUNCH__ = {inputFolder, composed:{…}}` 로 넘기면 range.jsx 가
   **대화창 없이** 만든다 (시트별 `layouts` · 사진별 `sizeRanges` · `nameStyle` 포함). 완료 창에 "주문 보드 미리보기와 같음 (시트 나눔·스티커 수·자리)"
