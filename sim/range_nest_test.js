@@ -186,6 +186,40 @@ console.log('══ 실루엣 어림 윤곽 (칼선 캐시 없는 새 주문) �
   chk('여유 값 = 긴 변의 1.5% (원본 해상도 실측 최대 차이 1.3% 위)', P.COMPOSED_EST_PAD_REL === 0.015);
 }
 
+// ── 출력 검사 (_composedAuditOutput) — 칼선 박스 사이가 간격 + 양쪽 테두리(3.5mm)보다 좁은 쌍은 실제 경로로 다시 잰다 ──
+// 12-04 Illustrator 실측에서 찾은 빈틈: 예전엔 박스 사이 1.5mm 미만만 다시 재서, 1.5~3.5mm 로 맞물린 쌍은 실제 경로를 안 봤다.
+{
+  const S = 20 * M, ctx = { bL: 0, padXPt: 0, bT: 0, padYPt: 0, binW: 200 * M, binH: 200 * M };
+  // 칼선 경로 (Illustrator PathItem 흉내) — 점들을 mm 로 받아 pt 로, y 는 위로
+  const pathItem = pts => ({ typename: 'PathItem', closed: true, pathPoints: pts.map(([x, y]) => {
+    const a = [x * M, -y * M]; return { anchor: a, leftDirection: a, rightDirection: a };
+  }) });
+  // 사각 칸(x, y = mm, 크기 S) 안에 칼선: 'box' = 칸 전체 · 'tri' = 왼쪽 위 → 오른쪽 위 → 왼쪽 아래 (오른쪽 아래가 빈다)
+  const rec = (x, y, kind, photo) => {
+    const s = S / M, pts = kind === 'box' ? [[x, y], [x + s, y], [x + s, y + s], [x, y + s]] : [[x, y], [x + s, y], [x, y + s]];
+    const gb = [x * M, -y * M, (x + s) * M, -(y + s) * M];
+    return { x: x * M - RIM, y: RIM - y * M, w: S + 2 * RIM, h: S + 2 * RIM, emb: { geometricBounds: gb, hidden: false },
+      cut: Object.assign(pathItem(pts), { geometricBounds: gb, hidden: false }), placement: { payload: { base: 'p' + photo + '_' + x + '_' + y }, photo } };
+  };
+  const audit = (recs, manual) => {
+    const plan = { manual, counts: [recs.filter(r => r.placement.photo === 0).length, recs.filter(r => r.placement.photo === 1).length], placed: recs };
+    const errors = P._composedAuditOutput(recs, plan, ctx, G, RIM);
+    return { errors, nested: plan.nested };
+  };
+  // 박스 사이 2.5mm — 칼선이 칸을 꽉 채운 사각이면 실제 간격도 2.5mm (3.5mm 모자람) → 걸려야 한다
+  const near = audit([rec(10, 10, 'box', 0), rec(32.5, 10, 'box', 1)], true);
+  chk('출력 검사: 박스 사이 2.5mm · 실제 칼선도 2.5mm → 걸린다 (예전엔 통과)', near.errors.some(e => /실제 칼선 간격이 3\.50mm 미만/.test(e.error)), near.errors.map(e => e.error).join(' / '));
+  // 박스 사이 2.5mm 지만 왼쪽은 삼각(오른쪽 아래 빔), 오른쪽은 아래로 10mm 내려 맞물림 — 실제 칼선은 3.5mm 이상 → 통과 · 맞물린 쌍 1
+  const nest = audit([rec(10, 10, 'tri', 0), rec(32.5, 20, 'box', 1)], true);
+  chk('출력 검사: 박스 사이 2.5mm 로 맞물려도 실제 칼선 3.5mm 이상이면 통과 · 맞물린 쌍으로 센다', nest.errors.length === 0 && nest.nested === 1, nest.errors.map(e => e.error).join(' / '));
+  // 박스 사이 3.5mm (평범한 이웃) — 다시 재지 않는다 · 맞물린 쌍 0
+  const plain = audit([rec(10, 10, 'box', 0), rec(33.5, 10, 'box', 1)], true);
+  chk('출력 검사: 박스 사이 3.5mm 이웃은 그대로 통과 · 맞물린 쌍 0', plain.errors.length === 0 && plain.nested === 0);
+  // 엔진 판(받은 판 아님)은 예전 그대로 — 박스 사이 1.5mm 이상이면 통과, 미만이면 걸린다
+  chk('출력 검사: 엔진 판은 예전 기준(박스 사이 1.5mm) 그대로', audit([rec(10, 10, 'box', 0), rec(32.5, 10, 'box', 1)], false).errors.length === 0 &&
+      audit([rec(10, 10, 'box', 0), rec(31, 10, 'box', 1)], false).errors.some(e => /실제 칼선 간격이 1\.50mm 미만/.test(e.error)));
+}
+
 fs.rmSync(dir, { recursive: true, force: true });
 assert(before.equals(fs.readFileSync(SOURCE)), '소스가 바뀌었다');
 console.log(`\n${checks} 검사 통과 ✅  (소스 무변경 확인)`);

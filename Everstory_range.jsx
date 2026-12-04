@@ -4754,10 +4754,12 @@
           var other = cuts[j];
           var separation = Math.max(cut.x - other.x - other.w, other.x - cut.x - cut.w,
                                     cut.y - other.y - other.h, other.y - cut.y - cut.h);
-          if (separation < gap - gapEps) {
+          // 받은 판(손 편집·맞물림)은 칼선 박스 사이가 간격 + 양쪽 흰 테두리보다 좁으면 전부 실제 경로로 다시 잰다
+          // (2026-12-04 — 예전엔 간격(1.5mm) 미만만 재서 1.5~3.5mm 로 맞물린 쌍은 만들기 전 검사만 거쳤다). 엔진 판은 예전 그대로.
+          if (separation < (plan.manual ? gap + 2 * inset : gap) - gapEps) {
             // 받은 판(손 편집)은 칼선 박스가 겹쳐도 된다 — 실제 경로끼리 간격 + 양쪽 흰 테두리가 남는지 본다 (엔진 판은 예전 그대로).
             if (!(plan.manual && _composedCutsApart(r.cut, other.item, gap + 2 * inset - COMPOSED_OUTLINE_AUDIT_TOL_MM * MM_TO_PT))) {
-              throw new Error("실제 칼선 간격이 " + (gap / MM_TO_PT).toFixed(2) + "mm 미만입니다 (" + other.base + ")");
+              throw new Error("실제 칼선 간격이 " + ((plan.manual ? gap + 2 * inset : gap) / MM_TO_PT).toFixed(2) + "mm 미만입니다 (" + other.base + ")");
             }
             nested++;
           }
@@ -4778,7 +4780,7 @@
         errors.push({ base: "사진 " + (i + 1), error: "실제 수량 " + perPhoto[i] + "개가 계획 " + plan.counts[i] + "개와 다릅니다" });
       }
     }
-    plan.nested = nested;      // 칼선 박스가 겹친 채 윤곽 간격으로 통과한 쌍 (완료 창에 적는다)
+    plan.nested = nested;      // 칼선 박스 사이가 간격 + 양쪽 테두리보다 좁은 채 실제 경로 간격으로 통과한 쌍 (완료 창에 적는다)
     return errors;
   }
 
@@ -5327,7 +5329,7 @@
         "    사진별:\n      " + parts.join("\n      ") + "\n";
       if (pr.manual && pr.approx > 0) msg += "    칼선 크기를 어림한 스티커 " + pr.approx + "장 — 받은 칸 안에 맞춤 (차이 " + COMPOSED_MANUAL_SIZE_TOL_MM + "mm 이하)\n";
       if (pr.manual && pr.nested > 0) {
-        msg += "    칼선 박스가 겹친 채 맞물린 쌍 " + pr.nested + "개 — 실제 칼선끼리 간격 " + GAP_DEFAULT_MM + "mm + 양쪽 흰 테두리 확인\n";
+        msg += "    칼선 박스 사이 " + (GAP_DEFAULT_MM + 2 * rim) + "mm 안으로 맞물린 쌍 " + pr.nested + "개 — 실제 칼선끼리 간격 " + GAP_DEFAULT_MM + "mm + 양쪽 흰 테두리 확인\n";
       }
       if (pr.manual && pr.resized.length > 0) {
         msg += "    ⚠ 실제 칼선 크기가 미리보기와 달라 실제 크기로 그린 스티커 (가운데는 그대로): " + pr.resized.join(", ") + "\n";
