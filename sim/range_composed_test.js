@@ -187,7 +187,8 @@ console.log('\n══ 파일명 표시 → 종류 (표시가 없는 사진만 �
   chk('표시 표의 모든 값이 종류 표에 있다', Object.keys(P.COMPOSED_NAME_TYPES).every(k => P._composedTypeIndex(P.COMPOSED_NAME_TYPES[k]) >= 0));
   const html = fs.readFileSync(path.join(ROOT, 'plugins/everstory_save/index.html'), 'utf8');
   const tiers = [...html.matchAll(/data-tier="(\w+)"/g)].map(m => m[1]).filter(t => t !== 'AUTO');
-  chk('저장 플러그인 버튼이 붙이는 표시를 전부 읽는다', tiers.length >= 9 && tiers.every(t => P._composedNameType('p_01_' + t) !== null), tiers.join(' '));
+  // 사이즈 버튼(XS~XXL)은 2026-12-04 패널에서 뺐다 — 남은 종류 버튼 3개(BIG·MED·SML). 옛 6티어 표시를 읽는 것은 위 '파일명 끝 표시 읽기'가 본다.
+  chk('저장 플러그인 버튼이 붙이는 표시를 전부 읽는다', tiers.length >= 3 && tiers.every(t => P._composedNameType('p_01_' + t) !== null), tiers.join(' '));
 
   // 종류 추정 — 표시가 이긴다 (운영자가 예전에 확정한 종류보다도). 표시 없는 사진은 확정값 > 자동 판별.
   const noCache = { absoluteURI: 'no-cache' };   // 슬래시가 없으면 칼선 캐시를 안 찾는다
