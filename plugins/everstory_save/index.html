@@ -8,17 +8,9 @@
   <!-- 2026-11-21 사용자 "창보다 내용이 너무 길어서 스크롤 없이 보기 힘들다" — 버튼을 한 줄에 여러 개씩 놓고
        안내문은 맨 아래 '도움말' 로 접었다 (기본 접힘). 320px 폭 패널에서 스크롤 없이 다 보이는 게 기준.
        2026-12-04 사용자 "포토샵에서 저장할 때 사이즈를 결정할 수 있게 되어 있는데 … 사실 필요가 없어" — 사이즈 6개 줄(XS~XXL)을 뺐다.
-       크기는 주문 보드가 정한다. 남은 BIG·MED·SML 은 크기가 아니라 사진 종류(전신·상반신·얼굴). -->
-  <sp-button class="tier-btn" data-tier="AUTO" variant="cta">자동 — 파일명에서</sp-button>
-
-  <div class="group">
-    <div class="group-label">사진 종류 — 크기는 주문 보드에서</div>
-    <div class="row">
-      <div class="btn tier-btn" data-tier="BIG" title="전신 (반려동물 전신 포함)"><span class="b-main">BIG</span><span class="b-sub">전신</span></div>
-      <div class="btn tier-btn" data-tier="MED" title="상반신"><span class="b-main">MED</span><span class="b-sub">상반신</span></div>
-      <div class="btn tier-btn last" data-tier="SML" title="얼굴 (반려동물 얼굴 포함) — 0.75″ 까지 작아질 수 있는 건 얼굴뿐"><span class="b-main">SML</span><span class="b-sub">얼굴</span></div>
-    </div>
-  </div>
+       크기는 주문 보드가 정한다. 같은 날 사용자 "사이즈는 보드에서 조정하는 방향으로 가보자. 그럼 종류 버튼이 필요없지 않을까"
+       — 종류 버튼(BIG·MED·SML)도 뺐다. 저장 버튼 하나: 원본 파일명에 표시가 있으면 잇고, 없으면 표시 없이. -->
+  <sp-button class="tier-btn" data-tier="AUTO" variant="cta">누끼 저장</sp-button>
 
   <sp-button id="combine-btn" variant="secondary">일러스트 합치기</sp-button>
 
@@ -28,14 +20,14 @@
   <div id="help" class="hint help-closed">
     <b>누끼 저장</b> — PSD 컨벤션:<br>
     · 맨 위 = 실루엣 · 그 아래 모든 레이어 = 누끼 (+보정 레이어 OK)<br>
-    · <b>자동</b> = 주문 인테이크가 붙인 파일명(01_BIG_…)에서 버킷을 읽음<br>
-    · 버킷이 없으면 사진 종류로 고름 (BIG 전신 · MED 상반신 · SML 얼굴) — 크기는 주문 보드가 정함 (0.75″ 는 얼굴만)<br>
+    · <b>누끼 저장</b> = 02_cutout 에 _clean.psd + _sil.png. 원본 파일명에 표시(01_BIG_… · 01_XS_…)가 있으면 그대로 이어 붙임<br>
+    · 종류·크기는 주문 보드에서 정함 — 표시 없는 사진은 미분류(1″ 부터), 0.75″ 로 쓸 얼굴은 보드에서 '얼굴'로<br>
     <br>
     <b>일러스트 합치기</b> — 02_cutout 의 얼굴 누끼(_clean.psd)를 연 채로:<br>
     · 일러스트 파일을 고르면 (여러 장 가능 — 몸 + 모자) 전부 한 문서에 나란히 Place Embedded<br>
     · 레이어 = 모자 → face → 나머지 일러스트 (이름 = 파일 이름)<br>
     · 같은 주문 01_original 에 NN_illust_faceNN.psd 로 저장 = 새 원본<br>
-    · 위치 다듬기 → 맨 위 실루엣 → ⌘S → 종류 버튼
+    · 위치 다듬기 → 맨 위 실루엣 → ⌘S → 누끼 저장
   </div>
 </body>
 </html>

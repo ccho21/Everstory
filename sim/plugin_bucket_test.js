@@ -11,9 +11,11 @@ function grab(re, label) {
   return m[0];
 }
 const bucketSrc = grab(/const BUCKET_RE = [\s\S]*?\n}\n/, "parseBucketFromName");
+const baseSrc = grab(/function cutoutBaseName\([\s\S]*?\n}\n/, "cutoutBaseName");
 const reSrc = grab(/  const re = new RegExp\(\n[\s\S]*?"i"\);/, "nextSequenceNumber regex");
 
 eval(bucketSrc);
+eval(baseSrc);
 function escapeRegex(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
 // eval 안의 `const re` 는 블록 스코프라 바깥에 안 잡힌다 — 선언만 떼고 식은 그대로 쓴다.
 const reExpr = reSrc.replace(/^\s*const re = /, "");
@@ -45,6 +47,12 @@ t("06_L_a.jpg",                    parseBucketFromName("06_L_a.jpg"), "L");
 t("07_FAM_a.jpg",                  parseBucketFromName("07_FAM_a.jpg"), "FAM");
 t("08_ZZ_a.jpg (무효)",             parseBucketFromName("08_ZZ_a.jpg"), "null");
 t("09_IMG_x.jpg (Mixed=토큰없음)",  parseBucketFromName("09_IMG_x.jpg"), "null");
+
+console.log("\n── cutoutBaseName (2026-12-04 — 종류 버튼 없음: 표시가 있으면 잇고 없으면 안 붙인다) ──");
+t("표시 있음 BIG",                  cutoutBaseName("누리_05", "BIG"), "누리_05_BIG");
+t("표시 있음 XS (SKU 티어)",         cutoutBaseName("누리_06", "XS"), "누리_06_XS");
+t("표시 없음 → 번호에서 끝",         cutoutBaseName("누리_07", ""), "누리_07");
+t("표시 없는 이름도 번호 세기에 잡힘", (m=>m?m[1]:"null")((cutoutBaseName("누리_07", "") + "_clean.psd").match(seqRegex("누리"))), "07");
 
 console.log("\n── nextSequenceNumber 정규식 ──");
 const re = seqRegex("누리");

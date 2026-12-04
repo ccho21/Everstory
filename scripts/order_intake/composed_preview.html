@@ -84,7 +84,6 @@
   .ph .kind, .ph .where { font-size:11px; color:var(--mut); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .ph .where b { color:var(--fg); font-weight:600; }
   .ph select { width:100%; margin-top:3px; font-size:11.5px; padding:2px 3px; }
-  .ph select.need { border-color:var(--warn); color:var(--warn); }
   .ph .flag { font-size:10.5px; color:var(--warn); }
   .ph .flag.err { color:var(--err); }
   /* 주문 칸 · 여러 장 주문 (마스터 보드 R6, 2026-12-03) */
@@ -408,7 +407,7 @@
       <div class="plist" id="plist"></div>
       <button type="button" id="restRow" hidden></button>
       <p class="hint" id="photoHint">클릭 = 넣기·빼기 · ★ = 메인 (첫 시트에서 가장 크게). 크기 범위는 파일명 표시가 정해요 (설정의 <b>최대 크기</b>까지 — 기본 1.5″) —
-        BIG 전신 1.25–2.5″ · MED 상반신 1–2″ · SML 얼굴 0.75–1.5″ (0.75″ 는 얼굴만 — 그 밖은 1″ 부터). 표시 없는 사진은 종류를 고르세요.
+        BIG 전신 1.25–2.5″ · MED 상반신 1–2″ · SML 얼굴 0.75–1.5″ (0.75″ 는 얼굴만 — 그 밖은 1″ 부터). 표시 없는 사진은 미분류(1″ 부터) — 얼굴은 종류를 '얼굴'로.
         <span id="sizeHint" hidden>카드의 <b>최소~최대</b>를 바꾸면 그 사진만 그 범위로 만들어요 (↺ = 되돌리기).</span></p>
     </div>
   </aside>
@@ -710,12 +709,10 @@ const cappedSize = p => !customSize(p) && String(autoRange(p)) !== String(baseRa
 // 엔진에 넘기는 사진별 범위 — 직접 고른 범위 · 최대 크기에 잘린 범위 · 없으면 null (종류 범위 그대로).
 function engRange(p) { return customSize(p) ? rangeOf(p) : (cappedSize(p) ? autoRange(p) : null); }
 const rangeOf = p => customSize(p) ? floorRange([p.sizeMin, p.sizeMax], p) : autoRange(p);
-// 사진 칸의 종류 줄 (파일명이 종류를 정한 사진) — 장수 맞추기를 켜면 넓힌 범위로 (모양은 엔진 _composedTypeLabel 그대로).
+// 종류 이름 + 보드가 실제로 쓰는 범위 (장수 맞추기 · 최대 크기 · 1″ 바닥 — autoRange 와 같은 값). 모양은 엔진 _composedTypeLabel 그대로.
 function kindLabel(key) {
-  const t = E.COMPOSED_SHOT_TYPES[E._composedTypeIndex(key)];
-  if (!t) return E._composedTypeLabel(key);
-  const r = capRange((balanceOn() && E._composedBalanceRange(key)) || [t.minIn, t.maxIn]);
-  return (r[0] === t.minIn && r[1] === t.maxIn) ? E._composedTypeLabel(key) : `${t.label} ${r[0] === r[1] ? r[0] : r[0] + "~" + r[1]}"`;
+  const t = E.COMPOSED_SHOT_TYPES[E._composedTypeIndex(key)], r = autoRange({ userType: key });
+  return `${t ? t.label : "미분류"} ${r[0] === r[1] ? r[0] : r[0] + "~" + r[1]}"`;
 }
 const relOf = p => p.cutInfo || p.est || { relL: 0, relT: 0, relW: 1, relH: 1 };
 function cutAspectOf(p) {
@@ -854,12 +851,14 @@ async function loadFolder(name, fresh) {
 }
 
 // ── 목록 ──────────────────────────────────────────────────────
+// 파일명 표시가 없는 사진의 종류 칸. 고르지 않으면 미분류(1″ 부터 · 최대 크기까지)로 만든다 — 2026-12-04 사용자 "사이즈는 보드에서
+// 조정하는 방향으로 가보자. 그럼 종류 버튼이 필요없지 않을까" (포토샵 종류 버튼을 뺐다). 0.75″ 로 쓸 얼굴은 여기서 '얼굴'로.
 function typeOptions(p) {
-  const opts = ['<option value="">종류 고르기…</option>'];
+  const none = !p.userType || p.userType === E.COMPOSED_TYPE_NONE;
+  const opts = [`<option value="${E.COMPOSED_TYPE_NONE}" ${none ? "selected" : ""}>${esc(kindLabel(E.COMPOSED_TYPE_NONE))} (기본)</option>`];
   for (const t of E.COMPOSED_SHOT_TYPES) {
-    opts.push(`<option value="${t.key}" ${p.userType === t.key ? "selected" : ""}>${esc(E._composedTypeLabel(t.key))}</option>`);
+    opts.push(`<option value="${t.key}" ${p.userType === t.key ? "selected" : ""}>${esc(kindLabel(t.key))}</option>`);
   }
-  opts.push(`<option value="${E.COMPOSED_TYPE_NONE}" ${p.userType === E.COMPOSED_TYPE_NONE ? "selected" : ""}>미분류 — 종류 범위 없음 (1″ 부터)</option>`);
   return opts.join("");
 }
 
@@ -879,9 +878,9 @@ function buildList() {
   $("#plist").innerHTML = S.pairs.map((p, i) => {
     const tok = p.nameType ? p.nameType.token : "";
     const badge = tok ? `<span class="badge ${OLD_TOKENS[tok] ? "old" : tok}" title="${OLD_TOKENS[tok] ? "옛 표시" : "파일명 표시"}">${tok}</span>`
-                      : `<span class="badge" title="파일명에 크기 표시가 없어요">표시 없음</span>`;
+                      : `<span class="badge" title="파일명에 종류 표시가 없어요 — 미분류(1″ 부터)로 만들어요. 0.75″ 로 쓸 얼굴이면 종류를 '얼굴'로">표시 없음</span>`;
     const kind = p.nameType ? `<div class="kind">${esc(E._composedTypeLabel(p.nameType.key))}</div>`
-                            : `<select data-i="${i}" title="이 사진의 종류 = 크기 범위">${typeOptions(p)}</select>`;
+                            : `<select data-i="${i}" title="이 사진의 종류 = 크기 범위 (고르지 않으면 미분류 — 1″ 부터)">${typeOptions(p)}</select>`;
     const size = hasSizes() ? `<div class="size" title="크기 범위 (긴 변 인치) — 바꾸면 이 사진만 이 범위로 만든다">` +
       `<select data-min="${i}" aria-label="최소 크기 (인치)">${sizeOptions()}</select><span>~</span>` +
       `<select data-max="${i}" aria-label="최대 크기 (인치)">${sizeOptions()}</select><span>″</span>` +
@@ -920,7 +919,8 @@ function updateList() {
     const kd = el.querySelector(".kind");
     if (kd && p.nameType) kd.textContent = kindLabel(p.nameType.key);
     const dd = el.querySelector("select[data-i]");
-    if (dd) dd.classList.toggle("need", p.selected && !p.userType && !customSize(p));
+    // 고르지 않아도 된다 (미분류 = 기본, 12-04) — 경고색 없이, 범위 글자만 지금 설정(최대 크기 · 장수 맞추기)에 맞춘다.
+    if (dd) { const html = typeOptions(p); if (dd.dataset.html !== html) { dd.innerHTML = html; dd.dataset.html = html; } }
     const sz = el.querySelector(".size");
     if (sz) {
       const [lo, hi] = rangeOf(p);
@@ -1003,9 +1003,10 @@ function compute() {
   if (!sel.length) blockers.push("사진을 한 장 이상 고르세요.");
   if (!f.name) blockers.push("고객 이름을 적어 주세요.");
   if (f.date && !/^\d{4}-\d{2}-\d{2}$/.test(f.date)) blockers.push("날짜는 2026-09-16 같은 모양으로 적어 주세요.");
-  const noType = sel.filter(p => !p.nameType && !p.userType && !customSize(p));
-  if (noType.length) blockers.push("종류를 고르세요 (파일명 표시 없음" + (hasSizes() ? " — 크기를 직접 정해도 돼요" : "") + "): " +
-    noType.map(p => p.nn).join(", "));
+  // 종류 표시 없는 사진은 막지 않는다 (2026-12-04 — 포토샵 종류 버튼을 뺐다): 미분류 = 1″ 부터 최대 크기까지.
+  const noType = sel.filter(p => !p.nameType && (!p.userType || p.userType === E.COMPOSED_TYPE_NONE) && !customSize(p));
+  if (noType.length) notes.push(["info", `종류 표시 없는 사진 ${noType.length}장(${noType.map(p => p.nn).join(", ")}) — 미분류(${kindLabel(E.COMPOSED_TYPE_NONE).replace("미분류 ", "")})로 넣었어요. ` +
+    "0.75″ 로 작게 쓸 얼굴은 사진 칸에서 종류를 '얼굴'로 바꾸세요."]);
   const badCut = sel.filter(p => p.cutState === "bad");
   if (badCut.length) blockers.push("칼선 크기가 이상한 사진(사진에 비해 너무 작거나 값이 깨짐): " + badCut.map(p => p.nn).join(", ") +
     " — 실루엣(_sil.png)이 검게 제대로 칠해졌는지 확인하고, 이상 없으면 02_cutout/_cutcache 의 해당 .evcut 을 지우고" +

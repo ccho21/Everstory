@@ -965,6 +965,40 @@ async function main() {
     read('S.busy = false');
   }
 
+  // 종류 표시 없는 사진 (2026-12-04 사용자 "사이즈는 보드에서 조정하는 방향으로 가보자. 그럼 종류 버튼이 필요없지 않을까" — 포토샵 종류 버튼을 뺐다).
+  // 고르지 않아도 막지 않는다 = 미분류(1″ 부터 · 최대 크기까지). 0.75″ 로 쓸 얼굴만 종류를 '얼굴'로.
+  {
+    const ALL = ['layouts', 'sizes', 'nameStyles', 'counts', 'smallName', 'ribbon', 'manual', 'units'];
+    const shapes = [[40, 90, ''], [50, 55, ''], [50, 50, '_SML']];
+    const fixtureN = () => ({features: ALL, today: '2026-12-04', sheets: 0, board: {},
+      prefill: {nameText: 'NOTYPE TEST', stickerName: 'MIA', orderNumber: 'NT'},
+      pairs: shapes.map((q, i) => ({base: 'NT_' + (i + 1) + q[2], label: 'NT_' + (i + 1) + q[2], canvas: [q[0], q[1]], v: 'test',
+        cut: {bad: false, srcOk: true, sig: engine._traceSignature(), rel: [0, 0, 1, 1]}}))});
+    const rng = i => read('rangeOf(S.pairs[' + i + '])').join('~');
+    saved.clear();
+    read('MAXIN.def = 2.5; S.balance = false; S.choice = []; S.edits = {}; S.undo = {}');
+    payload = fixtureN();
+    await read('loadFolder("NT ORDER", true)');
+    read('S.choice[0] = {style: "center", kind: "base", seed: 0}; compute()');
+    check('표시 없음: 고르지 않아도 막지 않는다 · 참고에 알린다',
+      read('S.pairs[0].userType') === '' && !read('S.blockers').some(b => b.includes('종류')) && element('#wbMake').disabled === false &&
+      element('#wbChecks').innerHTML.includes('종류 표시 없는 사진 2장'));
+    check('표시 없음: 미분류 = 1″ 부터 · 종류 칸은 미분류(기본)가 골라져 있다',
+      rng(0) === '1~2.5' && rng(1) === '1~2.5' && rng(2) === '0.75~1.5' &&
+      /<option value="none" selected>미분류 1~2\.5&quot; \(기본\)<\/option>/.test(read('typeOptions(S.pairs[0])')) &&
+      !read('typeOptions(S.pairs[0])').includes('종류 고르기'));
+    read('S.busy = false');
+    await read('make()');
+    check('표시 없음: 만들기 요청에 미분류로 보낸다 (Illustrator 가 판별·확인 창을 띄우지 않는다)',
+      submitted.shotTypes['NT_1'] === 'none' && submitted.shotTypes['NT_2'] === 'none' && !('NT_3_SML' in submitted.shotTypes));
+    read('S.busy = false; S.pairs[1].userType = "face"; compute()');
+    check('표시 없음: 종류를 얼굴로 바꾸면 0.75″ 부터 · 참고는 한 장',
+      rng(1) === '0.75~1.5' && element('#wbChecks').innerHTML.includes('종류 표시 없는 사진 1장'));
+    read('S.edits = {}; S.undo = {}; S.choice = []; compute()');
+    saved.clear();
+    read('S.busy = false');
+  }
+
   const boardSource = fs.readFileSync(path.join(__dirname, 'webui.py'), 'utf8');
   const boardScript = boardSource.match(/<script>([\s\S]*?)<\/script>/)[1];
   const boardRows = {innerHTML: ''};

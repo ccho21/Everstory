@@ -20,6 +20,12 @@ function parseBucketFromName(fileName) {
   return m ? m[1].toUpperCase() : null;
 }
 
+// 누끼 파일 이름 앞부분 — 원본에 표시가 있으면 붙이고, 없으면 표시 없이 (2026-12-04 사용자 "사이즈는 보드에서 조정하는 방향으로
+// 가보자. 그럼 종류 버튼이 필요없지 않을까" — 종류·크기는 주문 보드가 정한다. 표시 없는 사진은 보드에서 미분류(1″ 부터)).
+function cutoutBaseName(prefix, token) {
+  return token ? `${prefix}_${token}` : prefix;
+}
+
 entrypoints.setup({
   panels: {
     save: {
@@ -30,8 +36,8 @@ entrypoints.setup({
   }
 });
 
-// 종류 버튼(BIG·MED·SML)은 한 줄에 여러 개 놓으려고 div 로 만들었다 (2026-11-21) — div 는 disabled 가 안 먹으므로
-// 작업 중에는 isBusy 로 클릭을 막고 body.busy 로 흐리게 한다. sp-button(자동·합치기)은 disabled 도 같이 건다.
+// 누끼 저장 버튼은 하나 (2026-12-04 — 사이즈·종류 버튼을 뺐다). 작업 중에는 isBusy 로 클릭을 막고 body.busy 로 흐리게 한다.
+// sp-button 은 disabled 도 같이 건다.
 let isBusy = false;
 const tierButtons = document.querySelectorAll(".tier-btn");
 tierButtons.forEach((btn) => {
@@ -60,7 +66,7 @@ helpToggle.addEventListener("click", () => {
 });
 
 async function runNukki(requestedTier) {
-  setStatus(`${requestedTier === "AUTO" ? "자동 감지" : requestedTier} 처리 중...`, "info");
+  setStatus("누끼 저장 중...", "info");
   setBusy(true);
 
   try {
@@ -81,22 +87,15 @@ async function runNukki(requestedTier) {
       return;
     }
 
-    // AUTO = 파일명의 버킷을 그대로 쓴다. 못 읽으면 추측하지 않고 멈춘다.
-    let tier = requestedTier;
+    // 원본 파일명에 표시(인테이크가 붙인 01_BIG_… · 01_XS_…)가 있으면 그대로 잇고, 없으면 표시 없이 저장한다.
+    // 추측하지 않는다 — 종류·크기는 주문 보드에서 정한다 (표시 없는 사진 = 미분류, 얼굴은 보드에서 '얼굴'로).
+    let tier = requestedTier === "AUTO" ? "" : requestedTier;
     let autoNote = "";
-    if (tier === "AUTO") {
+    if (requestedTier === "AUTO") {
       const sep = docPath.includes("\\") ? "\\" : "/";
-      const baseName = docPath.substring(docPath.lastIndexOf(sep) + 1);
-      const detected = parseBucketFromName(baseName);
-      if (!detected) {
-        setStatus(
-          `파일명에서 버킷을 못 읽었습니다.\n${baseName}\n\n` +
-          `주문 인테이크로 받은 파일은 01_BIG_… 처럼 시작합니다.\n` +
-          `그 외 사진은 아래 종류 버튼(BIG 전신 · MED 상반신 · SML 얼굴)을 누르세요.`, "err");
-        return;
-      }
-      tier = detected;
-      autoNote = ` (파일명에서 자동 감지)`;
+      const fileName = docPath.substring(docPath.lastIndexOf(sep) + 1);
+      tier = parseBucketFromName(fileName) || "";
+      autoNote = tier ? " (원본 파일명의 표시)" : "종류 표시 없음 — 종류·크기는 주문 보드에서";
     }
 
     const parsed = parsePath(docPath);
@@ -118,10 +117,10 @@ async function runNukki(requestedTier) {
     if (isProjectRouted && parsed.grandparentName) {
       const folderName = parsed.grandparentName;
       const nextIdx = await nextSequenceNumber(outEntry, folderName);
-      baseName = `${folderName}_${pad2(nextIdx)}_${tier}`;
+      baseName = cutoutBaseName(`${folderName}_${pad2(nextIdx)}`, tier);
     } else {
       const raw = origDoc.name.replace(/\.[^.]+$/, "");
-      baseName = `${raw}_${tier}`;
+      baseName = cutoutBaseName(raw, tier);
     }
 
     // 3) 파일 entry 미리 생성. 새 번호라 overwrite 는 의미 없지만 안전상 유지.
@@ -166,7 +165,7 @@ async function runNukki(requestedTier) {
 // 02_cutout 의 얼굴 누끼(_clean.psd)를 연 채로 누른다. 일러스트 파일을 고르면 새 문서에
 // 둘을 Place Embedded 로 나란히 놓고 (일러스트 왼쪽 · 얼굴 오른쪽, 일러스트 높이를 얼굴에
 // 맞춤) 같은 주문의 01_original 에 PSD 로 저장한다. 이 파일이 그 주문의 새 원본이 된다 —
-// 위치를 다듬고 맨 위에 실루엣을 그린 뒤 ⌘S → 버킷 버튼 (Phase A 그대로).
+// 위치를 다듬고 맨 위에 실루엣을 그린 뒤 ⌘S → 누끼 저장 (Phase A 그대로).
 //
 // 2026-11-21 사용자 "파일들을 한곳에 넣어주는 것 · 이미지 사이즈에 맞게 충분한 아트보드 · 각각 파일들 레이어 이름
 // 정해주는 것까지만" — 일러스트를 **여러 장** 고를 수 있다 (몸 + 모자 …). 전부 한 문서에 한 줄로 나란히 놓고
@@ -177,7 +176,7 @@ async function runNukki(requestedTier) {
 //
 // 파일명 `{NN}_illust_face{얼굴NN}.psd` 에 버킷을 붙이지 않는다. 얼굴 누끼의 버킷(SML 등)은
 // 얼굴 한 장의 종류라 일러스트와 합친 그림의 크기를 말해 주지 않는다 — 추측하지 않고
-// 누끼 저장 때 사진 종류 버튼을 누르게 한다 (`자동` 은 버킷이 없으면 멈춘다).
+// 표시 없이 저장된다 — 종류·크기는 주문 보드에서 정한다 (2026-12-04 종류 버튼을 뺐다).
 //
 // 얼굴 자리표 (2026-11-21): 일러스트 옆에 같은 이름 .json 이 있으면 (예: assets/xmas_holiday/santa_body.json)
 // 나란히 놓지 않고 얼굴을 일러스트 위 그 자리에 올린다 — 얼굴 레이어가 위, 둘 다 스마트 오브젝트라 그 뒤에
@@ -319,7 +318,7 @@ async function runCombine() {
     setStatus(`완료 — 01_original/${outName}\n` +
       `레이어 (위→아래): ${stackNames(illustFiles.map((f) => f.name)).join(" · ")}\n` +
       (anchor ? `얼굴을 일러스트 자리표대로 올렸어요 (${illustFiles[0].name.replace(/\.[^.]+$/, ".json")})\n` : "") +
-      `다음: 위치 다듬기 → 맨 위에 실루엣 레이어 → ⌘S → 버킷 버튼 (BIG/MED/SML)\n` +
+      `다음: 위치 다듬기 → 맨 위에 실루엣 레이어 → ⌘S → 누끼 저장\n` +
       `캔버스 빈 자리는 누끼 저장 때 잘려 나갑니다.\n` +
       `${outFile.nativePath}`, "ok");
 
