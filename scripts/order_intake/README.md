@@ -40,6 +40,7 @@ x-amz-expiration: expiry-date="...", rule-id="ExpireAllObjectsAfterNinetyDays"
   모드가 기본 선택된 채 뜬다 — 인쇄 후 Summa OPOS 컷). **라벨 칸 순서 = 표에 보이는 순서.**
   시작 칸은 실물 시트를 보고 손 입력 — 파일로 추적하지 않는다
 - **폴더 열기** = 체크한 주문 폴더를 Finder 로
+- **사진 인화** = 사각 사진을 Letter·A4 에 크기를 정해 놓는 화면으로 간다 — 아래 [사진 인화](#사진-인화-letter--a4) 참고
 - **행별 작업 버튼** — 보드가 다음 단계 앱을 대상까지 챙겨서 열어준다. 작업 자체는 앱 안에서 수동:
   - `누끼` = 그 주문의 **누끼 안 된 원본만** Photoshop 으로 연다 (페어 있는 사진은 건너뜀.
     순번 `NN` 을 못 읽는 옛 파일명은 판정 불가라 전부 연다 — 빠뜨리는 쪽보다 낫다)
@@ -130,6 +131,35 @@ x-amz-expiration: expiry-date="...", rule-id="ExpireAllObjectsAfterNinetyDays"
 - 앱 창은 진행 중인 화면 이동이 새 이동에 취소되면(-999) 보드 전체를 "연결하지 못했습니다" 화면으로 바꾼다
   (복구 = 앱 다시 켜기). 그래서 `구성`·`← 주문 보드` 는 여러 번 눌러도 한 번만 이동한다 (`leaving` 가드).
 - 파일: `composed_preview.py`(백엔드) · `composed_preview.html`(화면) · `webui.py`(경로 연결).
+
+### 사진 인화 (Letter · A4)
+
+툴바 `사진 인화` (2026-12-04). 누끼 없는 **사각 사진**을 사진마다 크기를 정해 Letter(215.9 × 279.4) · A4(210 × 297)에
+놓고, Illustrator 가 그 자리 그대로 `.ai` + `.pdf` 를 만든다. **인쇄는 PDF 에서** (사용자 "일러스트에서 배치, pdf 로 export
+하고 출력은 pdf 에서"). 주문과 묶이지 않는다 — 주문 폴더에 아무것도 쓰지 않는다.
+
+- **사진 넣기** = `사진 찾기`(서버가 `osascript choose file` 로 Finder 창을 띄운다 — 앱 창은 파일 고르기 창을 못 띄워서) 또는
+  Finder 에서 화면으로 **끌어다 놓기**(바이트를 받아 `photoprint/<날짜>/photos/` 에 사본 — 같은 이름·같은 내용이면 하나로).
+  JPG · PNG · TIFF · PSD 는 그대로, **HEIC 는 JPG 사본**으로 바꿔 쓴다(Illustrator 가 HEIC 를 놓다가 멈춘다).
+- **크기** = 줄마다 `Everstory_photoprint.jsx` 의 `PHOTO_PRESETS` 그대로(증명사진 3 × 4cm … 4 × 6″(기본) · 5 × 7″ · 직접 입력).
+  같은 사진을 다른 크기로 = `다른 크기`. 줄 크기를 바꾸면 그 줄 칸이 다 바뀐다.
+- **놓기** = 넣으면 지금 장의 빈 자리에 사진 방향대로(가로 사진 → 눕힌 칸) 한 장, 자리가 없으면 돌려서, 그래도 없으면 새 장.
+  `자동 배치` = .jsx 엔진(`_packAll` + `_pageOffset`)을 브라우저에서 그대로 돌린 결과(장수 · 빈 곳 채우기 반영).
+- **끌기** = 칸을 마우스로 옮긴다. 이웃 칸 + 간격 · 여백 선에 붙는다(Alt 누르면 안 붙음). 왼쪽 줄 썸네일을 용지로 끌어도 놓인다.
+  칸을 누르면 `90° 돌리기 · 한 장 더 · 다른 장으로 · 빼기`. 키보드 ⌫ · R · D · 화살표(0.5mm, ⇧ 5mm) · ⌘Z.
+- **검사** = 겹침 · 용지 밖 · 사진 파일 없음 → 빨간 표시 + `Illustrator 에서 만들기` 막음. 여백 안쪽 · 200 ppi 미만 · 재단기로
+  끝까지 못 자르는 배치는 알림만.
+- **설정** = 용지 · 방향 · 여백(5) · 간격(3) · 꽉 채우기/전체 보이기 · 블리드(1 — 칸 사이가 좁으면 보드가 간격의 절반까지 줄인다) ·
+  자르기 표시(재단 표시 · CutContour 칼선 · 없음) · 빈 곳 채우기. 화면 상태는 브라우저 저장소(`everstory.photoprint.v1`)에 남아
+  보드를 다시 열어도 이어진다.
+- **만들기** = `$.global.__EVERSTORY_LAUNCH__ = {photoprint: 1, …, rows, pages, out}` → `Everstory_photoprint.jsx` 가 대화창 없이
+  받은 자리 그대로 그린다(배치 계산·가운데 옮기기 안 함) → `photoprint/<날짜>/PHOTOPRINT_HHMMSS.ai` 저장(칼선 켬, 사진은 링크) →
+  칼선(KissCut) 끄고 같은 이름 `.pdf`([Illustrator Default]) → **자기가 만든 문서만** 닫는다(열려 있던 다른 문서는 안 건드림) →
+  보드가 PDF 를 연다. `만든 것` 목록에서 PDF · .ai · 폴더를 다시 연다(14일 · 12개).
+- **사진은 링크** — `photoprint/<날짜>/photos/` 나 고른 원본을 옮기면 .ai 링크가 끊긴다. PDF 는 사진을 품고 있어 상관없다.
+- 쓰는 곳: `photoprint/`(저장소 안, **gitignore** — 고객 사진) · 썸네일 캐시 `~/Library/Caches/EverstoryBoard/photoprint`.
+- 크기: Illustrator 2026(30.8.2) 실측 — 사진 6장 Letter 2장 = `.ai` 약 1MB · PDF 약 105MB(사진 원본 해상도 그대로 들어간다).
+- 파일: `photoprint_board.py`(백엔드) · `photoprint.html`(화면) · `webui.py`(경로 연결) · `../../Everstory_photoprint.jsx`.
 
 같이 뜨는 **터미널 창이 서버다. 닫으면 화면도 멈춘다.** 끝내려면 그 창을 닫거나 `Ctrl+C`.
 
@@ -424,6 +454,8 @@ python3 progress_test.py     # 진행 표시 + 합치기 버튼이 여는 파일
 python3 job_test.py          # job 백필 왕복 + 배송지 추출 + Special Day SKU·문구 칸 → job.special_day
 node composed_ui_test.js     # 구성 화면 동작 (실제 HTML 함수 · 합성 DOM) — NAME 계약 · 작은 이름 · Special Day 주문 자동 선택·채우기
 python3 label_test.py        # 주소 라벨 — 빈 필드 조합·국내/국제·선택 순서
+python3 photoprint_board_test.py   # 사진 인화 백엔드 — 사진 정보·썸네일(EXIF 방향)·HEIC→JPG·찾기(가짜 osascript)·끌어다 놓기 저장·만들기 값 검사·만든 것 목록·HTTP(--dry-launch)
+node photoprint_ui_test.js   # 사진 인화 화면 — 자리 찾기·겹침/용지 밖 검사·붙이기·돌리기·자동 배치 = 엔진·만들기 요청·되돌리기·.jsx _optsFromLaunch
 python3 composed_preview_test.py   # 구성 미리보기 — 엔진 추출(node 교차 실행 · 배치 선택/크기 직접/버블 이름 포함)·이름 스타일 키·글자/데코 그림 목록과 경로·경로 조작 차단·캐시·폴더 이름 주문번호·만들기 요청(배치·크기·이름 스타일 검사)·HTTP·스크립트 드롭다운(Christmas·Special Day — Ring 은 Special Day 디자인 목록 맨 끝(10-13) · Label 뺌·Ring 테마 하나·Ring 1.75″·글자 효과 기본 레트로·캘리그래피 뺌)·빈 연결이 있어도 바로 응답(서버 스레드)·Christmas(하트·MERRY·오벌·사진 카드 A·C·D 선택지·그리기 값·MERRY 표 = 빌드 그림 실측·만들기 값·아래 문구 검사·서체·MERRY 그림 API)·Special Day(하트 사진·원 사진·팝 사진 선택지·그리기 값·서체 순서·만들기 값·문구·이름·작은 글씨·팝 옵션 키 검사·팝 제목 두 줄·API)
 ```
 

@@ -42,6 +42,7 @@ def _load_sibling(name):
 intake = _load_sibling("intake")
 composed = _load_sibling("composed_preview")   # '구성' 화면 (Composed 미리보기) — composed_preview.py
 sheet_print = _load_sibling("sheet_print")     # 시트 PDF 를 프린터로 바로 (PDF 칸의 '인쇄') — sheet_print.py
+photoprint = _load_sibling("photoprint_board")  # 툴바 '사진 인화' 화면 (사각 사진 Letter·A4 배치) — photoprint_board.py
 
 TOKEN = secrets.token_urlsafe(16)   # 다른 로컬 페이지가 이 서버를 두드리지 못하게
 
@@ -60,6 +61,9 @@ BDAY_JSX = os.path.join(REPO_DIR, "Everstory_birthday.jsx")
 SCRIPT_JSX = {"ring": RING_JSX, "xmas": XMAS_JSX, "bday": BDAY_JSX}   # '구성' 화면 스크립트 드롭다운 → .jsx (bday = Special Day)
 # 주문 폴더 위치. main() 의 --projects 로만 바꾼다 (개발·테스트용).
 PROJECTS_DIR = os.path.join(REPO_DIR, "projects")
+# '사진 인화' — 끌어다 놓은 사진 사본·HEIC 의 JPG 사본·만든 .ai/.pdf 가 날짜 폴더로 쌓인다 (주문 폴더와 무관, gitignore).
+PHOTOPRINT_JSX = os.path.join(REPO_DIR, "Everstory_photoprint.jsx")
+PHOTOPRINT_DIR = os.path.join(REPO_DIR, "photoprint")
 # '구성' 화면에서 같은 요청을 연달아 누르면 한 번만 보낸다 (Illustrator 시트가 두 벌 생기지 않게).
 COMPOSED_REPEAT_SEC = 8.0
 _LAST_MAKE = {"key": None, "at": 0.0}
@@ -823,6 +827,51 @@ def act_script_make(body):
     return 200, {"ok": True, "duplicate": False, "summary": summary}
 
 
+def act_photoprint_make(body):
+    """'사진 인화' 화면의 'Illustrator 에서 만들기' → (HTTP 코드, 응답). 값 검사는 photoprint.build_launch.
+
+    Everstory_photoprint.jsx 가 받은 자리 그대로 그려 .ai + PDF 로 저장하고 닫는다 → PDF 가 생기면 Acrobat 으로 연다.
+    같은 배치를 COMPOSED_REPEAT_SEC 안에 또 누르면 보내지 않는다 (저장 이름은 시각이라 그것만 빼고 비교한다).
+    """
+    try:
+        launch, summary, (ai, pdf) = photoprint.build_launch(PHOTOPRINT_DIR, body)
+    except ValueError as e:
+        return 400, {"error": str(e)}
+    key = json.dumps(["photoprint", dict(launch, out=None)], sort_keys=True)
+    now = time.time()
+    with _MAKE_LOCK:
+        if _LAST_MAKE["key"] == key and now - _LAST_MAKE["at"] < COMPOSED_REPEAT_SEC:
+            return 200, {"ok": True, "duplicate": True, "summary": summary}
+        _LAST_MAKE["key"], _LAST_MAKE["at"] = key, now
+    launch_illustrator(PHOTOPRINT_JSX, launch)
+    if not DRY_LAUNCH_DIR:
+        threading.Thread(target=watch_pdfs, args=([pdf], now - 1.0), daemon=True).start()
+    STATE.emit("사진 인화 — Illustrator 로 넘김 (%s). PDF 가 생기면 Acrobat 으로 열린다: %s" % (summary, os.path.basename(pdf)))
+    return 200, {"ok": True, "duplicate": False, "summary": summary, "pdf": os.path.basename(pdf)}
+
+
+def act_photoprint_open(body):
+    """'사진 인화' 화면 '최근 만든 것' 의 PDF 열기 · .ai 열기 · 폴더 → (HTTP 코드, 응답). 그 날짜 폴더에 실제로 있는 것만."""
+    what = str(body.get("what") or "")
+    path = photoprint.output_file(PHOTOPRINT_DIR, body.get("day"), body.get("base"), what)
+    if not path:
+        return 400, {"error": "파일을 못 찾았어요."}
+    if what == "pdf":
+        open_pdf(path)
+        return 200, {"ok": True}
+    if what == "ai" and os.path.isdir(ILLUSTRATOR_APP):
+        cmd = ["open", "-a", ILLUSTRATOR_APP, path]
+    else:
+        cmd = ["open", path]
+    if DRY_LAUNCH_DIR:
+        os.makedirs(DRY_LAUNCH_DIR, exist_ok=True)
+        with open(os.path.join(DRY_LAUNCH_DIR, "open_%d.json" % int(time.time() * 1000)), "w", encoding="utf-8") as f:
+            json.dump({"open": cmd}, f, ensure_ascii=False, indent=1)
+    else:
+        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return 200, {"ok": True}
+
+
 def job_labels(names):
     """툴바 '주소 라벨' — 선택 주문으로 _labels.txt 를 만들고 라벨 스크립트를 연다.
 
@@ -951,6 +1000,7 @@ PAGE = """<!doctype html>
   <button id="bRef">새로고침</button>
   <button id="bOpen">폴더 열기</button>
   <button id="bCmp" title="누끼 페어로 Composed 시트를 미리 보고 Everstory_range.jsx 로 만든다 (주문 폴더는 화면에서 고른다)">구성 미리보기</button>
+  <button id="bPhoto" title="누끼 없는 사각 사진을 Letter·A4 에 놓는다 — 사진 찾기·끌어다 놓기 · 크기 · 자동 배치 · 끌어서 옮기기 → Everstory_photoprint.jsx 가 .ai + PDF 로">사진 인화</button>
   <span id="msg"></span>
 </div>
 <div class="wrap"><table>
@@ -1178,6 +1228,11 @@ $("#bLbl").onclick = () => {
 };
 $("#bOpen").onclick = () => api("/api/open", {names:checked()});
 $("#bCmp").onclick = () => openComposed("");
+$("#bPhoto").onclick = () => {          // '사진 인화' — 구성 화면과 같은 이유로 같은 창에서 한 번만
+  if (leaving) return;
+  leaving = true;
+  location.href = "/photoprint?" + new URLSearchParams({t: T}).toString();
+};
 $("#bFresh").onclick = async () => { await api("/api/seen", {}); poll(); };
 setInterval(poll, 600); poll();
 </script></body></html>
@@ -1324,6 +1379,40 @@ class Handler(BaseHTTPRequestHandler):
             return True
         return False
 
+    def _photoprint_get(self, route):
+        """'사진 인화' 화면. 응답을 보냈으면 True — 토큰 확인은 부르는 쪽이 한다."""
+        if route == "/photoprint":
+            try:
+                self._send(200, photoprint.page_html(), "text/html; charset=utf-8")
+            except OSError as e:
+                self._send(500, "화면 파일을 못 읽었습니다: %s" % e, "text/plain; charset=utf-8")
+            return True
+        if route == "/photoprint/engine.js":
+            try:
+                self._send(200, photoprint.engine_js(composed, PHOTOPRINT_JSX), "text/javascript; charset=utf-8")
+            except OSError as e:
+                self._send(500, "/* Everstory_photoprint.jsx 를 못 읽었습니다: %s */" % e, "text/javascript; charset=utf-8")
+            return True
+        if route == "/api/photoprint/thumb":
+            # 고른 사진의 JPG 썸네일 (EXIF 회전 그대로) — URL 에 파일 지문(v=)이 붙는다.
+            path = photoprint.thumbnail(self._q1("path"))
+            data = None
+            if path:
+                try:
+                    with open(path, "rb") as f:
+                        data = f.read()
+                except OSError:
+                    data = None
+            if data is None:
+                self._json(404, {"error": "사진을 못 읽었어요"})
+            else:
+                self._send(200, data, "image/jpeg", cache="private, max-age=86400")
+            return True
+        if route == "/api/photoprint/outputs":
+            self._json(200, {"outputs": photoprint.list_outputs(PHOTOPRINT_DIR)})
+            return True
+        return False
+
     def do_GET(self):
         route = self.path.split("?", 1)[0]
         if route == "/":
@@ -1334,6 +1423,12 @@ class Handler(BaseHTTPRequestHandler):
             if not self._auth():
                 return self._send(403, "잘못된 접근입니다.", "text/plain; charset=utf-8")
             if not self._composed_get(route):
+                self._json(404, {"error": "not found"})
+            return None
+        if route == "/photoprint" or route.startswith("/photoprint/") or route.startswith("/api/photoprint/"):
+            if not self._auth():
+                return self._send(403, "잘못된 접근입니다.", "text/plain; charset=utf-8")
+            if not self._photoprint_get(route):
                 self._json(404, {"error": "not found"})
             return None
         if route == "/api/sheets":
@@ -1358,6 +1453,9 @@ class Handler(BaseHTTPRequestHandler):
         if not self._auth():
             return self._send(403, json.dumps({"error": "forbidden"}))
         length = int(self.headers.get("Content-Length") or 0)
+        if route == "/api/photoprint/upload":
+            # 끌어다 놓은 사진 — 몸통이 JSON 이 아니라 파일 내용이다 (이름은 ?name=).
+            return self._json(*photoprint.act_upload(PHOTOPRINT_DIR, self._q1("name"), self.rfile, length))
         try:
             body = json.loads(self.rfile.read(length) or b"{}")
         except ValueError:
@@ -1410,6 +1508,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(400, {"error": str(e)})
         elif route == "/api/composed/script":
             return self._json(*act_script_make(body))
+        elif route == "/api/photoprint/choose":
+            return self._json(*photoprint.act_choose(PHOTOPRINT_DIR))
+        elif route == "/api/photoprint/info":
+            return self._json(*photoprint.act_info(body))
+        elif route == "/api/photoprint/make":
+            return self._json(*act_photoprint_make(body))
+        elif route == "/api/photoprint/open":
+            return self._json(*act_photoprint_open(body))
         else:
             return self._send(404, json.dumps({"error": "not found"}))
         self._send(200, json.dumps({"ok": True}))

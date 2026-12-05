@@ -13,6 +13,9 @@ projects
 # 주소 라벨 텍스트 — 고객 배송지 (개인정보). intake.py --labels 가 만든다.
 **/_labels.txt
 
+# 주문 보드 '사진 인화' 작업 폴더 — 끌어다 놓은 사진 사본 · HEIC 의 JPG 사본 · 만든 .ai/.pdf (고객 사진일 수 있다).
+photoprint/
+
 # sim 자동 생성물 — extract.js / extract_all.js 가 매 실행마다 다시 만든다.
 # 커밋하면 실코드와 드리프트한 사본이 저장소에 남는다 (sim/README.md 참조).
 sim/packer.js

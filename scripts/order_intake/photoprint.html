@@ -1,0 +1,951 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>사진 인화 — Everstory</title>
+<!--
+  주문 보드 툴바 '사진 인화' (2026-12-04). 누끼 없는 사각 사진을 Letter·A4 에 놓는다 — photoprint_board.py 가 서버 쪽.
+  자동 배치 = Everstory_photoprint.jsx 의 배치 엔진(/photoprint/engine.js — .jsx 에서 자동 추출)을 그대로 돌린다.
+  끌어서 옮긴 자리 그대로 Illustrator 가 그린다 (미리보기 = 결과). 칸과 사진의 가로·세로가 다르면 90° 돌려 넣는 것,
+  꽉 채우기(넘치는 부분 잘라냄)·전체 보이기도 .jsx _placePhoto 와 같은 계산이다.
+  앱 창(WKWebView)은 alert·새 창·파일 고르기 창을 못 띄운다 — 알림은 화면 위 한 줄(#msg), `사진 찾기` 는 서버가 macOS 창을 띄운다.
+-->
+<style>
+  :root { color-scheme: light dark; --bg:#fff; --fg:#1a1a1a; --mut:#6b6b6b; --line:#e2e2e2; --soft:#f4f3f0;
+          --acc:#a9503c; --accfg:#fff; --warn:#b34700; --warnbg:#fff5ec; --err:#b3261e; --errbg:#fdecea;
+          --ok:#2b7a4b; --okbg:#eaf6ee; --sel:#2b6fff; --desk:#e9e7e2; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161616; --fg:#ececec; --mut:#9a9a9a; --line:#2e2e2e; --soft:#1e1e1e;
+            --warn:#ff9d5c; --warnbg:#2a1d12; --err:#ff8a80; --errbg:#2c1715; --ok:#6fd39a; --okbg:#15251b;
+            --sel:#7aa7ff; --desk:#0f0f0f; } }
+  * { box-sizing:border-box; }
+  html, body { height:100%; }
+  body { margin:0; font:14px/1.45 -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;
+         background:var(--bg); color:var(--fg); display:flex; flex-direction:column; }
+  header { display:flex; align-items:center; gap:10px; padding:10px 16px; border-bottom:1px solid var(--line); flex:none; }
+  a.back { color:var(--mut); text-decoration:none; font-size:13px; white-space:nowrap; }
+  a.back:hover { color:var(--fg); }
+  h1 { font-size:16px; margin:0; font-weight:650; white-space:nowrap; letter-spacing:-.01em; }
+  #sum { color:var(--mut); font-size:13px; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #sum b.err { color:var(--err); font-weight:600; } #sum b.warn { color:var(--warn); font-weight:600; }
+  select, input { font:inherit; font-size:13px; color:var(--fg); background:var(--bg);
+                  border:1px solid var(--line); border-radius:7px; padding:4px 7px; min-width:0; }
+  button { font:inherit; font-size:13px; padding:6px 12px; border-radius:8px; border:1px solid var(--line);
+           background:transparent; color:var(--fg); cursor:pointer; white-space:nowrap; }
+  button.primary { background:var(--acc); border-color:var(--acc); color:var(--accfg); font-weight:600; padding:7px 16px; }
+  button.mini { padding:2px 8px; font-size:12px; border-radius:6px; }
+  button:disabled { opacity:.45; cursor:default; }
+  #msg:empty { display:none; }
+  #msg { flex:none; padding:8px 16px; font-size:13px; border-bottom:1px solid var(--line); }
+  #msg.ok { color:var(--ok); background:var(--okbg); }
+  #msg.err { color:var(--err); background:var(--errbg); }
+  #msg.warn { color:var(--warn); background:var(--warnbg); }
+  main { flex:1; min-height:0; display:flex; }
+  aside { width:380px; flex:none; overflow:auto; border-right:1px solid var(--line); padding:12px 14px 24px; }
+  .sec { margin-bottom:16px; }
+  .sec h2 { font-size:12px; color:var(--mut); font-weight:600; margin:0 0 8px; display:flex; align-items:center; gap:6px; }
+  .sec h2 .tools { margin-left:auto; display:flex; gap:4px; }
+  .drop { border:1.5px dashed var(--line); border-radius:10px; padding:10px; font-size:12px; color:var(--mut);
+          text-align:center; margin-bottom:8px; }
+  .row { display:grid; grid-template-columns:58px 1fr; gap:4px 9px; padding:7px 6px; border-radius:9px;
+         border:1px solid transparent; }
+  .row.hl { background:var(--soft); border-color:var(--line); }
+  .row .th { grid-row:span 3; width:58px; height:58px; background:var(--soft) center/contain no-repeat; border-radius:6px;
+             cursor:grab; display:flex; align-items:center; justify-content:center; overflow:hidden; }
+  .row .th img { max-width:100%; max-height:100%; pointer-events:none; }
+  .row .nm { font-size:12.5px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .row .meta { font-size:11.5px; color:var(--mut); }
+  .row .meta .warn { color:var(--warn); } .row .meta .err { color:var(--err); }
+  .row .ctl { display:flex; gap:4px; align-items:center; flex-wrap:wrap; }
+  .row .ctl select { max-width:140px; }
+  .row .ctl input.n { width:46px; }
+  .row .ctl input.mm { width:56px; }
+  .form { display:grid; grid-template-columns:82px 1fr; gap:7px 10px; align-items:center; }
+  .form > label { font-size:12.5px; color:var(--mut); }
+  .form input[type=number] { width:80px; }
+  .seg { display:flex; gap:4px; flex-wrap:wrap; }
+  .seg button { padding:3px 9px; font-size:12.5px; }
+  .seg button.on { background:var(--fg); color:var(--bg); border-color:var(--fg); }
+  label.chk { display:flex; gap:5px; align-items:center; font-size:12.5px; }
+  .hint { font-size:12px; color:var(--mut); margin:7px 0 0; }
+  .outs .o { display:flex; gap:5px; align-items:center; flex-wrap:wrap; font-size:12px; padding:4px 0; border-bottom:1px solid var(--line); }
+  .outs .o .nm { flex:1; min-width:120px; }
+  .outs .o .ok { color:var(--ok); } .outs .o .warn { color:var(--warn); }
+  #view { flex:1; min-width:0; display:flex; flex-direction:column; background:var(--desk); }
+  #tabs { display:flex; gap:5px; align-items:center; padding:8px 14px 0; flex:none; flex-wrap:wrap; }
+  #tabs button.on { background:var(--fg); color:var(--bg); border-color:var(--fg); }
+  #tabs .bad { color:var(--err); font-weight:700; }
+  #selbar { min-height:38px; display:flex; gap:6px; align-items:center; padding:6px 14px; flex:none; font-size:12.5px; flex-wrap:wrap; }
+  #selbar .nm { font-weight:600; }
+  #selbar .warn { color:var(--warn); } #selbar .err { color:var(--err); }
+  #stage { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; overflow:hidden; padding:8px 20px 4px; }
+  #paper { position:relative; background:#fff; box-shadow:0 2px 14px rgba(0,0,0,.18); flex:none; touch-action:none; }
+  #paper .mg { position:absolute; border:1px dashed #c7c3ba; pointer-events:none; }
+  #paper .it { position:absolute; overflow:hidden; background:#d9d6cf; cursor:grab; user-select:none; -webkit-user-select:none; }
+  #paper .it img { position:absolute; pointer-events:none; max-width:none; }
+  #paper .it.sel { outline:2px solid var(--sel); outline-offset:1px; z-index:2; }
+  #paper .it.bad { outline:2px solid #d93025; outline-offset:1px; z-index:3; }
+  #paper .it.drag { cursor:grabbing; opacity:.88; z-index:4; }
+  #paper .it .tag { position:absolute; left:3px; bottom:3px; font-size:10px; line-height:1.3; padding:0 4px; border-radius:3px;
+                    background:rgba(255,255,255,.88); color:#333; pointer-events:none; white-space:nowrap; }
+  #paper .it .tag.warn { background:#fff1e0; color:#9a3d00; }
+  #paper .it .tag.err { background:#fde3e1; color:#a1170f; }
+  #paper .ph { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:11px;
+               color:#666; text-align:center; padding:4px; }
+  #help { padding:2px 14px 10px; margin:0; flex:none; }
+  #dropOverlay { position:fixed; inset:0; background:rgba(43,111,255,.12); border:3px dashed var(--sel);
+                 display:flex; align-items:center; justify-content:center; font-size:18px; font-weight:600;
+                 color:var(--sel); pointer-events:none; z-index:50; }
+  #dropOverlay[hidden] { display:none; }
+</style></head><body>
+<header>
+  <a class="back" id="back" href="#">← 주문 보드</a>
+  <h1>사진 인화</h1>
+  <span id="sum"></span>
+  <button id="bUndo" title="되돌리기 (⌘Z)">되돌리기</button>
+  <button id="bAuto" title="장수만큼 놓고(빈 곳 채우기를 켜면 남는 자리까지) Everstory_photoprint.jsx 와 같은 계산으로 다시 놓는다 — 지금 놓인 자리는 지워진다 (되돌리기 가능)">자동 배치</button>
+  <button class="primary" id="bMake" title="놓인 그대로 Illustrator 2026 이 그린 뒤 .ai + PDF 로 저장하고 닫는다 → PDF 가 Acrobat 으로 열린다 (인쇄는 PDF 에서)">Illustrator 에서 만들기</button>
+</header>
+<div id="msg"></div>
+<main>
+  <aside>
+    <div class="sec">
+      <h2>사진 <span class="tools"><button class="mini" id="bChoose" title="macOS 파일 고르기 창 — 원본 파일에 링크한다">사진 찾기</button>
+        <button class="mini" id="bClear" title="사진 목록과 배치를 전부 비운다 (되돌리기 가능)">비우기</button></span></h2>
+      <div class="drop" id="drop">Finder 에서 사진을 이 화면으로 끌어다 놓아도 돼요 · JPG · PNG · TIFF · PSD · HEIC(JPG 로 바꿔 씀)</div>
+      <div id="rows"></div>
+    </div>
+    <div class="sec">
+      <h2>용지 · 자르기</h2>
+      <div class="form">
+        <label>용지</label><div class="seg" id="segPaper"><button data-v="letter">Letter</button><button data-v="a4">A4</button></div>
+        <label>방향</label><div class="seg" id="segLand"><button data-v="0">세로</button><button data-v="1">가로</button></div>
+        <label>여백 mm</label><input id="fMargin" type="number" min="0" max="30" step="0.5">
+        <label>간격 mm</label><input id="fGap" type="number" min="0" max="30" step="0.5">
+        <label>사진 맞춤</label><div class="seg" id="segCrop"><button data-v="1">꽉 채우기</button><button data-v="0">전체 보이기</button></div>
+        <label>블리드 mm</label><input id="fBleed" type="number" min="0" max="3" step="0.5">
+        <label>자르기 표시</label><select id="fMarks"><option value="0">재단 표시 (칸 모서리 바깥)</option><option value="1">칼선 CutContour (Summa)</option><option value="2">없음</option></select>
+        <label>빈 곳 채우기</label><label class="chk"><input id="fFill" type="checkbox"> 자동 배치 때 남는 자리도 채움</label>
+      </div>
+      <p class="hint">여백·간격은 자동 배치와 붙이기(가장자리 스냅)에 쓴다. 블리드는 꽉 채우기에서만 — 칸 사이가 좁으면 Illustrator 로 넘길 때 틈의 절반까지 줄인다.</p>
+    </div>
+    <div class="sec">
+      <h2>만든 것 <span class="tools"><button class="mini" id="bOuts">새로고침</button></span></h2>
+      <div class="outs" id="outs"></div>
+    </div>
+  </aside>
+  <section id="view">
+    <div id="tabs"></div>
+    <div id="selbar"></div>
+    <div id="stage"><div id="paper"></div></div>
+    <p class="hint" id="help">사진 끌어서 옮기기 · 다른 칸·여백에 붙음(⌥ 누르고 끌면 안 붙음) · 목록 사진을 용지로 끌어 놓기 · R 돌리기 · D 한 장 더 · ⌫ 빼기 · 화살표 0.5mm (⇧ 5mm) · ⌘Z 되돌리기</p>
+  </section>
+</main>
+<div id="dropOverlay" hidden>놓으면 사진을 추가해요</div>
+<script>
+"use strict";
+const T = new URLSearchParams(location.search).get("t") || "";
+const $ = s => document.querySelector(s);
+const KEY = "everstory.photoprint.v1";
+// 용지 (mm, 세로 기준) — Everstory_photoprint.jsx PAPER_PRESETS 의 Letter · A4 (서버 photoprint_board.PAPERS 와 같다).
+const PAPERS = {letter: {label: "Letter", w: 215.9, h: 279.4}, a4: {label: "A4", w: 210, h: 297}};
+const MARK_NAMES = ["재단 표시", "칼선", "표시 없음"];
+const PAGES_MAX = 20;            // 서버 photoprint_board.PAGES_MAX
+const SNAP_PX = 7;               // 화면에서 이만큼 가까우면 가장자리에 붙인다
+const NUDGE = 0.5, NUDGE_BIG = 5;
+const UNDO_MAX = 40;
+const TOL = 0.01;
+let E = null;                    // 엔진 (window.EverstoryPhotoprint) — boot 가 채운다
+let S = fresh();
+let undoStack = [];
+let scale = 1;                   // 화면 px / mm
+let drag = null;
+const busy = {make: false, choose: false, upload: 0};
+
+function fresh() {
+  return {paper: "letter", land: false, margin: 5, gap: 3, bleed: 1, crop: true, marks: 0, fill: true,
+          rows: [], pages: [[]], page: 0, sel: null, nextId: 1};
+}
+function defaults(st) {          // .jsx 기본값 (엔진 상수)
+  if (!E) return st;
+  st.margin = E.DEF_MARGIN_MM; st.gap = E.DEF_GAP_MM; st.bleed = E.DEF_BLEED_MM; st.fill = !!E.DEF_FILL_PAGE;
+  return st;
+}
+const r3 = v => Math.round(v * 1000) / 1000;
+const fmt = v => String(Math.round(v * 100) / 100);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
+function presets() { return E ? E.PHOTO_PRESETS : []; }
+function presetMm(p) { const k = p.unit === 1 ? 1 : 25.4; return {w: p.w * k, h: p.h * k}; }
+function customIdx() { return presets().length - 1; }       // 맨 끝 = 직접 입력 (w 0)
+function sizeLabel(row) {
+  const p = presets()[row.preset];
+  if (p && p.w) return p.label;
+  return row.unit === 1 ? fmt(row.w) + " × " + fmt(row.h) + "mm" : fmt(row.w / 25.4) + " × " + fmt(row.h / 25.4) + "″";
+}
+function paperSize(st = S) { const p = PAPERS[st.paper]; return st.land ? {w: p.h, h: p.w} : {w: p.w, h: p.h}; }
+function rowById(id, st = S) { return st.rows.find(r => r.id === id) || null; }
+function itemById(id, st = S) {
+  for (let p = 0; p < st.pages.length; p++) { const it = st.pages[p].find(i => i.id === id); if (it) return {it, page: p}; }
+  return null;
+}
+// 칸 = 줄(사진·크기)의 가로·세로, rot 이면 90° 놓인 칸.
+function rect(it, st = S) {
+  const r = rowById(it.r, st);
+  if (!r) return null;
+  return it.rot ? {x: it.x, y: it.y, w: r.h, h: r.w} : {x: it.x, y: it.y, w: r.w, h: r.h};
+}
+function overlap(a, b) {
+  return a.x < b.x + b.w - TOL && b.x < a.x + a.w - TOL && a.y < b.y + b.h - TOL && b.y < a.y + a.h - TOL;
+}
+function grow(r, g) { return {x: r.x - g, y: r.y - g, w: r.w + 2 * g, h: r.h + 2 * g}; }
+
+// ── 사진이 칸에 들어가는 모양 (.jsx _placePhoto 와 같은 계산) ─────────
+function photoTurn(row, rc) {    // 칸과 사진의 가로·세로가 다르면 90° (정사각은 그대로)
+  if (!row || !row.aspect) return false;
+  const slotLand = rc.w > rc.h + 0.18, slotPort = rc.h > rc.w + 0.18;
+  const photoLand = row.aspect > 1.0005, photoPort = row.aspect < 0.9995;
+  return (slotLand && photoPort) || (slotPort && photoLand);
+}
+function drawBox(row, rc, bleed, crop) {   // 돌린 뒤 사진 크기 (mm) — 꽉 채우기 = 칸(+블리드)을 덮음, 전체 보이기 = 칸 안에
+  const turn = photoTurn(row, rc);
+  const a0 = (row && row.aspect) || rc.w / rc.h, a = turn ? 1 / a0 : a0;
+  const tw = rc.w + 2 * bleed, th = rc.h + 2 * bleed;
+  let w, h;
+  if ((a > tw / th) === crop) { h = th; w = th * a; } else { w = tw; h = tw / a; }
+  return {w, h, turn};
+}
+function itemPpi(row, rc, st = S) {        // .jsx 완료 창의 ppi 와 같은 식 (긴 변 픽셀 ÷ 긴 변 인치)
+  if (!row || !row.px || !row.aspect) return null;
+  const b = drawBox(row, rc, st.crop ? st.bleed : 0, st.crop);
+  return Math.round(Math.max(row.px[0], row.px[1]) / (Math.max(b.w, b.h) / 25.4));
+}
+function lowPpi() { return E ? E.LOW_PPI : 200; }
+
+// ── 검사 ─────────────────────────────────────────────────
+// 칸마다: out 용지 밖 · over 겹침 · missing 파일 없음 (= 만들기 막음) / margin 여백 안쪽 · ppi 흐릴 수 있음 (= 알림만)
+const BAD = ["out", "over", "missing"];
+function pageChecks(items, st = S) {
+  const P = paperSize(st), m = st.margin, out = new Map();
+  const note = (id, k) => { if (!out.has(id)) out.set(id, new Set()); out.get(id).add(k); };
+  const rs = items.map(it => rect(it, st));
+  items.forEach((it, i) => {
+    const r = rs[i], row = rowById(it.r, st);
+    if (!r) { note(it.id, "missing"); return; }
+    if (r.x < -TOL || r.y < -TOL || r.x + r.w > P.w + TOL || r.y + r.h > P.h + TOL) note(it.id, "out");
+    else if (r.x < m - TOL || r.y < m - TOL || r.x + r.w > P.w - m + TOL || r.y + r.h > P.h - m + TOL) note(it.id, "margin");
+    for (let j = i + 1; j < items.length; j++) {
+      if (rs[j] && overlap(r, rs[j])) { note(it.id, "over"); note(items[j].id, "over"); }
+    }
+    if (row.missing) note(it.id, "missing");
+    const q = itemPpi(row, r, st);
+    if (q !== null && q < lowPpi()) note(it.id, "ppi");
+  });
+  return out;
+}
+function allChecks(st = S) {
+  const counts = {out: 0, over: 0, missing: 0, margin: 0, ppi: 0}, perPage = [];
+  let items = 0;
+  st.pages.forEach(items_ => {
+    const c = pageChecks(items_, st);
+    perPage.push(c);
+    items += items_.length;
+    c.forEach(set => set.forEach(k => { counts[k]++; }));
+  });
+  const bad = BAD.some(k => counts[k] > 0);
+  return {perPage, counts, bad, items};
+}
+// 끝에서 끝으로 자르기만으로 다 떼어낼 수 있는가 (재단기) — sim/photoprint_pack_test.js 와 같은 판정.
+function guillotine(rs) {
+  if (rs.length <= 1) return true;
+  const xs = [...new Set(rs.map(r => r.x + r.w))], ys = [...new Set(rs.map(r => r.y + r.h))];
+  for (const c of xs) {
+    const L = rs.filter(r => r.x + r.w <= c + TOL), R = rs.filter(r => r.x >= c - TOL);
+    if (L.length && R.length && L.length + R.length === rs.length) return guillotine(L) && guillotine(R);
+  }
+  for (const c of ys) {
+    const A = rs.filter(r => r.y + r.h <= c + TOL), B = rs.filter(r => r.y >= c - TOL);
+    if (A.length && B.length && A.length + B.length === rs.length) return guillotine(A) && guillotine(B);
+  }
+  return false;
+}
+
+// ── 자리 찾기 · 붙이기 ──────────────────────────────────────
+// 여백 안에서 다른 칸과 간격 이상 떨어진 첫 자리 (위 → 왼쪽). 없으면 null.
+function freeSpot(items, w, h, st = S) {
+  const P = paperSize(st), m = st.margin, g = st.gap;
+  const rs = items.map(it => rect(it, st)).filter(Boolean);
+  const xs = [m], ys = [m];
+  rs.forEach(r => { xs.push(r.x + r.w + g); ys.push(r.y + r.h + g); });
+  xs.sort((a, b) => a - b); ys.sort((a, b) => a - b);
+  for (const y of ys) for (const x of xs) {
+    if (x + w > P.w - m + TOL || y + h > P.h - m + TOL) continue;
+    const c = {x, y, w, h};
+    if (rs.every(r => !overlap(c, grow(r, g)))) return {x: r3(x), y: r3(y)};
+  }
+  return null;
+}
+function naturalRot(row) {       // 사진 방향대로 놓는 칸 (가로 사진 → 가로 칸)
+  if (!row.aspect || Math.abs(row.w - row.h) < 0.01) return false;
+  return (row.aspect > 1) !== (row.w > row.h);
+}
+// 줄 하나를 한 장 놓는다 — 지금 장 → 뒤 장들 → 새 장. 사진 방향 먼저, 안 되면 돌려서. 놓은 칸 또는 null.
+function placeRow(row, st = S) {
+  const order = [st.page];
+  for (let p = 0; p < st.pages.length; p++) if (p !== st.page) order.push(p);
+  const rots = [naturalRot(row), !naturalRot(row)];
+  for (const p of order.concat([-1])) {
+    if (p === -1) {
+      if (st.pages.length >= PAGES_MAX) return null;
+      st.pages.push([]);
+    }
+    const page = p === -1 ? st.pages.length - 1 : p;
+    for (const rot of rots) {
+      const w = rot ? row.h : row.w, h = rot ? row.w : row.h;
+      const at = freeSpot(st.pages[page], w, h, st);
+      if (at) {
+        const it = {id: st.nextId++, r: row.id, x: at.x, y: at.y, rot};
+        st.pages[page].push(it);
+        return {it, page};
+      }
+    }
+    if (p === -1) { st.pages.pop(); return null; }
+  }
+  return null;
+}
+// 끄는 자리를 용지 여백·가운데·다른 칸 가장자리(간격 포함)에 붙인다.
+function snapPos(it, x, y, st = S, px = scale) {
+  const P = paperSize(st), rc = rect(it, st), w = rc.w, h = rc.h, m = st.margin, g = st.gap;
+  const lim = SNAP_PX / px;
+  const page = (itemById(it.id, st) || {page: st.page}).page;
+  const others = st.pages[page].filter(o => o.id !== it.id).map(o => rect(o, st)).filter(Boolean);
+  const cx = [m, P.w - m - w, (P.w - w) / 2], cy = [m, P.h - m - h, (P.h - h) / 2];
+  others.forEach(o => {
+    cx.push(o.x, o.x + o.w - w, o.x + o.w + g, o.x - g - w);
+    cy.push(o.y, o.y + o.h - h, o.y + o.h + g, o.y - g - h);
+  });
+  const pick = (v, cs) => { let best = v, d = lim; cs.forEach(c => { if (Math.abs(c - v) < d) { d = Math.abs(c - v); best = c; } }); return best; };
+  return {x: r3(pick(x, cx)), y: r3(pick(y, cy))};
+}
+
+// ── 자동 배치 (엔진) ───────────────────────────────────────
+function autoLayout(st = S) {
+  const use = st.rows.filter(r => r.count > 0 && !r.missing);
+  if (!use.length) return {ok: false, reason: "장수가 1 이상인 사진이 없어요"};
+  const p = PAPERS[st.paper];
+  const R = E._packAll(use.map(r => ({w: r.w, h: r.h, count: r.count})),
+    {paperW: p.w, paperH: p.h, orient: st.land ? 2 : 1, margin: st.margin, gap: st.gap, fillPage: !!st.fill});
+  if (!R.ok) {
+    const who = R.entry !== undefined && use[R.entry] ? " (" + use[R.entry].name + " — " + sizeLabel(use[R.entry]) + ")" : "";
+    return {ok: false, reason: R.reason + who};
+  }
+  if (R.pages.length > PAGES_MAX) return {ok: false, reason: "용지가 " + PAGES_MAX + "장을 넘어요 — 장수를 줄여 주세요"};
+  let fill = 0;
+  const pages = R.pages.map(pg => {
+    const off = E._pageOffset(pg, R.paperW, R.paperH, st.margin);
+    return pg.items.map(it => {
+      if (it.fill) fill++;
+      return {id: st.nextId++, r: use[it.e].id, x: r3(off.x + it.x), y: r3(off.y + it.y), rot: !!it.rot};
+    });
+  });
+  return {ok: true, pages, fill};
+}
+
+// ── 만들기 요청 ────────────────────────────────────────────
+// 놓인 칸이 있는 줄만, 놓인 순서로 번호를 매긴다. 빈 장은 뺀다.
+function payload(st = S) {
+  const used = [], idx = new Map();
+  const pages = st.pages.map(items => items.map(it => {
+    const row = rowById(it.r, st), rc = rect(it, st);
+    if (!idx.has(row.id)) { idx.set(row.id, used.length); used.push(row); }
+    return {r: idx.get(row.id), x: r3(rc.x), y: r3(rc.y), w: r3(rc.w), h: r3(rc.h)};
+  })).filter(p => p.length);
+  return {paper: st.paper, land: st.land, crop: st.crop, bleed: st.bleed, marks: st.marks, margin: st.margin, gap: st.gap,
+          rows: used.map(r => ({path: r.path, name: r.name, w: r3(r.w), h: r3(r.h), unit: r.unit})), pages};
+}
+
+// ── 상태 바꾸기 (되돌리기 · 저장) ──────────────────────────
+function snapshot() {
+  const {rows, pages, page, paper, land, nextId} = S;
+  return JSON.stringify({rows, pages, page, paper, land, nextId});
+}
+function pushUndo() {
+  undoStack.push(snapshot());
+  if (undoStack.length > UNDO_MAX) undoStack.shift();
+}
+function undo() {
+  if (!undoStack.length) return false;
+  Object.assign(S, JSON.parse(undoStack.pop()));
+  if (S.sel && !itemById(S.sel)) S.sel = null;
+  return true;
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(Object.assign({}, S, {sel: null}))); } catch (e) { /* 꽉 참 — 무시 */ }
+}
+function restore() {
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY) || "null");
+    if (v && Array.isArray(v.rows) && Array.isArray(v.pages) && v.pages.length && PAPERS[v.paper]) {
+      const st = Object.assign(fresh(), v, {sel: null});
+      st.page = Math.min(Math.max(0, st.page | 0), st.pages.length - 1);
+      return st;
+    }
+  } catch (e) { /* 깨진 값 — 새로 */ }
+  return null;
+}
+function change(fn) {
+  pushUndo();
+  const r = fn();
+  save();
+  render();
+  return r;
+}
+
+// 사진 하나 → 줄 (기본 4 × 6″, 1장). 바로 한 장 놓는다.
+function addRow(info, st = S, place = true) {
+  const pi = E.PHOTO_PRESET_DEFAULT, mm = presetMm(presets()[pi]);
+  const row = {id: st.nextId++, path: info.path, name: info.name || info.path.split("/").pop(), px: info.px || null,
+               v: info.v || "", missing: !!info.missing, aspect: null, preset: pi, w: mm.w, h: mm.h,
+               unit: presets()[pi].unit, count: 1};
+  st.rows.push(row);
+  const placed = place && !row.missing ? placeRow(row, st) : null;
+  return {row, placed};
+}
+function setRowSize(row, preset, w, h, unit) {   // 그 줄의 칸 전부가 같이 바뀐다 (왼쪽 위 그대로)
+  row.preset = preset;
+  if (presets()[preset] && presets()[preset].w) {
+    const mm = presetMm(presets()[preset]);
+    row.w = mm.w; row.h = mm.h; row.unit = presets()[preset].unit;
+  } else {
+    row.w = w; row.h = h; row.unit = unit;
+  }
+}
+function delRow(id, st = S) {
+  st.rows = st.rows.filter(r => r.id !== id);
+  st.pages = st.pages.map(items => items.filter(it => it.r !== id));
+  if (st.sel && !itemById(st.sel, st)) st.sel = null;
+}
+function dupRow(id, st = S) {    // 같은 사진을 다른 크기로 — 다음 크기에서 시작
+  const r = rowById(id, st);
+  const k = st.rows.indexOf(r);
+  const nr = Object.assign({}, r, {id: st.nextId++, count: 1});
+  const next = Math.min(r.preset + 1, customIdx() - 1);
+  setRowSize(nr, next >= 0 && next !== r.preset ? next : r.preset, r.w, r.h, r.unit);
+  st.rows.splice(k + 1, 0, nr);
+  return nr;
+}
+function rotateItem(id, st = S) {               // 가운데를 축으로 90°, 용지 안으로
+  const f = itemById(id, st);
+  if (!f) return;
+  const P = paperSize(st), rc = rect(f.it, st);
+  const cx = rc.x + rc.w / 2, cy = rc.y + rc.h / 2;
+  f.it.rot = !f.it.rot;
+  f.it.x = r3(Math.min(Math.max(0, cx - rc.h / 2), Math.max(0, P.w - rc.h)));
+  f.it.y = r3(Math.min(Math.max(0, cy - rc.w / 2), Math.max(0, P.h - rc.w)));
+}
+function dupItem(id, st = S) {                  // 같은 사진·크기 한 장 더 — 빈 자리에
+  const f = itemById(id, st);
+  if (!f) return null;
+  const row = rowById(f.it.r, st);
+  const rc = rect(f.it, st), keep = st.page;
+  st.page = f.page;
+  const at = freeSpot(st.pages[f.page], rc.w, rc.h, st);
+  let res;
+  if (at) {
+    res = {id: st.nextId++, r: row.id, x: at.x, y: at.y, rot: f.it.rot};
+    st.pages[f.page].push(res);
+  } else {
+    const p = placeRow(row, st);
+    res = p ? p.it : null;
+  }
+  st.page = keep;
+  return res;
+}
+function delItem(id, st = S) {
+  st.pages = st.pages.map(items => items.filter(it => it.id !== id));
+  if (st.sel === id) st.sel = null;
+}
+function moveToPage(id, to, st = S) {           // 다른 장의 빈 자리로 (없으면 그 장 왼쪽 위)
+  const f = itemById(id, st);
+  if (!f || to === f.page) return false;
+  if (to >= st.pages.length) { if (st.pages.length >= PAGES_MAX) return false; st.pages.push([]); to = st.pages.length - 1; }
+  const rc = rect(f.it, st);
+  st.pages[f.page] = st.pages[f.page].filter(i => i.id !== id);
+  const at = freeSpot(st.pages[to], rc.w, rc.h, st) || {x: st.margin, y: st.margin};
+  f.it.x = at.x; f.it.y = at.y;
+  st.pages[to].push(f.it);
+  st.page = to;
+  return true;
+}
+function placedCount(rowId, st = S) {
+  let n = 0;
+  st.pages.forEach(items => items.forEach(it => { if (it.r === rowId) n++; }));
+  return n;
+}
+
+// ── 서버 ────────────────────────────────────────────────
+function url(path, q) {
+  const p = new URLSearchParams(Object.assign({t: T}, q || {}));
+  return path + "?" + p.toString();
+}
+async function api(path, body, q) {
+  let r;
+  try {
+    r = await fetch(url(path, q), body === undefined ? {} :
+      {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  } catch (e) { return {error: "보드 서버에 연결이 안 돼요"}; }
+  let j = {};
+  try { j = await r.json(); } catch (e) { /* 빈 응답 */ }
+  if (!r.ok && !j.error) j.error = "서버 오류 (" + r.status + ")";
+  return j;
+}
+function thumbUrl(row) { return url("/api/photoprint/thumb", {path: row.path, v: row.v || ""}); }
+function say(text, kind) { const m = $("#msg"); m.textContent = text || ""; m.className = text ? (kind || "") : ""; }
+
+function addInfos(photos) {
+  if (!photos.length) return;
+  change(() => {
+    let off = 0;
+    photos.forEach(info => { const r = addRow(info); if (!r.placed && !r.row.missing) off++; });
+    if (off) say("용지에 빈 자리가 없어 " + off + "장은 목록에만 넣었어요 — 자동 배치나 끌어 놓기로 놓으세요", "warn");
+  });
+}
+async function choose() {
+  if (busy.choose) return;
+  busy.choose = true; renderButtons();
+  say("macOS 파일 고르기 창에서 사진을 고르세요 (창이 뒤에 있으면 Dock 에서 찾기)…");
+  const j = await api("/api/photoprint/choose", {});
+  busy.choose = false; renderButtons();
+  if (j.error) { say(j.error, "err"); return; }
+  const notes = [];
+  if (j.skipped && j.skipped.length) notes.push("사진이 아니라 뺐어요: " + j.skipped.join(", "));
+  if (j.errors && j.errors.length) notes.push(j.errors.join(" · "));
+  say(notes.length ? notes.join(" · ") : (j.photos.length ? "사진 " + j.photos.length + "장을 넣었어요" : ""), notes.length ? "warn" : "ok");
+  addInfos(j.photos || []);
+}
+async function upload(files) {
+  const list = Array.from(files || []);
+  if (!list.length) return;
+  busy.upload += list.length; renderButtons();
+  const got = [], errs = [];
+  for (const f of list) {
+    say("올리는 중… " + f.name + " (" + (got.length + errs.length + 1) + "/" + list.length + ")");
+    let j;
+    try {
+      const r = await fetch(url("/api/photoprint/upload", {name: f.name}),
+        {method: "POST", headers: {"Content-Type": "application/octet-stream"}, body: f});
+      j = await r.json();
+    } catch (e) { j = {error: "올리지 못했어요: " + f.name}; }
+    if (j.error) errs.push(j.error); else got.push(j.photo);
+    busy.upload--;
+  }
+  renderButtons();
+  say(errs.length ? errs.join(" · ") : "사진 " + got.length + "장을 넣었어요", errs.length ? "err" : "ok");
+  addInfos(got);
+}
+async function refreshInfo() {   // 다시 열었을 때 — 사진 파일이 아직 있는지 · 바뀌었는지
+  if (!S.rows.length) return;
+  const j = await api("/api/photoprint/info", {paths: S.rows.map(r => r.path)});
+  if (!j.photos) return;
+  j.photos.forEach((info, i) => {
+    const r = S.rows[i];
+    if (!r) return;
+    r.missing = !!info.missing;
+    if (!info.missing) { r.px = info.px || r.px; r.v = info.v || r.v; }
+  });
+  save(); render();
+  const gone = S.rows.filter(r => r.missing).length;
+  if (gone) say("사진 파일 " + gone + "장을 못 찾았어요 (옮겼거나 지웠어요) — 그 줄을 빼거나 다시 찾아 넣으세요", "err");
+}
+async function make() {
+  const c = allChecks();
+  if (busy.make || c.bad || !c.items) return;
+  busy.make = true; renderButtons();
+  say("Illustrator 로 넘기는 중…");
+  const j = await api("/api/photoprint/make", payload());
+  busy.make = false; renderButtons();
+  if (j.error) { say(j.error, "err"); return; }
+  if (j.duplicate) { say("방금 같은 배치를 보냈어요 — Illustrator 를 확인하세요 (" + j.summary + ")", "warn"); return; }
+  say("Illustrator 로 넘겼어요 (" + j.summary + ") — 다 그리면 .ai + PDF 로 저장하고 PDF(" + j.pdf + ")가 Acrobat 으로 열려요. 인쇄는 PDF 에서.", "ok");
+  let n = 0;
+  const t = setInterval(() => { loadOuts(); if (++n > 60) clearInterval(t); }, 3000);
+}
+async function loadOuts() {
+  const j = await api("/api/photoprint/outputs");
+  const box = $("#outs");
+  if (j.error) { box.innerHTML = '<p class="hint">' + esc(j.error) + "</p>"; return; }
+  const os_ = j.outputs || [];
+  box.innerHTML = os_.length ? os_.map(o =>
+    `<div class="o"><span class="nm">${esc(o.at)} · ${esc(o.base.replace("PHOTOPRINT_", ""))}</span>` +
+    (o.pdf === "ok" ? '<span class="ok">PDF</span>' : o.pdf === "stale" ? '<span class="warn">PDF 낡음</span>' : '<span class="warn">PDF 없음</span>') +
+    (o.pdf ? ` <button class="mini" data-open="pdf" data-day="${esc(o.day)}" data-base="${esc(o.base)}">PDF 열기</button>` : "") +
+    (o.ai ? ` <button class="mini" data-open="ai" data-day="${esc(o.day)}" data-base="${esc(o.base)}">.ai 열기</button>` : "") +
+    ` <button class="mini" data-open="folder" data-day="${esc(o.day)}" data-base="${esc(o.base)}">폴더</button></div>`).join("")
+    : '<p class="hint">아직 없어요 — 만들면 날짜 폴더(photoprint/)에 .ai · .pdf 가 생겨요.</p>';
+}
+
+// ── 그리기 ──────────────────────────────────────────────
+function render() {
+  renderSettings(); renderRows(); renderTabs(); renderPaper(); renderSel(); renderSum(); renderButtons();
+}
+function renderButtons() {
+  const c = allChecks();
+  $("#bMake").disabled = busy.make || c.bad || !c.items;
+  $("#bMake").title = c.bad ? "겹친 사진·용지 밖 사진·없는 파일을 먼저 고치세요" :
+    (!c.items ? "용지에 놓인 사진이 없어요" : "놓인 그대로 Illustrator 2026 이 그린 뒤 .ai + PDF 로 저장하고 닫는다 → PDF 가 Acrobat 으로 열린다 (인쇄는 PDF 에서)");
+  $("#bAuto").disabled = !S.rows.length;
+  $("#bUndo").disabled = !undoStack.length;
+  $("#bChoose").disabled = busy.choose;
+  $("#bChoose").textContent = busy.choose ? "고르는 중…" : "사진 찾기";
+  $("#bClear").disabled = !S.rows.length;
+}
+function renderSettings() {
+  const on = (sel, v) => document.querySelectorAll(sel + " button").forEach(b => b.classList.toggle("on", b.dataset.v === v));
+  on("#segPaper", S.paper); on("#segLand", S.land ? "1" : "0"); on("#segCrop", S.crop ? "1" : "0");
+  const setv = (sel, v) => { const el = $(sel); if (document.activeElement !== el) el.value = String(v); };
+  setv("#fMargin", S.margin); setv("#fGap", S.gap); setv("#fBleed", S.bleed);
+  $("#fBleed").disabled = !S.crop;
+  $("#fMarks").value = String(S.marks);
+  $("#fFill").checked = !!S.fill;
+}
+function rowMeta(row) {
+  const bits = [];
+  if (row.missing) bits.push('<span class="err">파일 없음</span>');
+  if (row.px) bits.push(row.px[0] + "×" + row.px[1] + "px");
+  const n = placedCount(row.id);
+  bits.push("놓인 " + n + "장");
+  let worst = null;
+  S.pages.forEach(items => items.forEach(it => {
+    if (it.r !== row.id) return;
+    const q = itemPpi(row, rect(it));
+    if (q !== null && (worst === null || q < worst)) worst = q;
+  }));
+  if (worst !== null) bits.push(worst < lowPpi() ? `<span class="warn">${worst} ppi — 흐릴 수 있어요</span>` : worst + " ppi");
+  return bits.join(" · ");
+}
+function renderRows() {
+  const box = $("#rows");
+  if (!S.rows.length) { box.innerHTML = '<p class="hint">`사진 찾기` 로 고르거나 Finder 에서 끌어다 놓으세요.</p>'; return; }
+  const selRow = S.sel && itemById(S.sel) ? itemById(S.sel).it.r : null;
+  const opts = presets().map((p, i) => `<option value="${i}">${esc(p.label)}</option>`).join("");
+  box.innerHTML = S.rows.map(row => {
+    const custom = !(presets()[row.preset] && presets()[row.preset].w);
+    const k = row.unit === 1 ? 1 : 25.4;
+    return `<div class="row${row.id === selRow ? " hl" : ""}" data-row="${row.id}">
+      <div class="th" draggable="${row.missing ? "false" : "true"}" data-drag="${row.id}" title="용지로 끌어 놓으면 한 장 놓여요">${row.missing ? "" : `<img src="${esc(thumbUrl(row))}" alt="">`}</div>
+      <div class="nm" title="${esc(row.path)}">${esc(row.name)}</div>
+      <div class="ctl"><select data-preset="${row.id}">${opts}</select>
+        ${custom ? `<input class="mm" type="number" step="0.1" min="0.4" data-cw="${row.id}" value="${fmt(row.w / k)}"> ×
+          <input class="mm" type="number" step="0.1" min="0.4" data-ch="${row.id}" value="${fmt(row.h / k)}">
+          <select data-cu="${row.id}"><option value="0"${row.unit === 1 ? "" : " selected"}>inch</option><option value="1"${row.unit === 1 ? " selected" : ""}>mm</option></select>` : ""}
+        장수 <input class="n" type="number" min="0" max="99" data-count="${row.id}" value="${row.count}" title="자동 배치 때 놓을 장수">
+        <button class="mini" data-place="${row.id}" ${row.missing ? "disabled" : ""} title="빈 자리에 한 장 놓기">+ 놓기</button>
+        <button class="mini" data-duprow="${row.id}" title="같은 사진을 다른 크기로 — 줄 하나 더">다른 크기</button>
+        <button class="mini" data-delrow="${row.id}" title="이 줄과 놓인 칸을 뺀다">✕</button></div>
+      <div class="meta">${rowMeta(row)}</div></div>`;
+  }).join("");
+  S.rows.forEach(row => { const s = box.querySelector(`select[data-preset="${row.id}"]`); if (s) s.value = String(row.preset); });
+}
+function renderTabs() {
+  const c = allChecks();
+  $("#tabs").innerHTML = S.pages.map((items, p) => {
+    const bad = [...c.perPage[p].values()].some(set => BAD.some(k => set.has(k)));
+    return `<button class="mini${p === S.page ? " on" : ""}" data-page="${p}">${p + 1}장 · ${items.length}칸${bad ? ' <span class="bad">⚠</span>' : ""}</button>`;
+  }).join("") +
+    (S.pages.length < PAGES_MAX ? ' <button class="mini" data-newpage="1" title="빈 장을 하나 더">+ 새 장</button>' : "") +
+    (S.pages.length > 1 && !S.pages[S.page].length ? ' <button class="mini" data-delpage="1">이 장 빼기</button>' : "");
+}
+function fitScale() {
+  const st = $("#stage"), P = paperSize();
+  const w = Math.max(200, st.clientWidth - 40), h = Math.max(200, st.clientHeight - 16);
+  return Math.min(w / P.w, h / P.h);
+}
+function itemHtml(it, checks) {
+  const row = rowById(it.r), rc = rect(it);
+  if (!row || !rc) return "";
+  const ks = checks.get(it.id) || new Set();
+  const bad = BAD.some(k => ks.has(k));
+  let inner;
+  if (row.missing || !row.aspect) {
+    inner = `<div class="ph">${esc(row.name)}${row.missing ? "<br>파일 없음" : ""}</div>` +
+      (row.missing ? "" : `<img src="${esc(thumbUrl(row))}" alt="" style="opacity:0;width:1px;height:1px">`);
+  } else {
+    const b = drawBox(row, rc, 0, S.crop);       // 화면은 칸만 보여 준다 (블리드는 칸 밖이라 잘린다)
+    const iw = b.turn ? b.h : b.w, ih = b.turn ? b.w : b.h;
+    inner = `<img src="${esc(thumbUrl(row))}" alt="" style="left:${(rc.w - iw) / 2 * scale}px;top:${(rc.h - ih) / 2 * scale}px;` +
+      `width:${iw * scale}px;height:${ih * scale}px;${b.turn ? "transform:rotate(-90deg);" : ""}">`;
+  }
+  const tags = [];
+  if (ks.has("over")) tags.push('<span class="tag err">겹침</span>');
+  else if (ks.has("out")) tags.push('<span class="tag err">용지 밖</span>');
+  else if (ks.has("missing")) tags.push('<span class="tag err">파일 없음</span>');
+  else if (ks.has("ppi")) tags.push(`<span class="tag warn">${itemPpi(row, rc)} ppi</span>`);
+  else if (ks.has("margin")) tags.push('<span class="tag warn">여백 안쪽</span>');
+  else if (it.id === S.sel) tags.push(`<span class="tag">${esc(sizeLabel(row))}</span>`);
+  return `<div class="it${it.id === S.sel ? " sel" : ""}${bad ? " bad" : ""}" data-item="${it.id}" ` +
+    `style="left:${rc.x * scale}px;top:${rc.y * scale}px;width:${rc.w * scale}px;height:${rc.h * scale}px">${inner}${tags.join("")}</div>`;
+}
+function renderPaper() {
+  const P = paperSize(), paper = $("#paper");
+  scale = fitScale();
+  paper.style.width = P.w * scale + "px";
+  paper.style.height = P.h * scale + "px";
+  const m = S.margin * scale;
+  const checks = pageChecks(S.pages[S.page] || []);
+  paper.innerHTML = `<div class="mg" style="left:${m}px;top:${m}px;right:${m}px;bottom:${m}px"></div>` +
+    (S.pages[S.page] || []).map(it => itemHtml(it, checks)).join("");
+}
+function moveEl(it) {            // 끄는 동안 — 그 칸 자리와 모든 칸 표시만 다시 (사진을 다시 읽지 않게)
+  const rc = rect(it), el = $(`#paper .it[data-item="${it.id}"]`);
+  if (el) { el.style.left = rc.x * scale + "px"; el.style.top = rc.y * scale + "px"; }
+  const checks = pageChecks(S.pages[S.page]);
+  document.querySelectorAll("#paper .it").forEach(e => {
+    const ks = checks.get(+e.dataset.item) || new Set();
+    e.classList.toggle("bad", BAD.some(k => ks.has(k)));
+  });
+}
+function renderSel() {
+  const bar = $("#selbar"), f = S.sel ? itemById(S.sel) : null;
+  if (!f) { bar.innerHTML = '<span class="hint" style="margin:0">칸을 누르면 고를 수 있어요.</span>'; return; }
+  const row = rowById(f.it.r), rc = rect(f.it), q = itemPpi(row, rc);
+  const ks = pageChecks(S.pages[f.page]).get(f.it.id) || new Set();
+  const notes = [];
+  if (ks.has("over")) notes.push('<span class="err">다른 사진과 겹쳐요</span>');
+  if (ks.has("out")) notes.push('<span class="err">용지 밖으로 나갔어요</span>');
+  if (ks.has("missing")) notes.push('<span class="err">사진 파일이 없어요</span>');
+  if (ks.has("margin")) notes.push('<span class="warn">여백 안쪽 — 프린터가 못 찍을 수 있어요</span>');
+  if (q !== null) notes.push(q < lowPpi() ? `<span class="warn">${q} ppi — 흐릴 수 있어요</span>` : q + " ppi");
+  const pages = S.pages.map((_, p) => p === f.page ? "" : `<option value="${p}">${p + 1}장</option>`).join("") +
+    (S.pages.length < PAGES_MAX ? `<option value="${S.pages.length}">새 장</option>` : "");
+  bar.innerHTML = `<span class="nm">${esc(row.name)}</span> <span>${esc(sizeLabel(row))}${f.it.rot ? " · 눕힘" : ""}</span>
+    <span>${notes.join(" · ")}</span>
+    <button class="mini" data-act="rot" title="R">90° 돌리기</button>
+    <button class="mini" data-act="dup" title="D">한 장 더</button>
+    <select data-act="move"><option value="">다른 장으로…</option>${pages}</select>
+    <button class="mini" data-act="del" title="⌫">빼기</button>`;
+}
+function renderSum() {
+  const c = allChecks(), P = PAPERS[S.paper];
+  const bits = [esc(P.label + " " + (S.land ? "가로" : "세로")), S.pages.length + "장", "사진 " + c.items + "칸", MARK_NAMES[S.marks]];
+  if (c.counts.over) bits.push(`<b class="err">겹침 ${c.counts.over}</b>`);
+  if (c.counts.out) bits.push(`<b class="err">용지 밖 ${c.counts.out}</b>`);
+  if (c.counts.missing) bits.push(`<b class="err">파일 없음 ${c.counts.missing}</b>`);
+  if (c.counts.margin) bits.push(`<b class="warn">여백 안쪽 ${c.counts.margin}</b>`);
+  if (c.counts.ppi) bits.push(`<b class="warn">흐릴 수 있음 ${c.counts.ppi}</b>`);
+  if (S.marks === 0 && c.items > 1 && !S.pages.every(items => guillotine(items.map(it => rect(it)).filter(Boolean)))) {
+    bits.push('<b class="warn">재단기로 끝까지 못 자르는 배치</b>');
+  }
+  $("#sum").innerHTML = bits.join(" · ");
+}
+
+// ── 화면 조작 ────────────────────────────────────────────
+function mmAt(ev) {
+  const b = $("#paper").getBoundingClientRect();
+  return {x: (ev.clientX - b.left) / scale, y: (ev.clientY - b.top) / scale};
+}
+function onPaperDown(ev) {
+  const el = ev.target.closest(".it");
+  if (!el) { if (S.sel) { S.sel = null; render(); } return; }
+  const id = +el.dataset.item, f = itemById(id);
+  if (!f) return;
+  ev.preventDefault();
+  if (S.sel !== id) { S.sel = id; renderSel(); renderRows(); document.querySelectorAll("#paper .it").forEach(e => e.classList.toggle("sel", +e.dataset.item === id)); }
+  const at = mmAt(ev);
+  drag = {id, dx: at.x - f.it.x, dy: at.y - f.it.y, x0: f.it.x, y0: f.it.y, before: snapshot(), moved: false};
+  el.classList.add("drag");
+  try { $("#paper").setPointerCapture(ev.pointerId); } catch (e) { /* 무시 */ }
+}
+function onPaperMove(ev) {
+  if (!drag) return;
+  const f = itemById(drag.id);
+  if (!f) return;
+  const at = mmAt(ev);
+  let x = at.x - drag.dx, y = at.y - drag.dy;
+  if (!ev.altKey) { const s = snapPos(f.it, x, y); x = s.x; y = s.y; }
+  if (!drag.moved && Math.abs(x - drag.x0) < 0.3 && Math.abs(y - drag.y0) < 0.3) return;
+  drag.moved = true;
+  f.it.x = r3(x); f.it.y = r3(y);
+  moveEl(f.it);
+}
+function onPaperUp() {
+  if (!drag) return;
+  const d = drag;
+  drag = null;
+  if (d.moved) { undoStack.push(d.before); if (undoStack.length > UNDO_MAX) undoStack.shift(); save(); }
+  render();
+}
+function nudge(dx, dy) {
+  const f = itemById(S.sel);
+  if (!f) return;
+  change(() => { f.it.x = r3(f.it.x + dx); f.it.y = r3(f.it.y + dy); });
+}
+function selAct(act, value) {
+  const id = S.sel;
+  if (!id) return;
+  if (act === "rot") change(() => rotateItem(id));
+  else if (act === "dup") change(() => { const n = dupItem(id); if (n) S.sel = n.id; else say("빈 자리가 없어요", "warn"); });
+  else if (act === "del") change(() => delItem(id));
+  else if (act === "move" && value !== "") change(() => { if (!moveToPage(id, +value)) say("옮기지 못했어요", "warn"); });
+}
+function dropRowAt(rowId, ev) {
+  const row = rowById(rowId);
+  if (!row || row.missing) return;
+  change(() => {
+    const rot = naturalRot(row), w = rot ? row.h : row.w, h = rot ? row.w : row.h, P = paperSize(), at = mmAt(ev);
+    const it = {id: S.nextId++, r: row.id, rot,
+      x: r3(Math.min(Math.max(0, at.x - w / 2), Math.max(0, P.w - w))), y: r3(Math.min(Math.max(0, at.y - h / 2), Math.max(0, P.h - h)))};
+    S.pages[S.page].push(it);
+    const s = snapPos(it, it.x, it.y);
+    it.x = s.x; it.y = s.y;
+    S.sel = it.id;
+  });
+}
+function onRowsEvent(ev) {
+  const t = ev.target, d = t.dataset;
+  if (ev.type === "click") {
+    if (d.place) change(() => { const r = placeRow(rowById(+d.place)); if (r) { S.sel = r.it.id; S.page = r.page; } else say("빈 자리가 없어요 — 다른 장이나 자동 배치를 쓰세요", "warn"); });
+    else if (d.duprow) change(() => dupRow(+d.duprow));
+    else if (d.delrow) change(() => delRow(+d.delrow));
+    return;
+  }
+  if (ev.type !== "change") return;
+  if (d.preset) {
+    const row = rowById(+d.preset), i = +t.value;
+    change(() => {
+      if (presets()[i] && presets()[i].w) setRowSize(row, i);
+      else setRowSize(row, i, row.w, row.h, row.unit);    // 직접 입력 — 지금 크기에서 시작
+    });
+  } else if (d.count) {
+    const row = rowById(+d.count), n = Math.max(0, Math.min(99, Math.round(+t.value || 0)));
+    change(() => { row.count = n; });
+  } else if (d.cw || d.ch || d.cu) {
+    const id = +(d.cw || d.ch || d.cu), row = rowById(id), box = t.closest(".row");
+    const unit = +box.querySelector(`select[data-cu="${id}"]`).value, k = unit === 1 ? 1 : 25.4;
+    const w = +box.querySelector(`input[data-cw="${id}"]`).value * k, h = +box.querySelector(`input[data-ch="${id}"]`).value * k;
+    const P = paperSize();
+    if (!(w >= 10 && h >= 10 && Math.min(w, h) <= Math.min(P.w, P.h) && Math.max(w, h) <= Math.max(P.w, P.h))) {
+      say("사진 크기는 10mm 이상, 용지보다 작게", "err"); render(); return;
+    }
+    change(() => setRowSize(row, customIdx(), w, h, unit));
+  }
+}
+function onSetting(ev) {
+  const b = ev.target.closest("button[data-v]");
+  const seg = ev.target.closest(".seg");
+  if (b && seg) {
+    if (seg.id === "segPaper") change(() => { S.paper = b.dataset.v; });
+    if (seg.id === "segLand") change(() => { S.land = b.dataset.v === "1"; });
+    if (seg.id === "segCrop") change(() => { S.crop = b.dataset.v === "1"; });
+  }
+}
+function numSetting(sel, key, lo, hi) {
+  $(sel).addEventListener("change", e => {
+    const v = +e.target.value;
+    if (!(v >= lo && v <= hi)) { say("값은 " + lo + "~" + hi, "err"); renderSettings(); return; }
+    S[key] = v; save(); render();
+  });
+}
+function hasFiles(ev) { return ev.dataTransfer && Array.from(ev.dataTransfer.types || []).indexOf("Files") >= 0; }
+function init() {
+  $("#back").href = "/?" + new URLSearchParams({t: T}).toString();
+  S = restore() || defaults(fresh());
+  $("#paper").addEventListener("pointerdown", onPaperDown);
+  $("#paper").addEventListener("pointermove", onPaperMove);
+  $("#paper").addEventListener("pointerup", onPaperUp);
+  $("#paper").addEventListener("pointercancel", onPaperUp);
+  ["click", "change"].forEach(t => $("#rows").addEventListener(t, onRowsEvent));
+  // 사진 크기(가로·세로)는 썸네일이 읽히면 안다 (EXIF 회전 반영 — Illustrator 가 놓는 방향과 같다)
+  const onImg = ev => {
+    if (ev.target.tagName !== "IMG") return;
+    const host = ev.target.closest("[data-row],[data-item]");
+    const id = host.dataset.row ? +host.dataset.row : (itemById(+host.dataset.item) || {it: {}}).it.r;
+    const row = rowById(id), a = ev.target.naturalWidth / ev.target.naturalHeight;
+    if (row && a > 0 && Math.abs((row.aspect || 0) - a) > 1e-4) { row.aspect = a; save(); render(); }
+  };
+  $("#rows").addEventListener("load", onImg, true);
+  $("#paper").addEventListener("load", onImg, true);
+  $("#rows").addEventListener("dragstart", ev => {
+    const h = ev.target.closest && ev.target.closest("[data-drag]");
+    if (!h) return;
+    ev.dataTransfer.setData("text/plain", "everstory-row:" + h.dataset.drag);
+    ev.dataTransfer.effectAllowed = "copy";
+  });
+  // 끌어다 놓기 — Finder 파일은 어디에 놓아도 올린다. 목록 사진은 용지에 놓으면 그 자리에 한 장.
+  let depth = 0;
+  addEventListener("dragenter", ev => { if (hasFiles(ev)) { depth++; $("#dropOverlay").hidden = false; } });
+  addEventListener("dragleave", ev => { if (hasFiles(ev) && --depth <= 0) { depth = 0; $("#dropOverlay").hidden = true; } });
+  addEventListener("dragover", ev => { ev.preventDefault(); });
+  addEventListener("drop", ev => {
+    ev.preventDefault();
+    depth = 0; $("#dropOverlay").hidden = true;
+    if (ev.dataTransfer.files && ev.dataTransfer.files.length) { upload(ev.dataTransfer.files); return; }
+    const txt = ev.dataTransfer.getData("text/plain") || "";
+    const m = /^everstory-row:(\d+)$/.exec(txt);
+    if (m && ev.target.closest && ev.target.closest("#paper")) dropRowAt(+m[1], ev);
+  });
+  document.querySelector("aside").addEventListener("click", onSetting);
+  numSetting("#fMargin", "margin", 0, 30); numSetting("#fGap", "gap", 0, 30); numSetting("#fBleed", "bleed", 0, 3);
+  $("#fMarks").addEventListener("change", e => { S.marks = +e.target.value; save(); render(); });
+  $("#fFill").addEventListener("change", e => { S.fill = e.target.checked; save(); });
+  $("#tabs").addEventListener("click", ev => {
+    const b = ev.target.closest("button");
+    if (!b) return;
+    if (b.dataset.page !== undefined) { S.page = +b.dataset.page; S.sel = null; save(); render(); }
+    else if (b.dataset.newpage) change(() => { S.pages.push([]); S.page = S.pages.length - 1; S.sel = null; });
+    else if (b.dataset.delpage) change(() => { S.pages.splice(S.page, 1); S.page = Math.max(0, S.page - 1); });
+  });
+  $("#selbar").addEventListener("click", ev => { const b = ev.target.closest("button[data-act]"); if (b) selAct(b.dataset.act); });
+  $("#selbar").addEventListener("change", ev => { const s = ev.target.closest("select[data-act]"); if (s) selAct(s.dataset.act, s.value); });
+  $("#outs").addEventListener("click", async ev => {
+    const b = ev.target.closest("button[data-open]");
+    if (!b) return;
+    const j = await api("/api/photoprint/open", {what: b.dataset.open, day: b.dataset.day, base: b.dataset.base});
+    if (j.error) say(j.error, "err");
+  });
+  $("#bChoose").onclick = choose;
+  $("#bClear").onclick = () => change(() => { S.rows = []; S.pages = [[]]; S.page = 0; S.sel = null; });
+  $("#bAuto").onclick = () => {
+    const res = autoLayout();
+    if (!res.ok) { say(res.reason, "err"); return; }
+    change(() => { S.pages = res.pages; S.page = 0; S.sel = null; });
+    const n = res.pages.reduce((a, p) => a + p.length, 0);
+    say("자동 배치 — " + res.pages.length + "장 · 사진 " + n + "칸" + (res.fill ? " (빈 곳 채움 " + res.fill + "칸)" : "") + ". 끌어서 고칠 수 있어요.", "ok");
+  };
+  $("#bUndo").onclick = () => { if (undo()) { save(); render(); } };
+  $("#bMake").onclick = make;
+  $("#bOuts").onclick = loadOuts;
+  addEventListener("keydown", ev => {
+    const tag = (ev.target.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "select" || tag === "textarea") return;
+    if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "z") { ev.preventDefault(); if (undo()) { save(); render(); } return; }
+    if (!S.sel || ev.metaKey || ev.ctrlKey) return;
+    const step = ev.shiftKey ? NUDGE_BIG : NUDGE;
+    const k = ev.key;
+    if (k === "Delete" || k === "Backspace") { ev.preventDefault(); selAct("del"); }
+    else if (k === "r" || k === "R") selAct("rot");
+    else if (k === "d" || k === "D") selAct("dup");
+    else if (k === "Escape") { S.sel = null; render(); }
+    else if (k === "ArrowLeft") { ev.preventDefault(); nudge(-step, 0); }
+    else if (k === "ArrowRight") { ev.preventDefault(); nudge(step, 0); }
+    else if (k === "ArrowUp") { ev.preventDefault(); nudge(0, -step); }
+    else if (k === "ArrowDown") { ev.preventDefault(); nudge(0, step); }
+  });
+  // 창 크기뿐 아니라 위 알림 줄(#msg)이 생기고 없어질 때도 무대 크기가 바뀐다 → 용지 배율을 다시
+  let rt = 0, lastBox = "";
+  const refit = () => {
+    const st = $("#stage"), box = st.clientWidth + "x" + st.clientHeight;
+    if (box === lastBox || drag) return;
+    lastBox = box; clearTimeout(rt); rt = setTimeout(renderPaper, 60);
+  };
+  if (window.ResizeObserver) new ResizeObserver(refit).observe($("#stage"));
+  else addEventListener("resize", refit);
+  render();
+  refreshInfo();
+  loadOuts();
+}
+function boot() {
+  const s = document.createElement("script");
+  s.src = url("/photoprint/engine.js");
+  s.onload = () => { E = window.EverstoryPhotoprint; init(); };
+  s.onerror = () => say("배치 엔진(Everstory_photoprint.jsx)을 못 불러왔어요 — 보드를 다시 켜 보세요", "err");
+  document.head.appendChild(s);
+}
+boot();
+</script></body></html>

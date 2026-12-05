@@ -3,8 +3,9 @@
 // 목적:
 //   고른 사진을 사진마다 정한 크기(여러 크기를 한 용지에 섞어도 됨)로 용지에 놓는다. '빈 곳 채우기'를 켜면
 //   정한 장수를 다 놓은 뒤 남는 자리를 고른 사진으로 돌아가며 반복해 용지를 꽉 채운다. 한 장에 안 들어가면
-//   대지를 늘려 다음 장으로 이어 간다. 주문 보드와 무관한 단독 스크립트다
+//   대지를 늘려 다음 장으로 이어 간다. 주문과 무관한 단독 스크립트로 시작했다
 //   (2026-11-14 사용자 "주문 보드 앱하고 합칠 필요는 없어" · "페이지에 꽉 채우고 다른 사이즈들도 같이").
+//   2026-12-04 부터 주문 보드 툴바 `사진 인화` 화면도 이 스크립트로 만든다 (아래 '주문 보드' — 대화창 실행은 그대로).
 //
 // 대화창:
 //   사진 목록 = 줄마다 사진 · 크기 · 장수. 같은 사진을 다른 크기로도 넣으려면 '고른 줄 한 줄 더'.
@@ -31,6 +32,12 @@
 //   - 문서는 저장하지 않고 열어 둔다
 //
 // 사용: File → Scripts → Other Script → Everstory_photoprint.jsx
+// 주문 보드 `사진 인화` 화면 (2026-12-04 — 사용자 "일러스트에서 배치, pdf 로 export 하고 출력은 pdf 에서"):
+//   보드가 $.global.__EVERSTORY_LAUNCH__ = { photoprint: 1, paperW, paperH, land, crop, bleed, marks, margin, gap,
+//   rows: [{ file, name, w, h, unit }], pages: [[{ e, x, y, w, h }]], out: { ai, pdf } } 로 넘기면 (읽자마자 지운다)
+//   대화창 없이 **받은 자리 그대로** 그린다 — 배치 계산·가운데 옮기기를 하지 않는다 (x·y = 용지 왼쪽 위에서 mm,
+//   w·h = 놓인 칸 크기, bleed = 보드가 칸 사이를 보고 줄인 값). 다 그리면 out.ai 로 저장하고, 칼선(KissCut)을 끈 채
+//   out.pdf 로 저장한 뒤 문서를 닫는다 (보드가 PDF 를 Acrobat 으로 연다 → 인쇄는 PDF 에서). .ai 에는 칼선이 켜져 있다.
 // 시험: $.global.__EVERSTORY_PHOTOPRINT_TEST__ = { entries: [{ file, w, h, unit: "in"|"mm", count }],
 //        paperW, paperH, orient, margin, gap, crop, bleed, marks, fillPage } 면 대화창 없이 그 값으로 돌고
 //        alert 대신 lastMessage · result 에 쓴다. { dialogProbe: function (ui) {…} } 면 대화창을 만들기만 하고
@@ -106,11 +113,18 @@
   var PACK_ROTS = 3;
   var MSG_MAX_ROWS = 15;         // 완료 창에 사진별 줄을 이만큼만
 
+  var PDF_PRESET = "[Illustrator Default]";   // 보드에서 만들 때 PDF 저장 사전설정 — Everstory_export_pdf.jsx 와 같다
+  var CUT_LAYER = "KissCut";                  // PDF 에서 끄는 칼선 레이어 (CutContour 모드)
+
   var testConfig = $.global.__EVERSTORY_PHOTOPRINT_TEST__;
+  // 주문 보드 `사진 인화` 화면이 넘긴 자리 — consume-once (다른 스크립트 몫이어도 지운다: 남아 있으면 다음 실행을 오염시킨다).
+  var launch = $.global.__EVERSTORY_LAUNCH__;
+  $.global.__EVERSTORY_LAUNCH__ = undefined;
 
   // ── 메인 ─────────────────────────────────────────────
   var opt;
-  if (testConfig && !testConfig.dialogProbe) opt = _optsFromTest(testConfig);
+  if (launch && launch.photoprint) opt = _optsFromLaunch(launch);
+  else if (testConfig && !testConfig.dialogProbe) opt = _optsFromTest(testConfig);
   else opt = _showDialog();
   if (!opt) return;
 
@@ -289,7 +303,7 @@
   //  시트 만들기
   // ═══════════════════════════════════════════════════════
   function _build(opt) {
-    var R = _packAll(opt.entries, opt);
+    var R = opt.layout || _packAll(opt.entries, opt);   // 보드가 넘긴 자리면 계산하지 않는다
     if (!R.ok) {
       var why = R.reason;
       if (R.entry !== undefined) why += "\n(" + opt.entries[R.entry].name + " — " + _sizeLabel(opt.entries[R.entry]) + ")";
@@ -297,7 +311,9 @@
       return;
     }
 
-    var bleedMm = _effectiveBleed(opt.crop, opt.bleed, opt.gap, opt.margin);
+    // 보드 자리: 블리드는 보드가 칸 사이를 보고 이미 줄여서 넘긴다 (손으로 옮긴 칸은 간격이 제각각이다).
+    var bleedMm = opt.layout ? (opt.crop && opt.bleed > 0 ? opt.bleed : 0)
+                             : _effectiveBleed(opt.crop, opt.bleed, opt.gap, opt.margin);
     var bleed = bleedMm * MM_TO_PT;
     var nPages = R.pages.length;
 
@@ -335,7 +351,7 @@
     for (var pg = 0; pg < nPages; pg++) {
       var ab = doc.artboards[pg].artboardRect;
       var page = R.pages[pg];
-      var off = _pageOffset(page, R.paperW, R.paperH, opt.margin);
+      var off = R.given ? { x: 0, y: 0 } : _pageOffset(page, R.paperW, R.paperH, opt.margin);
       var rects = [], plog = [];
       for (var k = 0; k < page.items.length; k++) {
         var it = page.items[k];
@@ -404,10 +420,26 @@
     if (opt.entries.length - failLines.length > MSG_MAX_ROWS) {
       lines.push("… 외 " + (opt.entries.length - failLines.length - MSG_MAX_ROWS) + "줄");
     }
+    // 보드에서 만들 때: .ai 저장 → 칼선 끄고 PDF 저장 → 닫기. 저장이 안 되면 문서를 열어 둔 채 알린다.
+    var docName = doc.name, saved = null, saveErr = "";
+    if (opt.out) {
+      try {
+        saved = _saveOut(doc, opt.out);
+      } catch (eSave) {
+        saveErr = (eSave && eSave.message) ? eSave.message : String(eSave);
+      }
+    }
+    var tail = "\n\n문서는 저장하지 않았어요. 사진은 링크라 사진 파일을 옮기면 안 돼요.";
+    if (saved) {
+      tail = "\n\nPDF 로 저장했어요 — 주문 보드가 Acrobat 으로 열어요. 인쇄는 PDF 에서.\n" + saved.pdf.fsName +
+             "\n(.ai 도 같은 폴더에 — 사진은 링크라 사진 파일을 옮기면 안 돼요)" +
+             (saved.closed ? "" : "\n⚠ 문서를 닫지 못했어요 — 지금 열린 문서는 PDF 를 가리켜요. ⌘S 하지 말고 닫아 주세요.");
+    } else if (opt.out) {
+      tail = "\n\n⚠ 저장하지 못했어요 (" + saveErr + ") — 문서는 열어 두었어요. 직접 저장해 주세요.";
+    }
     var msg = "완료 — 대지 " + nPages + "장 (용지 " + (R.paperLand ? "가로" : "세로") + ") · 사진 " + placedTotal + "칸" +
       (fillTotal ? (" (채움 " + fillTotal + "칸)") : "") +
-      (bleedMm > 0 ? (" · 블리드 " + _fmt(bleedMm) + "mm") : "") + "\n\n" + lines.join("\n") +
-      "\n\n문서는 저장하지 않았어요. 사진은 링크라 사진 파일을 옮기면 안 돼요.";
+      (bleedMm > 0 ? (" · 블리드 " + _fmt(bleedMm) + "mm") : "") + "\n\n" + lines.join("\n") + tail;
     if (lowPpi.length) msg += "\n\n⚠ 해상도가 낮아 흐릴 수 있어요 (" + LOW_PPI + " ppi 미만):\n" + lowPpi.join("\n");
     if (failLines.length) msg += "\n\n⚠ 못 놓은 사진 (그 자리는 비어 있어요):\n" + failLines.join("\n");
     if (opt.skipped > 0) msg += "\n\n⚠ HEIC " + opt.skipped + "장은 뺐어요 — JPG 로 바꿔서 넣어 주세요.";
@@ -416,10 +448,41 @@
       testConfig.result = {
         pages: nPages, paperLand: R.paperLand, paperW: R.paperW, paperH: R.paperH,
         placed: placedTotal, filled: fillTotal, bleedMm: bleedMm,
-        stats: stats, pageLog: pageLog, lowPpi: lowPpi, failed: failLines, docName: doc.name
+        stats: stats, pageLog: pageLog, lowPpi: lowPpi, failed: failLines, docName: docName,
+        saved: saved ? { ai: saved.ai.fsName, pdf: saved.pdf.fsName, closed: saved.closed } : null, saveError: saveErr
       };
     }
     _note(msg);
+  }
+
+  // 보드에서 만들 때의 저장. .ai 를 먼저 저장하고(칼선 켜짐 — Summa 로 보낼 파일), 칼선 레이어를 끈 채 PDF 로 저장한 뒤
+  // 닫는다 — PDF 로 saveAs 하면 문서가 PDF 를 가리키게 되므로 열어 두면 다음 ⌘S 가 PDF 를 덮는다.
+  // 닫는 것은 이 스크립트가 documents.add 로 만든 문서뿐이다.
+  function _saveOut(doc, out) {
+    var ai = new File(out.ai), pdf = new File(out.pdf);
+    if (!ai.parent.exists && !ai.parent.create()) throw new Error("폴더를 못 만들었어요: " + ai.parent.fsName);
+    // .ai 저장 옵션은 시트 스크립트(range·mixed _saveAi)와 같다 — PDF 호환을 끄면 사진이 링크로만 남아 가볍다
+    // (켜 두면 사진 6장 Letter 2장이 105MB 였다, 2026-12-04).
+    var aio = new IllustratorSaveOptions();
+    aio.compatibility = Compatibility.ILLUSTRATOR24;
+    aio.pdfCompatible = false;
+    aio.embedICCProfile = true;
+    doc.saveAs(ai, aio);
+    for (var i = 0; i < doc.layers.length; i++) {
+      if (doc.layers[i].name === CUT_LAYER) {
+        doc.layers[i].printable = false;
+        doc.layers[i].visible = false;
+      }
+    }
+    var po = new PDFSaveOptions();
+    po.pDFPreset = PDF_PRESET;
+    doc.saveAs(pdf, po);
+    // 닫기 전에 이 핸들이 방금 PDF 로 저장한 문서인지 본다 — 운영자는 저장 안 한 자기 문서를 열어 둔 채 쓴다
+    // (app.open 이 엉뚱한 핸들을 준 적이 있다, 2026-11-05). 아니면 닫지 않는다.
+    var same = false;
+    try { same = (doc.fullName.fsName === pdf.fsName); } catch (eName) { same = false; }
+    if (same) doc.close(SaveOptions.DONOTSAVECHANGES);
+    return { ai: ai, pdf: pdf, closed: same };
   }
 
   function _placePhoto(layer, file, slot, bleed, crop) {
@@ -1034,6 +1097,42 @@
       bleed: (t.bleed === undefined) ? DEF_BLEED_MM : t.bleed,
       marks: (t.marks === undefined) ? MARK_TRIM : t.marks,
       fillPage: (t.fillPage === undefined) ? DEF_FILL_PAGE : t.fillPage
+    };
+  }
+
+  // 주문 보드 `사진 인화` 화면이 넘긴 값 → opt. 값 검사는 보드(photoprint_board.build_launch)가 이미 했다.
+  // 줄(rows) = 사진 하나 · 크기 하나 (같은 사진 다른 크기는 줄이 둘). 칸이 줄의 가로·세로와 다르면 90° 놓인 칸이다
+  // (같은 줄·같은 방향 칸은 처음 놓은 것을 복제한다 — _build 의 cache 키).
+  function _optsFromLaunch(L) {
+    var entries = [], i, k;
+    var rows = L.rows || [];
+    for (i = 0; i < rows.length; i++) {
+      var f = new File(String(rows[i].file));
+      entries.push({
+        file: f, name: rows[i].name ? String(rows[i].name) : _displayName(f),
+        w: Number(rows[i].w), h: Number(rows[i].h), unit: (rows[i].unit === 1) ? 1 : 0, count: 0
+      });
+    }
+    var pages = [], src = L.pages || [];
+    for (i = 0; i < src.length; i++) {
+      var items = [];
+      for (k = 0; k < src[i].length; k++) {
+        var it = src[i][k], en = entries[it.e];
+        items.push({
+          e: it.e, x: Number(it.x), y: Number(it.y), w: Number(it.w), h: Number(it.h),
+          rot: Math.abs(Number(it.w) - en.w) > 0.01, fill: false
+        });
+      }
+      pages.push({ items: items });
+    }
+    return {
+      entries: entries, skipped: 0,
+      paperW: Number(L.paperW), paperH: Number(L.paperH), orient: L.land ? 2 : 1,
+      margin: Number(L.margin), gap: Number(L.gap), crop: !!L.crop, bleed: Number(L.bleed) || 0,
+      marks: (L.marks === MARK_CUT || L.marks === MARK_NONE) ? L.marks : MARK_TRIM, fillPage: false,
+      layout: { ok: true, given: true, pages: pages, area: 0,
+                paperW: Number(L.paperW), paperH: Number(L.paperH), paperLand: !!L.land },
+      out: L.out ? { ai: String(L.out.ai), pdf: String(L.out.pdf) } : null
     };
   }
 

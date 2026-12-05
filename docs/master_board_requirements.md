@@ -508,3 +508,30 @@ P0·P1 이 S1·S2 에 가장 크게 듣는다 (30분의 대부분이 Illustrator
   Illustrator 2026 실행 확인 (주문 사본, 스크립트마다 한 장): mixed 2″ 단일 · Christmas 리스 · Special Day 팝 · Ring 배지 — 만든 직후와 다시 열었을 때 모두 `KissCut 열림 · Regmark 잠김 · Info 잠김 · PrintData 열림`. 안 본 것 = mixed 의 Package·전 사이즈·다중 시트, Christmas·Special Day 의 다른 디자인, 대화창으로 실행하는 경로 (모두 같은 `_saveAi` 를 지난다).
   검사: `sim/range_output_test.js` (42 — 잠근 뒤 저장 · Info 만).
 
+
+### 사진 인화 — Letter · A4 (2026-12-04 구현 · 계산·개발 보드·Illustrator 2026 만들기 확인 끝 · **실제 출력은 아직**)
+
+사용자 12-04: "letter 사이즈 사진 출력하는건데, 여기서 사진 사이즈를 정해서 프린트 할수있는 세팅 … 사진을 찾아서 올릴수있는 기능 · 사진 사이즈를 고를수있는기능 · letter 나, a4 에 사진을 올려놓을수있는기능 · 사진을 드래그 할수있는 기능 … 이 기능을 주문보드에 넣으려면 어떻게".
+고른 것: 출력 = "일러스트에서 배치, pdf 로 export 하고 출력은 pdf 에서" · 자리 = 툴바 `사진 인화` 버튼 · 사진 = Finder 에서 찾기 + 끌어다 놓기.
+(11-14 "주문 보드 앱하고 합칠 필요는 없어" 로 따로 두었던 `Everstory_photoprint.jsx` 를 이번에 보드 화면이 부른다 — 대화창 실행은 그대로.)
+
+- **어떻게 넣었나** — 구성 미리보기와 같은 길: 브라우저 화면(`photoprint.html`)이 .jsx 엔진(`_packAll` · `_pageOffset` · `PHOTO_PRESETS`)을
+  `composed.extract_engine` 으로 그대로 받아 돌리고(미리보기 = 결과), `만들기` 는 `$.global.__EVERSTORY_LAUNCH__ = {photoprint: 1, rows, pages, …}` →
+  .jsx 가 대화창 없이 **받은 자리 그대로**(`layout.given` — 배치 계산·가운데 옮기기 안 함) 그린 뒤 `.ai` → 칼선 끈 `.pdf` → 자기 문서만 닫기 → 보드가 PDF 를 연다.
+  앱 창(WKWebView)은 파일 고르기 창을 못 띄워 `사진 찾기` 는 서버가 `osascript choose file` 로, 끌어다 놓기는 바이트를 받아 사본으로.
+- 화면에서 되는 것: 사진 넣기(여러 장 · HEIC → JPG 사본) · 줄마다 크기(프리셋 9 + 직접 입력) · 같은 사진 다른 크기 · 장수 · 놓기(사진 방향대로 빈 자리 →
+  돌려서 → 새 장) · 자동 배치(엔진) · 칸 끌기(이웃 + 간격 · 여백에 붙기) · 90° 돌리기 · 한 장 더 · 다른 장으로 · 빼기 · 되돌리기 ·
+  Letter/A4 · 세로/가로 · 여백 · 간격 · 꽉 채우기/전체 보이기 · 블리드 · 자르기 표시 · 검사(겹침 · 용지 밖 · 파일 없음 = 막음 / 여백 · 200 ppi 미만 · 재단기 = 알림) ·
+  최근 만든 것(PDF · .ai · 폴더 열기).
+- 저장: 저장소 `photoprint/<날짜>/`(gitignore — 고객 사진) · 주문 폴더에는 안 쓴다.
+- Illustrator 2026(30.8.2) 확인 (사진 6장 · Letter 2장): 8~15초 · 대지 2 · 사진 6장이 보드 자리 그대로 · `.ai`+`.pdf` 저장 · 내 문서만 닫힘(열려 있던 미저장 문서 그대로) ·
+  PDF 의 KissCut 레이어 꺼짐 · `.ai` 에는 켜짐 · 재단 표시 모양 = 보드 미리보기. `.ai` 저장 옵션을 시트 스크립트 `_saveAi` 와 맞춰(PDF 호환 끔) 105MB → 약 1MB.
+  **PDF 는 약 105MB** — [Illustrator Default] 가 사진을 원본 해상도로 품는다 (줄일 거면 다운샘플 사전설정 — 아래 '다음').
+- 검사: `photoprint_board_test.py` (53, 새 파일) · `photoprint_ui_test.js` (50, 새 파일) · 기존 보드 검사 전부 그대로 통과 · `sim/photoprint_pack_test.js` 통과.
+- **확인 못 한 것**: `사진 찾기` 의 Finder 창이 앱 창 앞에 뜨는지(눌러 보지 못함 — 사진 정보 API 로 대신 넣어 확인) · 앱 창(WKWebView)으로 Finder 파일을 실제로 끌어다 놓기 ·
+  아이폰 실제 HEIC(sips 로 만든 HEIC 만) · **실제 인쇄**(크기 100% · 색 · 여백).
+- **보드에 넣는 다른 길 (조사, 안 함)**:
+  1. 주문 행 버튼 — 그 주문 `01_original` 사진을 미리 넣은 채 사진 인화 화면을 연다 (사진 인화 상품이 생기면).
+  2. 보드에서 바로 인쇄 — P4-3 의 `lp` 길을 그대로 쓰되 사진 인화지 설정을 `--capture` 로 따로 하나 더 (지금 `print_profile.json` 은 시트용 A4 · Ultra Premium Photo Paper Glossy 하나뿐 — Letter 사진용은 없다).
+  3. PDF 크기 줄이기 — 300 ppi 다운샘플 PDF 사전설정(Illustrator 에 하나 만들어 `PDF_PRESET` 에 이름만).
+  4. Illustrator 없이 보드가 PDF 를 바로 만들기 — 빠르지만 새 의존성(또는 손으로 짠 PDF 쓰기)이 필요하고 "일러스트에서 배치" 결정과 다르다 → 기각.
