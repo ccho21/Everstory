@@ -96,7 +96,7 @@ x-amz-expiration: expiry-date="...", rule-id="ExpireAllObjectsAfterNinetyDays"
   **작은 이름 `넣기 · 빼기`** 버튼(이름 스타일 아래)으로 주문마다 넣고 뺀다 — 새 주문을 열면 다시 넣기. 서버 기능 `smallName` 이라
   **처음 한 번은 보드 앱을 다시 켜야** 버튼이 보인다 (예전 서버면 버튼이 숨고 늘 넣는다). 미리보기 요약 줄에 작은 이름 크기(또는 "작은 이름 뺌")가 나온다.
   두 단어 이름은 두 줄이 한 스티커로 이어진다. 주문에 `Name style` 이 있으면(`job.name_style`) 그 스타일이 먼저 골라지고 안내 문구가 뜬다 (2026-09-19);
-  없으면 마지막에 고른 스타일(브라우저 저장)을 쓴다. 규칙은 `sim/README.md` "이름 스타일".
+  없으면 마지막에 고른 스타일(브라우저 저장)을 쓴다. 규칙은 `tests/README.md` "이름 스타일".
 - **Santa Photo 주문** (2026-11-28, `job.xmas`): 스타일대로 연다 — `plain`(캐릭터만) · `merry`(Merry Christmas) = **Composed**
   그대로, `merry` 는 `리본 띠` 를 Merry Christmas 로 켠다(1.5″ 이상 스티커 아래에 리본 — `Everstory_range.jsx` `COMPOSED_RIBBONS`).
   `card`(홀리데이 카드) = 헤더 스크립트 **Christmas** · 디자인 홀리데이 카드 · 이름 = 주문 `Name` · 사진 전부. 직전 주문의 스크립트·리본은
@@ -109,7 +109,7 @@ x-amz-expiration: expiry-date="...", rule-id="ExpireAllObjectsAfterNinetyDays"
   디자인 칸 아래 줄에 주문 내용과 주문 메모(`job.notes`, 경고색)가 뜬다. 일반 주문을 열면 스크립트는 그대로 둔다 (운영자 선택).
 - **배치 고르기** (2026-09-16 사용자): 오른쪽 칸 `후보` 의 작은 그림 — **스타일**(가운데·양옆·모으기·가장자리·아래쪽)과 고른 스타일의
   **변형**(기본·좌우 바꿈·섞기). 왼쪽 `이름 위치`(자동·왼쪽·가운데·오른쪽). 시트마다 따로 고르고, `모든 시트에` 로 맞출 수 있다.
-  스타일 줄은 화면을 먼저 그린 뒤 나눠 계산한다(시트당 20~40ms). 규칙은 `sim/README.md` "배치 선택".
+  스타일 줄은 화면을 먼저 그린 뒤 나눠 계산한다(시트당 20~40ms). 규칙은 `tests/README.md` "배치 선택".
 - **가운데 시트 미리보기**: **배치는 range.jsx 엔진을 그대로 돌린 결과**(손으로 고쳤으면 고친 판)라 시트 나눔·크기·자리가 Illustrator 결과와 같다
   (`/composed/engine.js` 가 .jsx 에서 함수·상수를 자동으로 뽑는다 — 엔진 사본이 없다). 이름 글자·데코는 라이브러리 그림
   (`templates/art_preview`, `/api/composed/art`)을 엔진이 정한 자리(`_artLetterBoxes`)에 놓는다 — 그림이 없으면 색 타일·이모지.
@@ -351,7 +351,7 @@ projects/{고객명 주문번호}/
 - **한 값으로 안 좁혀지면 채우지 않고 `notes` 에 이유를 남긴다.** line item 이 여럿이고
   재질이 엇갈리면 임의로 하나를 고르는 순간 절반이 틀린 재질로 나간다.
 - 일러스트(`Everstory_mixed.jsx`)는 `job` 이 있으면 그대로 쓰고, 없으면(구 매니페스트)
-  SKU 를 직접 해석한다. 두 경로가 같은 값을 내는지는 `sim/ordertest.js` 가 **python
+  SKU 를 직접 해석한다. 두 경로가 같은 값을 내는지는 `tests/ordertest.js` 가 **python
   `build_job` 을 실제로 호출해 교차 검증**한다.
 - 이미 받아둔 주문은 `--backfill-job` 으로 채운다 (매니페스트 안의 값만 쓰므로 토큰 불필요).
 
@@ -464,7 +464,7 @@ PSD 생성은 `sips` 인코더에 의존하지 않는다. 썸네일은 운영 �
 변환 실패는 FAIL로 남기고 후반 검사도 계속한다. `sips`가 없으면 해당 검사 묶음을 건너뛴 것으로 따로 표시한다.
 직접 호출과 HTTP 핸들러의 캐시는 모두 임시 폴더를 사용하고, 종료 시 서버와 임시 파일을 정리한다.
 Illustrator 는 부르지 않는다 (`launch_illustrator` 를 바꿔 끼움). node 가 있으면 브라우저용 엔진과
-`sim/extract_all.js` 추출본이 **같은 배치**를 내는지 실제로 돌려 비교한다.
+`tests/extract_all.js` 추출본이 **같은 배치**를 내는지 실제로 돌려 비교한다.
 
 개발용 서버 옵션 (기본 실행은 옵션 없이 그대로):
 
@@ -476,7 +476,7 @@ python3 webui.py --port 8790 --token dev --no-browser --no-refresh --projects /t
 
 `label_test.py` 는 Shopify 배송지에서 자주 비는 필드(`company`·`address2`·`provinceCode`·
 `zip`)의 조합을 고정한다. python 이 쓴 파일을 `.jsx` 파서가 그대로 읽는지는
-`sim/labeltest.js` 가 **양쪽을 실제로 실행해** 교차검증한다 (`ordertest.js` 와 같은 방식).
+`tests/labeltest.js` 가 **양쪽을 실제로 실행해** 교차검증한다 (`ordertest.js` 와 같은 방식).
 
 `progress_test.py` 는 `project_progress` / `fill_progress` / `summary_note` 를 실제 파일로
 검증한다 — 페어 한쪽만 있는 경우, 한글 파일명(NFD), 사진 아닌 파일, 사진 0장 주문 등

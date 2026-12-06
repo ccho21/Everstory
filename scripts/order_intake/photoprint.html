@@ -252,7 +252,7 @@ function allChecks(st = S) {
   const bad = BAD.some(k => counts[k] > 0);
   return {perPage, counts, bad, items};
 }
-// 끝에서 끝으로 자르기만으로 다 떼어낼 수 있는가 (재단기) — sim/photoprint_pack_test.js 와 같은 판정.
+// 끝에서 끝으로 자르기만으로 다 떼어낼 수 있는가 (재단기) — tests/photoprint_pack_test.js 와 같은 판정.
 function guillotine(rs) {
   if (rs.length <= 1) return true;
   const xs = [...new Set(rs.map(r => r.x + r.w))], ys = [...new Set(rs.map(r => r.y + r.h))];

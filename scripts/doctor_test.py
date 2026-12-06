@@ -240,11 +240,11 @@ class DoctorTests(unittest.TestCase):
             sandbox = Path(tmp) / "repo"
             sandbox.mkdir()
             doctor.copy_test_sandbox(ROOT, sandbox)
-            self.assertTrue((sandbox / "sim/extract.js").is_file())
+            self.assertTrue((sandbox / "tests/extract.js").is_file())
             self.assertTrue((sandbox / "scripts/order_intake/intake.py").is_file())
             self.assertTrue((sandbox / "scripts/doctor_test.py").is_file())
             self.assertTrue((sandbox / "docs/business/products.md").is_file())
-            self.assertFalse((sandbox / "sim/packer.js").exists())
+            self.assertFalse((sandbox / "tests/packer.js").exists())
             shutil.rmtree(str(sandbox))
         after, after_errors = doctor.snapshot_tree(ROOT)
 

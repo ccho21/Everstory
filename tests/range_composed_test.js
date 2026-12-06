@@ -5,7 +5,7 @@
 //   · 사진 종류 → 크기 범위 (사용자 확정 표) · 실주문 사람 사진 24장 자동 판별 · 종류가 들어간 배치
 //   · 파일명 표시(SML·MED·BIG, 옛 6티어·FAM) → 종류 · 표시 있는 사진은 측정 안 함 · 표시 없는 사진만 자동 판별
 //   · 결정론 · 누락 보고 일치 · 검증기 음성 케이스 · 입력 불변
-// node sim/range_composed_test.js
+// node tests/range_composed_test.js
 const fs = require('fs'), path = require('path'), os = require('os'), cp = require('child_process'), assert = require('assert');
 const ROOT = path.resolve(__dirname, '..'), SOURCE = path.join(ROOT, 'Everstory_range.jsx');
 const before = fs.readFileSync(SOURCE);

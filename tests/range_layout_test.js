@@ -1,7 +1,7 @@
 // 면적 등급 행 조판 (v3, 2026-09-13) — 최신 Illustrator 소스를 추출해 검사한다. Adobe API 없음, 소스 무변경.
 //   · 셀 = 면적 등급 식(w=√(A·a), h=√(A/a), 최장변 상한) · 사진별 최소 수량 · 개수 차이 · Small 은 사진마다 두 등급
 //   · 사진·데코·이름 박스 간격 ≥ 1.5mm · 행 아랫선 정렬 · 양끝 맞춤 · 데코 행당 ≤ 2 · 이름 위 가운데 · 결정론 · 입력 불변
-// node sim/range_layout_test.js [--report]
+// node tests/range_layout_test.js [--report]
 const fs=require('fs'),path=require('path'),os=require('os'),cp=require('child_process'),assert=require('assert');
 const ROOT=path.resolve(__dirname,'..'),SOURCE=path.join(ROOT,'Everstory_range.jsx');
 const before=fs.readFileSync(SOURCE),dir=fs.mkdtempSync(path.join(os.tmpdir(),'everstory-layout-test-'));

@@ -17,7 +17,7 @@
 //   4) 보내는 사람: 로고 + TORONTO.
 //  모든 시트 위·아래 여백에 TOP / BOTTOM 을 찍는다 — 프린터에 넣는 방향 (TOP 이 먼저).
 //
-//  레거시 (2026-11-10 대화창에서 뺐다 — 코드·sim/labeltest.js 만 남음, testConfig 로만 돈다)
+//  레거시 (2026-11-10 대화창에서 뺐다 — 코드·tests/labeltest.js 만 남음, testConfig 로만 돈다)
 //  운영 방식 = **칼선 선(先) 일괄 · 인쇄 후(後) 분할**
 //   1) CUTLINE 모드로 빈 12분할 칼선만 낸 시트를 만들어 재고로 둔다.
 //   2) 주문이 3건 오면 PRINT 모드로 1~3번 칸에만 인쇄한다.
@@ -147,7 +147,7 @@
     else { alert(m); }
   }
 
-  // ── 순수 계산 (sim/labeltest.js 가 이걸 그대로 뽑아 검증한다) ───
+  // ── 순수 계산 (tests/labeltest.js 가 이걸 그대로 뽑아 검증한다) ───
 
   function sheetSpec(name) {
     var s = SHEET_SPECS[name];

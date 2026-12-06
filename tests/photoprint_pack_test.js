@@ -1,12 +1,12 @@
 // Everstory_photoprint.jsx 배치 계산(guillotine 패킹 + 빈 곳 채우기) 검사.
 //
-// 실행 (저장소 루트에서): node sim/photoprint_pack_test.js [Everstory_photoprint.jsx 경로]
+// 실행 (저장소 루트에서): node tests/photoprint_pack_test.js [Everstory_photoprint.jsx 경로]
 //
 // 매번 실제 소스에서 함수·상수를 메모리로 뽑아 쓴다 — 저장소에 사본을 남기지 않아 낡은 사본으로 통과할 수 없다.
 // 보는 것: 칸 겹침·간격 · 여백 침범 · 칸 크기(그대로 또는 90°) · 정한 장수 · 끝에서 끝으로 자르기만으로
 // 떼어낼 수 있는지(재단기) · 격자 수준으로 들어가는지(2.5×3.5″ Letter 8칸, 4×6 인화지 2×3 4칸, 증명사진 3×4cm —
 // 칸 방향 자유만 쓰던 첫 버전이 7칸·3칸이었다, 2026-11-14) · 무작위 200번.
-// Illustrator 그리기(클립·재단 표시·칼선)는 여기서 못 본다 — sim/README.md 의 osascript 방법으로 따로.
+// Illustrator 그리기(클립·재단 표시·칼선)는 여기서 못 본다 — tests/README.md 의 osascript 방법으로 따로.
 
 const fs = require('fs');
 const path = require('path');

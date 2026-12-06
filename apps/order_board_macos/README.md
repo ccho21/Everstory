@@ -6,13 +6,13 @@
 ## 빌드
 
 ```bash
-./prototypes/order_board_macos/build.sh
+./apps/order_board_macos/build.sh
 ```
 
 산출물:
 
 ```text
-prototypes/order_board_macos/dist/Everstory 주문 보드.app
+apps/order_board_macos/dist/Everstory 주문 보드.app
 ```
 
 ## 첫 실행

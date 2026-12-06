@@ -27,7 +27,7 @@
 //   · 셀 = 칼선까지 포함한 박스. 셀 사이 최소 간격 1.5mm (mixed.jsx 와 동일).
 //   · 주문 매니페스트 프리필은 이 테스트 파일에 없다.
 //
-//  배치 엔진 (v3, 2026-09-13): 순수 ES3, Adobe API 없음, 결정적 완전 열거(수백 조합). Node 검증 sim/range_layout_test.js.
+//  배치 엔진 (v3, 2026-09-13): 순수 ES3, Adobe API 없음, 결정적 완전 열거(수백 조합). Node 검증 tests/range_layout_test.js.
 //  이름·데코 그리기 엔진은 mixed.jsx 에서 복사 — 고칠 일이 있으면 mixed.jsx 를 먼저 고치고 여기로 복사한다.
 //
 //  그리기 파이프라인: 아래 "mixed.jsx 그대로" 구간은 Everstory_mixed.jsx 2026-09-06 판을
@@ -79,7 +79,7 @@
 //     22mm(안 되면 19mm)로 따로 자리를 잡는다 — 사다리 사진 뒤 · 빈틈 추가 사진 앞, 데코 6개 안에서 (_composedPlaceBubbles).
 //     레트로 말풍선 그림은 scripts/art_library/build_retro_bubbles.jsx 가 deco_art_v1.ai 에 그린다.
 //
-//  검증: sim/range_layout_test.js · sim/range_name_test.js · sim/range_output_test.js · sim/range_composed_test.js.
+//  검증: tests/range_layout_test.js · tests/range_name_test.js · tests/range_output_test.js · tests/range_composed_test.js.
 //  Illustrator 실행은 테스트 시트로.
 //
 //  사용: File → Scripts → Other Script → Everstory_range.jsx
@@ -1417,7 +1417,7 @@
   //  · 이름(큰 레터, 위 가운데) 양옆: 이름 중간 높이까지 올라오는 세로 셀이 있으면 양쪽에 세우고(flank), 이름 아래 홈에 한 행을 넣는다.
   //  · 데코(RANGE_DECO_SIZE_MM)는 행에 자리를 예약해 넣는다 — 칸을 비우지 않는다. 행마다 최대 2개, 양끝·가운데를 번갈아.
   //  · 탐색 = (flank 여부) × (위 군 행 수) × (아래 군 행 수) × (데코 분배 5종) 을 전부 만들어 비교. 결정적, 수백 조합.
-  //  좌표 = body 좌상단 원점, y 아래로, 단위 pt. 순수 ES3, Adobe API 없음. Node 검증 sim/range_layout_test.js.
+  //  좌표 = body 좌상단 원점, y 아래로, 단위 pt. 순수 ES3, Adobe API 없음. Node 검증 tests/range_layout_test.js.
   // ═════════════════════════════════════════════════════════
 
   // 면적 등급 sideMm 의 셀 (mm). 비율 a = w/h. 최장변이 capMm 를 넘으면 그 변을 cap 에 맞추고 면적은 줄어든다.
@@ -1818,7 +1818,7 @@
   //  ② 등급별 장수 = 면적 배분(레퍼런스 실측 비중) ③ **큰 것부터** 놓는다 — 앞 COMPOSED_SPREAD_COUNT 장은
   //  서로 멀리(분산), 나머지는 빈틈에 밀착 ④ 같은 사진은 떨어뜨린다 ⑤ 셀 = 사진 + 2×rim(흰 테두리)
   //  ⑥ 충돌은 사각형(셀) + 기존 gap ⑦ 결정적 — 난수도 변형 탐색도 없다(한 판).
-  //  Node 검증 sim/range_composed_test.js.
+  //  Node 검증 tests/range_composed_test.js.
   // ═════════════════════════════════════════════════════════
 
   function _composedDist(ax, ay, bx, by) {

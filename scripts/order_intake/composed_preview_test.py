@@ -3,7 +3,7 @@
 """'구성' 화면(Composed 미리보기) 백엔드 검증. 네트워크 없음 (127.0.0.1 임시 서버만).
 
 미리보기는 Everstory_range.jsx 엔진을 브라우저에서 그대로 돌린다. 여기서는 그 앞뒤를 고정한다:
-  · engine_js 추출이 sim/extract_all.js 와 같은 심볼을 뽑고 같은 배치를 내는지 (node 가 있으면 실제로 돌려 비교)
+  · engine_js 추출이 tests/extract_all.js 와 같은 심볼을 뽑고 같은 배치를 내는지 (node 가 있으면 실제로 돌려 비교)
   · 백엔드 상수(종류·재질·테두리·이름 스타일)가 .jsx 와 같은지 · 이름·데코 미리보기 그림이 치수표·데코 순서와 맞는지
   · 폴더·페어·캐시 읽기의 경계 — 경로 조작, 한쪽만 있는 페어, NFD 한글, 캐시 지문 불일치, 손상 캐시
   · 'Illustrator 에서 만들기' 요청 검사와 launch 값 (Illustrator 는 부르지 않는다 — launch_illustrator 를 바꿔 끼운다)
@@ -126,7 +126,7 @@ try:
     NODE = shutil.which("node")
     NFD_HARIN = unicodedata.normalize("NFD", "하린")
 
-    print("══ 엔진 추출 = sim/extract_all.js ══")
+    print("══ 엔진 추출 = tests/extract_all.js ══")
     src = open(RANGE_JSX, encoding="utf-8").read()
     js = cp.extract_engine(src)
     names_py = re.search(r"return \{ (.*) \};\n\}\)\(\);\s*$", js).group(1).split(", ")
@@ -145,7 +145,7 @@ try:
         tmp_node = os.path.join(root, "_node")
         os.makedirs(tmp_node)
         node_mod = os.path.join(tmp_node, "range_node.js")
-        subprocess.run([NODE, os.path.join(ROOT, "sim", "extract_all.js"), RANGE_JSX, node_mod],
+        subprocess.run([NODE, os.path.join(ROOT, "tests", "extract_all.js"), RANGE_JSX, node_mod],
                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         exp = re.search(r"module\.exports = \{ (.*) \};", open(node_mod, encoding="utf-8").read()).group(1)
         names_node = [n.split(":")[0] for n in exp.split(", ")]

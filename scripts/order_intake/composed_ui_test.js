@@ -18,7 +18,7 @@ function check(name, condition) {
 }
 async function main() {
   const enginePath = path.join(temp, 'range.js');
-  execFileSync(process.execPath, [path.join(root, 'sim/extract_all.js'), path.join(root, 'Everstory_range.jsx'), enginePath], {stdio: 'pipe'});
+  execFileSync(process.execPath, [path.join(root, 'tests/extract_all.js'), path.join(root, 'Everstory_range.jsx'), enginePath], {stdio: 'pipe'});
   const engine = require(enginePath);
   const elements = new Map(), saved = new Map();
   function element(key) {
@@ -662,7 +662,7 @@ async function main() {
       submitted.manual[0].photos.every((e, i) => e.inch === on.placed[i].inch));
     read('S.busy = false');
 
-    // 크기를 직접 정한 사진은 그 범위 그대로 (엔진이 지키는지는 sim/range_composed_test.js — 여기 합성 환경은 배열이 다른 realm 이라 직접 범위를 못 돌린다)
+    // 크기를 직접 정한 사진은 그 범위 그대로 (엔진이 지키는지는 tests/range_composed_test.js — 여기 합성 환경은 배열이 다른 realm 이라 직접 범위를 못 돌린다)
     read('S.pairs[0].sizeMin = 1.5; S.pairs[0].sizeMax = 2.5');
     check('크기를 직접 정한 사진은 넓힌 범위가 아니라 고른 범위로 보인다',
       read('rangeOf(S.pairs[0])[0]') === 1.5 && read('rangeOf(S.pairs[0])[1]') === 2.5 && read('autoRange(S.pairs[0])[0]') === 1);

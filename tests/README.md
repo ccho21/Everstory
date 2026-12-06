@@ -1,4 +1,6 @@
-# sim — `Everstory_mixed.jsx` 배치 검증 하니스
+# tests — `Everstory_mixed.jsx` 배치 검증 하니스
+
+(2026-12-06 까지 폴더 이름이 `sim/` 이었다 — 옛 기록·커밋에 나오는 `sim/…` 은 지금 `tests/…` 다.)
 
 Illustrator 를 켜지 않고 **배치 로직만** node 로 돌려본다.
 `.jsx` 에서 패커 함수·상수를 **텍스트로 추출**하므로 손으로 베낀 사본이 없고,
@@ -7,20 +9,20 @@ Illustrator 를 켜지 않고 **배치 로직만** node 로 돌려본다.
 ## .jsx 를 고쳤으면 이것부터
 
 ```bash
-cd sim && node extract.js ../Everstory_mixed.jsx packer.js && node hoisttest.js && node nametest.js && node modetest.js && node ordertest.js && node regress.js
+cd tests && node extract.js ../Everstory_mixed.jsx packer.js && node hoisttest.js && node nametest.js && node modetest.js && node ordertest.js && node regress.js
 ```
 
 `extract.js` 를 먼저 안 돌리면 **낡은 `packer.js` 로 테스트가 통과**한다. 실제로 여러 번 당했다.
 
-별도 `Everstory_range.jsx`의 출력 검증은 저장소 루트에서 `node sim/range_output_test.js`로 실행한다.
+별도 `Everstory_range.jsx`의 출력 검증은 저장소 루트에서 `node tests/range_output_test.js`로 실행한다.
 매번 실제 소스를 임시 폴더에 추출하며, 칼선 위치·크기 보정, 보정 후 재측정, 사진별 실제 생성 수량,
 오류 시 저장 차단, 그림 스티커(데코·레트로 글자) 칼선에서 구멍선 빼기(`_artCutOuterOnly`),
 사진 칼선 = 트레이스의 가장 큰 조각(`_largestTraceShape` — 떨어진 얼룩이 칼선이 되던 2026-09-22 버그, mixed.jsx 와 글자 그대로 같은지)을 검사한다.
 Illustrator 호출은 모의 구현이므로 실제 Adobe 출력·인쇄 검증을 대신하지 않는다.
 
-이름 + 데코는 `node sim/range_name_test.js`로 검증한다 — v3 엔진이 이름을 위 가운데에 두고, 전신 사진이 있으면 양옆에 세우며(flank), 데코를 행의 남는 폭에 행당 ≤ 2 로 넣는지, 이름이 없으면 데코도 없는지. 이름 spec(한글·긴 이름) 도 여기. 글자 엔진은 mixed 복사본이라 `nametest.js` 가 덮는다.
+이름 + 데코는 `node tests/range_name_test.js`로 검증한다 — v3 엔진이 이름을 위 가운데에 두고, 전신 사진이 있으면 양옆에 세우며(flank), 데코를 행의 남는 폭에 행당 ≤ 2 로 넣는지, 이름이 없으면 데코도 없는지. 이름 spec(한글·긴 이름) 도 여기. 글자 엔진은 mixed 복사본이라 `nametest.js` 가 덮는다.
 
-현재 Range 배치(v3 면적 등급 행 조판)는 `node sim/range_layout_test.js`로 검증한다.
+현재 Range 배치(v3 면적 등급 행 조판)는 `node tests/range_layout_test.js`로 검증한다.
 셀 = 면적 등급 식(w=√(A·a), h=√(A/a), 최장변 상한), 사진별 최소 수량·개수 차이, Small 은 사진마다 두 등급, 사진·데코·이름 간격,
 행 아랫선 정렬·양끝 맞춤, 데코 행당 ≤ 2, 이름 위 가운데, 결정론, 입력 불변, 계획 오류 차단을 실제 최신 소스에서 검사한다.
 `range_block_test.js`(블록 조판, 2026-09-08~12) 는 v3 로 바뀌며 `~/.Trash/everstory-cleanup-2026-09-12/backup-2026-09-13/` 으로 옮겼다.
@@ -29,7 +31,7 @@ Illustrator 호출은 모의 구현이므로 실제 Adobe 출력·인쇄 검증�
 임시 폴더에 한다. 저장소에 사본이 남지 않아 낡은 사본으로 통과할 수가 없다. 그냥 `node labeltest.js`.
 
 `Everstory_photoprint.jsx`(누끼 없는 사각 사진 인화 · 여러 크기 섞기 · 빈 곳 채우기)의 배치는 저장소 루트에서
-`node sim/photoprint_pack_test.js` 로 검증한다. 추출은 메모리에서만 해 사본이 남지 않는다. 칸 겹침·간격, 여백 침범,
+`node tests/photoprint_pack_test.js` 로 검증한다. 추출은 메모리에서만 해 사본이 남지 않는다. 칸 겹침·간격, 여백 침범,
 칸 크기(그대로 또는 90°), 정한 장수, 끝에서 끝으로 자르기만으로 떼어낼 수 있는지(재단기), 격자 수준으로 들어가는지
 (2.5×3.5″ Letter 8칸 · 4×6 인화지 2×3 4칸 · 증명사진 3×4cm Letter 36칸 — 칸 방향 자유만 쓰던 첫 버전은 7칸·3칸이었다, 2026-11-14), 무작위 200번을 본다.
 
@@ -83,14 +85,6 @@ osascript -e 'set js to (read POSIX file "/path/wrapper.jsx" as «class utf8»)'
 | `labeltest.js` | 주소 라벨 격자 — 칸 겹침·시트 밖·급지 선단 여백·부분 인쇄 칸 배정 + `intake.py --labels` 왕복 | 주소가 칼선에 걸리거나 엉뚱한 칸에 찍힌다 |
 | `verify_impl.js` | Package 3버킷 배분층 (레거시 호환·배타성·누락 0) | 디자인이 시트 배분에서 사라진다 |
 | `plugin_bucket_test.js` | UXP 플러그인의 버킷 파싱·NN 카운트 정규식. `plugins/everstory_save/main.js` 에서 실코드를 추출 (UXP 는 node 로 못 돌린다) | Phase A 가 파일명 버킷을 잘못 읽는다 |
-
-### 진단 도구 — 필요할 때만
-
-| 파일 | 쓸 때 |
-|---|---|
-| `rowdump.js` | 시트에 빈 구간이 보일 때. 행별 tier·높이·컷 수·잔여 폭을 덤프한다 |
-| `pkg_bucket_sim.js` | 인치 사다리 정책을 바꿔볼 때. 후보별 충전율 비교 |
-| `bench.js` | 배분층이 느려졌거나 메모리가 새는지 볼 때 |
 
 ## 생성물 — 커밋하지 않는다 (`.gitignore`)
 
@@ -151,12 +145,12 @@ Node 실측(2026-09-13, Sanvi 4장): Small 이름 있음 = 사진 18(3/5/5/5) + 
 ## 정리 기록 (2026-09-12)
 
 기준: "받았을 때 예쁘고 완성도 높은 시트" 에 안 맞는 것 — 채움률·개수 연구(09-06 `package_*`, 09-07 `range_ordered_preview`·`range_fill_test`·`baseline/range-before-blocks.jsx`, 09-08 `range_block_review`·`range_deco_preview`), 고정 격자 컨셉 C(`business_*`·`sheet_layout_concepts.py`·`run_business_layout_in_illustrator.jsx`), 1.5/1.75″ 연구(`large_two_size_analysis.js`), 구 러너 배치(`run_large_layout_test`·`run_large_ratio_test`·`run_large_masonry_test`·`update_large_layout_review`) —
-를 `~/.Trash/everstory-cleanup-2026-09-12/sim/` 로 옮겼다(원경로 미러, 휴지통 비우기 전 복구 가능). 결론은 이 문서의 "시뮬로 확정한 것" 에 남아 있다 (당시 결과 폴더 `docs/reports/range-block-implementation-2026-09-08/` 는 2026-09-16 정리 때 휴지통으로).
+를 `~/.Trash/everstory-cleanup-2026-09-12/tests/` 로 옮겼다(원경로 미러, 휴지통 비우기 전 복구 가능). 결론은 이 문서의 "시뮬로 확정한 것" 에 남아 있다 (당시 결과 폴더 `docs/reports/range-block-implementation-2026-09-08/` 는 2026-09-16 정리 때 휴지통으로).
 
 ## 정리 기록 (2026-09-16)
 
 사용자 결정: "다 필요 없다, 새롭게 간다" — Composed(`Everstory_range.jsx`)로 간다.
-- **디자인 랩 통째로** (09-08~09 Small/Large 시안 러너 — 운영 코드가 쓰지 않았다): `sim/` 의 `large_*` 9개 · `layout_*` 4개 ·
+- **디자인 랩 통째로** (09-08~09 Small/Large 시안 러너 — 운영 코드가 쓰지 않았다): `tests/` 의 `large_*` 9개 · `layout_*` 4개 ·
   `export_illustrator_layout_test.js` · `illustrator_layout_test.template.jsx` · `run_large_dense_test.jsx` · `run_layout_kisscut_test.jsx` ·
   `update_large_dense_review.js` · `render_range_blocks.py`, `prototypes/` 의 러너·엔진·메모 7개, `docs/reports/template-layout-build-2026-09-08/`.
 - **mixed.jsx 미커밋 작업분**(09-11~12 알파벳 아트·데코 엔진 +621줄)과 짝 테스트(`extract.js`·`nametest.js` 수정분, `decotest.js`)는
@@ -167,9 +161,17 @@ Node 실측(2026-09-13, Sanvi 4장): Small 이름 있음 = 사진 18(3/5/5/5) + 
   `range_layout_test.js --report` 는 이제 결과를 임시 폴더에 쓴다.
 전부 `~/.Trash/everstory-cleanup-2026-09-16/` 로 옮겼다(원경로 미러, 휴지통 비우기 전 복구 가능).
 
+
+## 정리 기록 (2026-12-06)
+
+사용자 "필요없는건 지우고, 이름은 적절하게 바꾸자".
+- 폴더 이름 `sim/` → `tests/` (하는 일이 시뮬이 아니라 검증이라). 저장소 루트의 `prototypes/order_board_macos` 는
+  `apps/order_board_macos` 로 (8월 시험용이던 이름 — 지금은 매일 쓰는 `Everstory 주문 보드.app` 의 소스).
+- 테스트가 쓰지 않던 진단 도구 `rowdump.js` · `pkg_bucket_sim.js` · `bench.js` 와 읽는 곳이 없던 기준본
+  `baseline/range_v3_before_composed.jsx` 를 뺐다. 되살리려면 `git show 337e3a8:sim/<파일>`.
 ## Composed — 사진 구성 시트 (v2, 2026-09-16)
 
-`Everstory_range.jsx` 대화창의 유일한 모드. 순수 엔진은 `node sim/range_composed_test.js` 로 검증한다 —
+`Everstory_range.jsx` 대화창의 유일한 모드. 순수 엔진은 `node tests/range_composed_test.js` 로 검증한다 —
 인치 사다리의 긴 변(2.5·2·1.5·1.25·1·0.75″)·짧은 변 하한·면적 배분 장수·슬롯 라운드로빈·칼선 비율 산출·손상 캐시 거부·
 셀 = 사진 + 2×rim·간격 1.5mm·결정론·입력 불변·검증기 음성 케이스를 실제 주문 5건과 합성 4종으로 돌린다
 (200 검사 — 아래 사진 종류·파일명 표시·시트 나누기·주문 보드 미리보기·배치 선택·크기 직접 고르기·장수 상한·이름 스타일·글자 색·데코 돌리기·말풍선 포함).
@@ -417,4 +419,5 @@ Illustrator 실측(Sanvi 6장, rim 1mm): 2.5″=24.2×63.5 · 2″=39.8×50.8 ·
   누끼 저장 때 버킷 고르기 · 표시 없는 사진의 확인 창 · 빈 곳 다듬기 · 실물 인쇄 확인은 운영자 몫 (말풍선은 2026-09-17 부터 자동).
 
 Small/Large(v3 행 조판) 경로와 `_produceRangeSheet` 는 건드리지 않았다. Composed 가 들어오기 전 스냅샷은
-`sim/baseline/range_v3_before_composed.jsx` (v1 엔진 자체의 스냅샷은 남기지 않았다 — 위 표가 폐기 이유의 기록이다).
+`baseline/range_v3_before_composed.jsx` 였다 — 2026-12-06 정리에서 뺐다 (아무 테스트도 읽지 않았다. 되살리려면
+`git show 337e3a8:sim/baseline/range_v3_before_composed.jsx`). v1 엔진 자체의 스냅샷은 남기지 않았다 — 위 표가 폐기 이유의 기록이다.

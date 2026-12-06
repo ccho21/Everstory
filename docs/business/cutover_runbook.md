@@ -344,7 +344,7 @@ MCP 로는 못 한다 (Easify 데이터는 Shopify API 밖). 방법은 셋 — �
 
 ⚠ **`Name style` 의 실제 옵션 키 문자열은 테스트 주문 1건으로 확인한다** (§8). Easify 내부 이름을 `Name style` 로 두면 그대로 읽힌다. 다르면 `intake.py` 의 `NAME_STYLE_OPTION_KEYS` 에 추가.
 
-테스트: `python3 job_test.py` · `python3 composed_preview_test.py` · `node sim/ordertest.js`.
+테스트: `python3 job_test.py` · `python3 composed_preview_test.py` · `node tests/ordertest.js`.
 
 Doctor 기본 검사와 자체 테스트는 구 4상품·7사이즈 중심이다. 해당 PASS만으로 NAME/Composed 계약과 실제 구매·제작 검증이 끝났다고 판단하지 않는다.
 

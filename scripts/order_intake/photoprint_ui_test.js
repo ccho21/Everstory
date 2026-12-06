@@ -23,7 +23,7 @@ const near = (a, b, t = 1e-6) => Math.abs(a - b) <= t;
 
 const jsxPath = path.join(root, 'Everstory_photoprint.jsx');
 const enginePath = path.join(temp, 'photoprint.js');
-execFileSync(process.execPath, [path.join(root, 'sim/extract_all.js'), jsxPath, enginePath], {stdio: 'pipe'});
+execFileSync(process.execPath, [path.join(root, 'tests/extract_all.js'), jsxPath, enginePath], {stdio: 'pipe'});
 const engine = require(enginePath);
 
 const el = () => ({value: '', textContent: '', innerHTML: '', className: '', hidden: false, disabled: false, title: '',

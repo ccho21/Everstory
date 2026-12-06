@@ -100,7 +100,7 @@ EVERSTORY_BACKUP_MARKERS=/path/local-ok:/path/offsite-ok python3 scripts/doctor.
 - 디스크는 여유가 **20GiB 미만 또는 10% 미만**이면 `WARN`, **5GiB 미만 또는 5% 미만**이면
   `FAIL`이다. APFS purgeable 공간은 구분하지 않는다.
 - 기존 Node/Python 회귀 테스트와 Doctor 자체 테스트까지 14개를 시스템 임시 폴더에 복사해
-  실행한다. 저장소의 generated `sim/packer*.js`는 만들거나 덮어쓰지 않는다.
+  실행한다. 저장소의 generated `tests/packer*.js`는 만들거나 덮어쓰지 않는다.
 - 실행 전후 root의 파일·디렉터리 size/mtime snapshot을 비교해 변경이 있으면
   `ROOT_MUTATED=FAIL`로 보고한다.
 

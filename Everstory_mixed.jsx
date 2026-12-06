@@ -663,7 +663,7 @@
         "). 설치 후 Illustrator 를 재시작해야 인식됩니다.");
     }
     if (!FRAME_DEFS || !FRAME_DEFS.length || !INK) {
-      throw new Error("알파벳 엔진 상수가 비어 있습니다 — var 선언이 메인 플로우 아래로 내려갔는지 확인 (sim/hoisttest.js)");
+      throw new Error("알파벳 엔진 상수가 비어 있습니다 — var 선언이 메인 플로우 아래로 내려갔는지 확인 (tests/hoisttest.js)");
     }
     var keyColor = _hexToRGB(KEY_HEX, INK);
     var keyPt = block.unit * LETTER_KEY_RATIO;
@@ -2650,7 +2650,7 @@
     return fallback;
   }
 
-  // 매니페스트 → 다이얼로그 프리필. **순수 함수** (sim/ordertest.js 가 이걸 그대로 호출한다).
+  // 매니페스트 → 다이얼로그 프리필. **순수 함수** (tests/ordertest.js 가 이걸 그대로 호출한다).
   // 한 값으로 안 좁혀지면 채우지 않고 notes 에 이유를 남긴다.
   function _orderDefaultsFrom(manifest, folderName) {
     var fromFolder = _splitFolderCustomerOrder(folderName);
@@ -3599,7 +3599,7 @@
 
     // 이름 블록. **붙었을 때만** 좌표를 다시 편다 — 이 격자는 자기만의 중앙 정렬
     // (hLeft/vTop/hSpace/vSpace) 로 placed 를 직접 만들기 때문에, 이름이 없을 때는
-    // 기존 결과와 바이트 단위로 같아야 한다 (sim/regress.js 가 그걸 검사한다).
+    // 기존 결과와 바이트 단위로 같아야 한다 (tests/regress.js 가 그걸 검사한다).
     var lres = _applyLetterBlocks(rowsList, letterBlocks, binW, binH, gap, null);
     if (lres.attached > 0) placed = _shelfRowsToPlaced(rowsList, binW, binH, gap);
 

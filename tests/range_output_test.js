@@ -1,5 +1,5 @@
 // Fresh-source regression tests. Native Illustrator calls are simulated; no AI files are created.
-// node sim/range_output_test.js
+// node tests/range_output_test.js
 const fs = require('fs');
 const path = require('path');
 const os = require('os');

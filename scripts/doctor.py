@@ -974,18 +974,18 @@ def check_disk(projects_dir, warn_gb=20.0, fail_gb=5.0, warn_percent=10.0, fail_
 
 
 TEST_SPECS = [
-    ("extract", ["node", "extract.js", "../Everstory_mixed.jsx", "packer.js"], "sim", 10, [r"추출 완료"]),
-    ("hoist", ["node", "hoisttest.js"], "sim", 10, []),
-    ("name", ["node", "nametest.js"], "sim", 20, [r"\d+/\d+ 통과\s+✅"]),
-    ("mode", ["node", "modetest.js"], "sim", 20, [r"\d+/\d+ 통과\s+✅"]),
-    ("order", ["node", "ordertest.js"], "sim", 30, [r"\d+/\d+ 통과\s+✅"]),
-    ("regress", ["node", "regress.js"], "sim", 30,
+    ("extract", ["node", "extract.js", "../Everstory_mixed.jsx", "packer.js"], "tests", 10, [r"추출 완료"]),
+    ("hoist", ["node", "hoisttest.js"], "tests", 10, []),
+    ("name", ["node", "nametest.js"], "tests", 20, [r"\d+/\d+ 통과\s+✅"]),
+    ("mode", ["node", "modetest.js"], "tests", 20, [r"\d+/\d+ 통과\s+✅"]),
+    ("order", ["node", "ordertest.js"], "tests", 30, [r"\d+/\d+ 통과\s+✅"]),
+    ("regress", ["node", "regress.js"], "tests", 30,
      [r"회귀 \d+건 중 \d+건 완전 동일\s+✅ 회귀 0", r"✅ 컷↑"]),
-    ("cache", ["node", "cachetest.js"], "sim", 15, []),
-    ("address-label-js", ["node", "labeltest.js"], "sim", 30, []),
-    ("package-impl", ["node", "verify_impl.js"], "sim", 20,
+    ("cache", ["node", "cachetest.js"], "tests", 15, []),
+    ("address-label-js", ["node", "labeltest.js"], "tests", 30, []),
+    ("package-impl", ["node", "verify_impl.js"], "tests", 20,
      [r"레거시 유도 == 신 버킷 결과 동일: ✅", r"전 디자인 출력\(누락 0\): ✅", r"시트 배타성.*✅"]),
-    ("plugin-bucket", ["node", "plugin_bucket_test.js"], "sim", 15, []),
+    ("plugin-bucket", ["node", "plugin_bucket_test.js"], "tests", 15, []),
     ("job-py", ["python3", "job_test.py"], "scripts/order_intake", 15, [r"\d+/\d+ 통과\s+✅"]),
     ("label-py", ["python3", "label_test.py"], "scripts/order_intake", 15, [r"\d+/\d+ 통과\s+✅"]),
     ("progress-py", ["python3", "progress_test.py"], "scripts/order_intake", 15, [r"\d+/\d+ 통과\s+✅"]),
@@ -997,7 +997,8 @@ TEST_SPECS = [
 def copy_test_sandbox(root, sandbox):
     shutil.copy2(str(root / "Everstory_mixed.jsx"), str(sandbox / "Everstory_mixed.jsx"))
     shutil.copy2(str(root / "Everstory_address_labels.jsx"), str(sandbox / "Everstory_address_labels.jsx"))
-    shutil.copytree(str(root / "sim"), str(sandbox / "sim"),
+    shutil.copy2(str(root / "Everstory_export_pdf.jsx"), str(sandbox / "Everstory_export_pdf.jsx"))   # progress_test 가 있는지 본다
+    shutil.copytree(str(root / "tests"), str(sandbox / "tests"),
                     ignore=shutil.ignore_patterns("packer.js", "packer_full.js", "packer_new.js",
                                                   "packer_old.js", "__pycache__"))
     (sandbox / "scripts").mkdir()

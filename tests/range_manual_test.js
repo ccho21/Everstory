@@ -4,7 +4,7 @@
 //   · 손으로 옮긴 판 — 빈자리면 통과, 간격이 모자라거나 시트 밖이면 막는다
 //   · 이상한 값(다른 스타일 데코 · 사다리 밖 인치 · 기울임 · 이름 크기 다름)은 만들지 않는다
 //   · 실행 인자(_composedLaunchOptions) · 시트 나눔(_composedManualPlan) · 입력 불변
-// node sim/range_manual_test.js
+// node tests/range_manual_test.js
 const fs = require('fs'), path = require('path'), os = require('os'), cp = require('child_process'), assert = require('assert');
 const ROOT = path.resolve(__dirname, '..'), SOURCE = path.join(ROOT, 'Everstory_range.jsx');
 const before = fs.readFileSync(SOURCE);

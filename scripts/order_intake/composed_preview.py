@@ -3,7 +3,7 @@
 """Composed 미리보기 — 주문 보드 '구성' 화면의 백엔드. 표준 라이브러리만.
 
 미리보기는 Everstory_range.jsx 의 배치 엔진을 브라우저에서 **그대로** 돌린다. engine_js() 가 .jsx 에서
-최상위 함수와 대문자 상수를 뽑아 준다 (sim/extract_all.js 와 같은 규칙) — 엔진 사본이 없으니 미리보기와
+최상위 함수와 대문자 상수를 뽑아 준다 (tests/extract_all.js 와 같은 규칙) — 엔진 사본이 없으니 미리보기와
 실제 시트가 갈라지지 않는다. 입력은 전부 주문 폴더의 파일에서 읽는다:
 
   02_cutout/<base>_sil.png            캔버스 크기 (PNG IHDR — range.jsx _pngAspect 와 같은 값)
@@ -724,7 +724,7 @@ _CONST_END_RE = re.compile(r"^  [\}\]]\s*;\s*$")
 def extract_engine(src):
     """range.jsx 원문 → 브라우저용 엔진 스크립트 (window.EverstoryComposed).
 
-    sim/extract_all.js 와 **같은 규칙**: 두 칸 들여쓴 최상위 function 블록과 대문자 var 상수만 뽑는다.
+    tests/extract_all.js 와 **같은 규칙**: 두 칸 들여쓴 최상위 function 블록과 대문자 var 상수만 뽑는다.
     Illustrator API 를 쓰는 함수도 같이 들어오지만 정의만 될 뿐 부르지 않는다.
     """
     lines = src.split("\n")

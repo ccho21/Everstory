@@ -1,7 +1,7 @@
 // Everstory_export_pdf.jsx 흐름 검사 — Illustrator 없이, 가짜 app·File 로 스크립트를 그대로 돌린다.
 // 보는 것: 칼선 레이어만 끄고 같은 이름 .pdf 로 저장 · .ai 는 저장하지 않고 닫음 · 열려 있던 시트 처리 · 알림 창.
 // (실제 PDF 내용·사전설정은 Illustrator 실행으로만 확인된다.)
-//   node sim/export_pdf_test.js
+//   node tests/export_pdf_test.js
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const src = fs.readFileSync(path.join(__dirname, '..', 'Everstory_export_pdf.jsx'), 'utf8');

@@ -1,6 +1,6 @@
 // 주소 라벨 격자 검증 — Everstory_address_labels.jsx 의 순수 계산만 node 로 돌린다.
 //
-// 추출을 **이 파일이 직접** 한다 (temp 로). sim/README 의 "낡은 packer.js 로
+// 추출을 **이 파일이 직접** 한다 (temp 로). tests/README 의 "낡은 packer.js 로
 // 테스트가 통과" 함정을 구조적으로 없앤다 — 저장소에 사본이 남지 않는다.
 const fs = require("fs");
 const os = require("os");

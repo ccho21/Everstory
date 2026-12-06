@@ -4,7 +4,7 @@
 //   · 박스로는 안 되는 자리를 실제로 쓴다 · 장수가 는다 · 같은 종류 안 장수 차이는 그대로
 //   · 리본은 사진에 실어도(보드) extras 로 줘도 같은 판
 //   · 실루엣 어림 윤곽(_composedMaskOutline) — 가장 큰 덩어리 · 칼선 박스 · 넓이 · 여유(pad)가 실제 칼선과의 차이를 덮는다
-// node sim/range_nest_test.js
+// node tests/range_nest_test.js
 const fs = require('fs'), path = require('path'), os = require('os'), cp = require('child_process'), assert = require('assert');
 const ROOT = path.resolve(__dirname, '..'), SOURCE = path.join(ROOT, 'Everstory_range.jsx');
 const before = fs.readFileSync(SOURCE);

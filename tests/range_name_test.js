@@ -1,5 +1,5 @@
 // 이름 + 데코 (v3) — 엔진이 이름을 위 가운데에 두고, 전신 사진이 있으면 양옆에 세우며, 데코를 행의 남는 폭에 넣는지 본다.
-// 이름이 없으면 데코도 없다. 이름 spec(한글·긴 이름) 은 그대로. node sim/range_name_test.js
+// 이름이 없으면 데코도 없다. 이름 spec(한글·긴 이름) 은 그대로. node tests/range_name_test.js
 const fs=require('fs'),path=require('path'),os=require('os'),cp=require('child_process'),assert=require('assert');
 const ROOT=path.resolve(__dirname,'..'),SOURCE=path.join(ROOT,'Everstory_range.jsx');
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'everstory-name-test-'));

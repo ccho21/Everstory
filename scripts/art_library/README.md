@@ -35,7 +35,7 @@
 - 요약에 **"⚠ 치수표가 range.jsx 와 다름"** 이 나오면 작업 폴더의 `LETTER_ART_METRICS_V2.txt` 로
   `Everstory_range.jsx` 의 `LETTER_ART_METRICS_V2` 표를 바꾸고 테스트를 돌린다 (반올림 0.0001 차이는 같은 것으로 본다):
   ```
-  node sim/range_composed_test.js
+  node tests/range_composed_test.js
   cd scripts/order_intake && python3 composed_preview_test.py
   ```
   표가 틀리면 미리보기와 Illustrator 가 같은 틀 크기를 쓰긴 하지만, 글자 크기·바닥선이 그림과 어긋난다.
