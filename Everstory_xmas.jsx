@@ -1229,13 +1229,38 @@
     if (!artF || !hatF) {
       throw new Error("templates/" + MERRY_ART + " · " + MERRY_HAT + " 가 없습니다 — scripts/art_library/build_xmas_merry.jsx 로 만든다");
     }
-    var art = app.open(artF);
-    ART_DOCS.push(art);
+    var art = _openArtDoc(artF);
     var frame;
     try { frame = art.groupItems.getByName("XM_FRAME"); }
     catch (eF) { throw new Error(MERRY_ART + " 에 그룹 XM_FRAME 이 없습니다"); }
     app.activeDocument = sheetDoc;
     return { frame: frame, hat: hatF };
+  }
+
+  // 그림 문서를 연다 (2026-12-05). 운영자가 같은 그림 .ai 를 이미 열어 고치는 중이면 app.open 은 새로 열지 않고
+  // **그 문서**를 돌려준다 (Illustrator 2026 재현) — 예전엔 그걸 _closeArtDocs 가 저장 없이 닫아 고친 내용이 날아갔다.
+  // 그림 문서에서는 복제만 하므로 이미 열려 있던 문서는 그대로 쓰고 닫지 않는다(ART_DOCS 에 안 넣는다).
+  // 새로 연 문서는 돌려받은 핸들 대신 경로로 다시 찾는다 (app.open 이 엉뚱한 핸들을 준 적이 있다, 2026-11-05).
+  function _openArtDoc(f) {
+    var had = _openDocByPath(f);
+    if (had) return had;
+    app.open(f);
+    var d = _openDocByPath(f);
+    if (!d) throw new Error(File.decode(f.name) + " 를 열었는데 문서를 못 찾았습니다");
+    ART_DOCS.push(d);
+    return d;
+  }
+
+  // 열린 문서 중 파일 경로가 f 인 것 (한글 경로는 NFD/NFC 가 섞여 들어오므로 둘 다 NFC 로 맞춰 비교)
+  function _openDocByPath(f) {
+    var want = _composeHangulNFC(String(f.fsName)), nm = File.decode(f.name);
+    for (var i = app.documents.length - 1; i >= 0; i--) {
+      try {
+        var d = app.documents[i];
+        if (d.name === nm && _composeHangulNFC(String(d.fullName.fsName)) === want) return d;
+      } catch (eDoc) {}
+    }
+    return null;
   }
 
   function _closeArtDocs() {
@@ -1513,8 +1538,7 @@
   function _openTypoArt(sheetDoc, key) {
     var artF = _templateFile(TYPO_ART);
     if (!artF) throw new Error("templates/" + TYPO_ART + " 가 없습니다 — scripts/art_library/build_xmas_typo.jsx 로 만든다");
-    var art = app.open(artF);
-    ART_DOCS.push(art);
+    var art = _openArtDoc(artF);
     var g;
     try { g = art.groupItems.getByName("XT_" + key); }
     catch (eG) { throw new Error(TYPO_ART + " 에 그룹 XT_" + key + " 이 없습니다"); }
@@ -1612,8 +1636,7 @@
   function _openSceneArt(sheetDoc, snowKey) {
     var artF = _templateFile(SCENE_ART);
     if (!artF) throw new Error("templates/" + SCENE_ART + " 가 없습니다 — scripts/art_library/build_xmas_scene.jsx 로 만든다");
-    var art = app.open(artF);
-    ART_DOCS.push(art);
+    var art = _openArtDoc(artF);
     var names = { text: "XC_TEXT", front: "XC_FRONT", textR: "XC_TEXT_R", frontR: "XC_FRONT_R" }, out = {};
     if (snowKey && snowKey !== "NONE") { names.snow = "XC_SNOW_" + snowKey; names.snowR = "XC_SNOW_" + snowKey + "_R"; }
     for (var k in names) {
@@ -1690,8 +1713,7 @@
   function _openWreathArt(sheetDoc) {
     var artF = _templateFile(WREATH_ART);
     if (!artF) throw new Error("templates/" + WREATH_ART + " 가 없습니다 — scripts/art_library/build_xmas_wreath.jsx 로 만든다");
-    var art = app.open(artF);
-    ART_DOCS.push(art);
+    var art = _openArtDoc(artF);
     var g;
     try { g = art.groupItems.getByName("XW_FRONT"); }
     catch (eG) { throw new Error(WREATH_ART + " 에 그룹 XW_FRONT 가 없습니다 — build_xmas_wreath.jsx 로 다시 만든다"); }
@@ -1744,8 +1766,7 @@
   function _openHolidayArt(sheetDoc) {
     var artF = _templateFile(HOLIDAY_ART);
     if (!artF) throw new Error("templates/" + HOLIDAY_ART + " 가 없습니다 — scripts/art_library/build_xmas_holiday.jsx 로 만든다");
-    var art = app.open(artF);
-    ART_DOCS.push(art);
+    var art = _openArtDoc(artF);
     var names = { body: "XH_BODY", front: "XH_FRONT", love: "XH_LOVE" }, out = {};
     for (var k in names) {
       if (!names.hasOwnProperty(k)) continue;
@@ -1853,8 +1874,7 @@
   function _openSantaArt(sheetDoc) {
     var artF = _templateFile(SANTA_ART);
     if (!artF) throw new Error("templates/" + SANTA_ART + " 가 없습니다 — scripts/art_library/build_xmas_santa.jsx 로 만든다");
-    var art = app.open(artF);
-    ART_DOCS.push(art);
+    var art = _openArtDoc(artF);
     var names = { body: "XS_BODY", hat: "XS_HAT", bodySil: "XS_BODY_SIL", hatSil: "XS_HAT_SIL" }, out = {};
     for (var k in names) {
       if (!names.hasOwnProperty(k)) continue;
@@ -2782,12 +2802,21 @@
     if (!raw) return null;
     QUIET = (raw.quiet === true);
 
-    var chosen = [];
+    var chosen = [], missing = [];
     var names = raw.photoNames || [];
     for (var n = 0; n < names.length; n++) {
+      var hit = null;
       for (var q = 0; q < pairs.length; q++) {
-        if (pairs[q].base === names[n]) { chosen.push(pairs[q]); break; }
+        if (pairs[q].base === names[n]) { hit = pairs[q]; break; }
       }
+      if (hit) chosen.push(hit); else missing.push(names[n]);
+    }
+    // 보드에서 고른 사진이 폴더에 없으면 멈추고 알린다 (2026-12-05 — range.jsx 와 같게). 예전엔 말없이 빼고,
+    // 하나도 안 맞으면 첫 사진 한 장으로 만들었다 (이름 정규화가 다른 사진 — 예: é 가 풀어진 파일명).
+    if (missing.length > 0) {
+      _report("만들지 않았습니다 — 보드에서 고른 사진이 폴더에 없습니다: " + missing.join(", ") +
+        "\n보드에서 구성 화면을 새로 고친 뒤 다시 만드세요.");
+      return { cancelled: true };
     }
     if (chosen.length === 0) chosen.push(pairs[0]);
 
@@ -2835,7 +2864,7 @@
 
   function _showDialog(pairs, folder) {
     var preset = _consumePreset(pairs);
-    if (preset) return preset;
+    if (preset) return preset.cancelled ? null : preset;   // cancelled = 보드 값이 폴더와 안 맞아 멈춤 (이미 알림)
     var dlg = new Window("dialog", SCRIPT_TITLE);
     dlg.orientation = "column";
     dlg.alignChildren = "fill";

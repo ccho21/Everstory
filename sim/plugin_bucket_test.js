@@ -69,7 +69,12 @@ t("누리_05_BIG_clean.psd (신규)",  hit("누리_05_BIG_clean.psd"), "05");
 t("누리_06_MED_clean.psd (신규)",  hit("누리_06_MED_clean.psd"), "06");
 t("누리_07_SML_clean.psd (신규)",  hit("누리_07_SML_clean.psd"), "07");
 t("누리_09_ZZ_clean.psd (무효)",   hit("누리_09_ZZ_clean.psd"), "null");
-t("누리_10_sil.png (clean 아님)",  hit("누리_10_sil.png"), "null");
+t("누리_10_sil.png (짝 없는 sil 도 셈)", hit("누리_10_sil.png"), "10");
+t("누리_11_BIG_sil.png",            hit("누리_11_BIG_sil.png"), "11");
+t("누리_12_preview.png (무관)",      hit("누리_12_preview.png"), "null");
+// 접두는 NFC 로 정규식에 들어가고 플러그인은 폴더 이름을 NFC 로 바꿔 맞춘다 (디스크는 NFD) — 2026-12-05
+t("NFD 파일명 · NFC 접두 (플러그인처럼 NFC 로)", hit("누리_13_clean.psd".normalize("NFD").normalize("NFC")), "13");
+t("NFD 접두도 NFC 로 맞춤",          (m=>m?m[1]:"null")("누리_14_clean.psd".match(seqRegex("누리".normalize("NFD")))), "14");
 const re2 = seqRegex("Min Young Kim");
 t("공백 포함 prefix _03_FAM",      (m=>m?m[1]:"null")("Min Young Kim_03_FAM_clean.psd".match(re2)), "03");
 
@@ -95,7 +100,7 @@ for (const d of dirs) {
     const m = nfd.match(NAME_RE);
     if (!m) { unmatched.push(n + "  (파일명 규약 밖)"); continue; }
     // 플러그인의 실제 정규식이 이 파일을 인식하는지
-    if (!seqRegex(m[1]).test(nfd)) unmatched.push(n + "  (정규식 미인식)");
+    if (!seqRegex(m[1]).test(nfd.normalize("NFC"))) unmatched.push(n + "  (정규식 미인식)");   // 플러그인은 이름을 NFC 로 맞춰 센다
   }
 }
 if (scanned === 0) {

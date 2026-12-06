@@ -440,23 +440,27 @@ function parsePath(absPath) {
 }
 
 async function nextSequenceNumber(folderEntry, prefix) {
-  // folderEntry 안의 `{prefix}_NN[_TIER]_clean.psd` 들 중 최대 번호 + 1 반환.
+  // folderEntry 안의 `{prefix}_NN[_TIER]_clean.psd` · `_sil.png` 들 중 최대 번호 + 1 반환.
   // tier 는 옵션 — tier 무관하게 NN 공유 카운트. 레거시 무-tier·_FAM·버킷(_BIG/_MED/_SML) 전부 인식한다.
+  // 2026-12-05: 짝 없는 _sil.png 도 센다 (예전엔 clean 만 세서 남은 sil 을 덮어썼다).
+  // 이름은 둘 다 NFC 로 맞춰 비교한다 — 문서 경로에서 온 접두와 폴더 목록 이름의 정규화가 다르면 0개로 세어 _01 을 덮어쓴다.
   const re = new RegExp(
-    "^" + escapeRegex(prefix) + "_([0-9]+)(?:_(?:XXL|XL|XS|SML|MED|BIG|FAM|S|M|L))?_clean\\.psd$", "i");
+    "^" + escapeRegex(prefix.normalize("NFC")) + "_([0-9]+)(?:_(?:XXL|XL|XS|SML|MED|BIG|FAM|S|M|L))?_(?:clean\\.psd|sil\\.png)$", "i");
   let maxN = 0;
+  let entries;
   try {
-    const entries = await folderEntry.getEntries();
-    for (const e of entries) {
-      if (!e.isFile) continue;
-      const m = e.name.match(re);
-      if (m) {
-        const n = parseInt(m[1], 10);
-        if (n > maxN) maxN = n;
-      }
-    }
+    entries = await folderEntry.getEntries();
   } catch (e) {
-    // getEntries 실패 시 1부터 시작
+    // 예전엔 1부터 시작해 기존 _01 페어를 덮어썼다 — 번호를 모르면 저장하지 않는다.
+    throw new Error("저장 폴더 목록을 못 읽어 번호를 정할 수 없습니다 — 다시 눌러 주세요");
+  }
+  for (const e of entries) {
+    if (!e.isFile) continue;
+    const m = e.name.normalize("NFC").match(re);
+    if (m) {
+      const n = parseInt(m[1], 10);
+      if (n > maxN) maxN = n;
+    }
   }
   return maxN + 1;
 }

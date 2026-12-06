@@ -496,6 +496,7 @@
       decoBorder: true, paints: LETTER_ART_PAINTS_V2, paintCycle: LETTER_PAINT_CYCLE_V2 }
   ];
   var ART_LIB_DOCS = {};                   // 라이브러리 파일 이름 → 이번 실행에서 열어 둔 문서 (_closeArtLibs 가 닫는다)
+  var ART_LIB_KEEP = {};                   // 실행 전부터 열려 있던 라이브러리 (운영자가 고치는 중일 수 있다 — 닫지 않는다)
 
   // ═════════════════════════════════════════════════════════
   //  MAIN FLOW  (var 상수는 전부 이 위에 — ExtendScript 는 함수만 호이스팅한다)
@@ -900,12 +901,35 @@
     return null;
   }
 
+  // 반환 { doc, mine } — mine = 이번 실행에서 새로 열었다 (닫아도 된다).
+  // 운영자가 같은 라이브러리 .ai 를 이미 열어 고치는 중이면 app.open 은 새로 열지 않고 **그 문서**를 돌려준다
+  // (2026-12-05 Illustrator 2026 재현) — 예전엔 그걸 _closeArtLibs 가 저장 없이 닫아 고친 내용이 날아갔다.
+  // 라이브러리에서는 복제만 하므로 이미 열려 있던 문서는 그대로 쓰고 닫지 않는다. 새로 연 문서는
+  // 돌려받은 핸들 대신 경로로 다시 찾는다 (app.open 이 엉뚱한 핸들을 준 적이 있다, 2026-11-05).
   function _openArtLibDoc(f) {
     var prev = null;
     try { prev = app.activeDocument; } catch (eNo) {}
-    var doc = app.open(f);
+    var doc = _openDocByPath(f), mine = false;
+    if (!doc) {
+      app.open(f);
+      doc = _openDocByPath(f);
+      if (!doc) throw new Error(File.decode(f.name) + " 를 열었는데 문서를 못 찾았습니다");
+      mine = true;
+    }
     if (prev) { try { app.activeDocument = prev; } catch (eAct) {} }
-    return doc;
+    return { doc: doc, mine: mine };
+  }
+
+  // 열린 문서 중 파일 경로가 f 인 것 (한글 경로는 NFD/NFC 가 섞여 들어오므로 둘 다 NFC 로 맞춰 비교)
+  function _openDocByPath(f) {
+    var want = _nfcHangul(String(f.fsName)), nm = File.decode(f.name);
+    for (var i = app.documents.length - 1; i >= 0; i--) {
+      try {
+        var d = app.documents[i];
+        if (d.name === nm && _nfcHangul(String(d.fullName.fsName)) === want) return d;
+      } catch (eDoc) {}
+    }
+    return null;
   }
 
   // 아트 라이브러리 문서 (이번 실행에서 한 번만 연다). what = 오류 문구용 이름.
@@ -921,8 +945,10 @@
       throw new Error(what + " 라이브러리가 없습니다 — templates/" + fileName +
         " (그룹 이름은 'LTR A' · 'DECO HEART' 처럼, 밑줄 아님)");
     }
-    d = _openArtLibDoc(f);
+    var opened = _openArtLibDoc(f);
+    d = opened.doc;
     ART_LIB_DOCS["$" + fileName] = d;
+    ART_LIB_KEEP["$" + fileName] = !opened.mine;
     return d;
   }
 
@@ -930,8 +956,11 @@
   function _closeArtLibs() {
     for (var k in ART_LIB_DOCS) {
       if (!ART_LIB_DOCS.hasOwnProperty(k) || !ART_LIB_DOCS[k]) continue;
-      try { ART_LIB_DOCS[k].close(SaveOptions.DONOTSAVECHANGES); } catch (eC) {}
+      if (!ART_LIB_KEEP[k]) {
+        try { ART_LIB_DOCS[k].close(SaveOptions.DONOTSAVECHANGES); } catch (eC) {}
+      }
       ART_LIB_DOCS[k] = null;
+      ART_LIB_KEEP[k] = false;
     }
   }
 

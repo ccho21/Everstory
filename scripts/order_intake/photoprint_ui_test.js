@@ -195,7 +195,8 @@ const src = fs.readFileSync(jsxPath, 'utf8');
 const save = src.slice(src.indexOf('function _saveOut('));
 check('.jsx 저장 순서 — .ai(칼선 켬) → 칼선 끔 → PDF → 그 문서만 닫기',
   save.indexOf('doc.saveAs(ai') < save.indexOf('.visible = false') && save.indexOf('.visible = false') < save.indexOf('doc.saveAs(pdf')
-  && save.indexOf('doc.saveAs(pdf') < save.indexOf('fullName.fsName === pdf.fsName') && /pdfCompatible = false/.test(save));
+  // 닫기 전 비교는 한글 NFD/NFC 를 맞춰서 (2026-12-05)
+  && save.indexOf('doc.saveAs(pdf') < save.indexOf('_nfcHangul(String(doc.fullName.fsName)) === _nfcHangul(String(pdf.fsName))') && /pdfCompatible = false/.test(save));
 check('.jsx — 받은 자리면 가운데 옮기기 안 함', /R\.given \? \{ x: 0, y: 0 \} : _pageOffset/.test(src) && /opt\.layout \|\| _packAll/.test(src));
 
 fs.rmSync(temp, {recursive: true, force: true});

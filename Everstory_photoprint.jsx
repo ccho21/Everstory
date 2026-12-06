@@ -485,7 +485,8 @@
     // 닫기 전에 이 핸들이 방금 PDF 로 저장한 문서인지 본다 — 운영자는 저장 안 한 자기 문서를 열어 둔 채 쓴다
     // (app.open 이 엉뚱한 핸들을 준 적이 있다, 2026-11-05). 아니면 닫지 않는다.
     var same = false;
-    try { same = (doc.fullName.fsName === pdf.fsName); } catch (eName) { same = false; }
+    // 한글 경로는 fullName 이 디스크 그대로 NFD 로 온다 — 둘 다 NFC 로 맞춰 비교 (2026-12-05 실측, 예전엔 === 가 false 라 안 닫혔다).
+    try { same = (_nfcHangul(String(doc.fullName.fsName)) === _nfcHangul(String(pdf.fsName))); } catch (eName) { same = false; }
     if (same) doc.close(SaveOptions.DONOTSAVECHANGES);
     return { ai: ai, pdf: pdf, closed: same };
   }

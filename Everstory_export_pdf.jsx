@@ -36,14 +36,39 @@
     return [picked];
   }
 
+  // 한글 자모(NFD)를 음절(NFC)로 합친다 — ES3 에는 String.normalize 가 없다 (xmas.jsx _composeHangulNFC 와 같음).
+  // 문서 경로(fullName)는 디스크 그대로 NFD 로 오고, 보드가 넘긴 경로는 NFC 일 수 있다 (2026-12-05 Illustrator 2026 실측:
+  // NFD 폴더의 문서 fullName.fsName 81자 vs NFC 로 만든 File.fsName 72자 — 같은 파일인데 === 가 false).
+  function nfc(s) {
+    if (!s) return s;
+    var out = "", i = 0;
+    while (i < s.length) {
+      var L = s.charCodeAt(i);
+      if (L >= 0x1100 && L <= 0x1112 && i + 1 < s.length) {
+        var V = s.charCodeAt(i + 1);
+        if (V >= 0x1161 && V <= 0x1175) {
+          var T = 0, step = 2;
+          if (i + 2 < s.length) {
+            var Tc = s.charCodeAt(i + 2);
+            if (Tc >= 0x11A8 && Tc <= 0x11C2) { T = Tc - 0x11A7; step = 3; }
+          }
+          out += String.fromCharCode(0xAC00 + (L - 0x1100) * 21 * 28 + (V - 0x1161) * 28 + T);
+          i += step; continue;
+        }
+      }
+      out += s.charAt(i); i++;
+    }
+    return out;
+  }
+
   // 같은 파일을 가리키는 열린 문서 (없으면 null). 저장한 적 없는 새 문서는 fullName 이 없을 수 있다.
   function findOpen(file) {
-    var i, d, path;
+    var i, d, path, want = nfc(String(file.fsName));
     for (i = 0; i < app.documents.length; i++) {
       d = app.documents[i];
       path = "";
       try { path = d.fullName.fsName; } catch (eName) { path = ""; }
-      if (path === file.fsName) return d;
+      if (path && nfc(String(path)) === want) return d;
     }
     return null;
   }
@@ -80,7 +105,9 @@
     }
     if (doc === null) { out.note = "Illustrator 가 파일을 못 열었어요"; return out; }
     cut = findLayer(doc, CUT_LAYER);
+    var cutWas = null;   // PDF 저장이 실패하면 칼선 레이어를 원래대로 돌린다 (2026-12-05)
     if (cut !== null) {
+      cutWas = { locked: cut.locked, printable: cut.printable, visible: cut.visible };
       try { cut.locked = false; } catch (eLock) {}
       cut.printable = false;
       cut.visible = false;
@@ -91,7 +118,17 @@
     opts = new PDFSaveOptions();
     opts.pDFPreset = PDF_PRESET;
     opts.viewAfterSaving = false;
-    doc.saveAs(pdf, opts);
+    try {
+      doc.saveAs(pdf, opts);
+    } catch (ePdf) {
+      // 예전엔 칼선이 꺼진(인쇄 끔·잠금 풀림) 채 문서가 남아, ⌘S 하면 .ai 에 그대로 저장됐다.
+      // 이 스크립트가 연 문서는 닫고, 원래 열려 있던 문서는 칼선 레이어를 원래대로 돌려 둔다.
+      if (cut !== null && cutWas) {
+        try { cut.visible = cutWas.visible; cut.printable = cutWas.printable; cut.locked = cutWas.locked; } catch (eBack) {}
+      }
+      if (!wasOpen) { try { doc.close(SaveOptions.DONOTSAVECHANGES); } catch (eCl) {} }
+      throw ePdf;
+    }
     doc.close(SaveOptions.DONOTSAVECHANGES);     // .ai 는 그대로 (레이어를 끈 것은 PDF 에만)
     if (wasOpen) app.open(file);                 // 열려 있던 시트는 다시 열어 둔다
     out.ok = true;

@@ -1192,12 +1192,21 @@
     if (!raw) return null;
     QUIET = (raw.quiet === true);
 
-    var chosen = [];
+    var chosen = [], missing = [];
     var names = raw.photoNames || [];
     for (var n = 0; n < names.length; n++) {
+      var hit = null;
       for (var q = 0; q < pairs.length; q++) {
-        if (pairs[q].base === names[n]) { chosen.push(pairs[q]); break; }
+        if (pairs[q].base === names[n]) { hit = pairs[q]; break; }
       }
+      if (hit) chosen.push(hit); else missing.push(names[n]);
+    }
+    // 보드에서 고른 사진이 폴더에 없으면 멈추고 알린다 (2026-12-05 — range.jsx 와 같게). 예전엔 말없이 빼고,
+    // 하나도 안 맞으면 첫 사진 한 장으로 만들었다 (이름 정규화가 다른 사진 — 예: é 가 풀어진 파일명).
+    if (missing.length > 0) {
+      _report("만들지 않았습니다 — 보드에서 고른 사진이 폴더에 없습니다: " + missing.join(", ") +
+        "\n보드에서 구성 화면을 새로 고친 뒤 다시 만드세요.");
+      return { cancelled: true };
     }
     if (chosen.length === 0) chosen.push(pairs[0]);
 
@@ -1249,7 +1258,7 @@
 
   function _showDialog(pairs, folder) {
     var preset = _consumePreset(pairs);
-    if (preset) return preset;
+    if (preset) return preset.cancelled ? null : preset;   // cancelled = 보드 값이 폴더와 안 맞아 멈춤 (이미 알림)
     var dlg = new Window("dialog", SCRIPT_TITLE);
     dlg.orientation = "column";
     dlg.alignChildren = "fill";
