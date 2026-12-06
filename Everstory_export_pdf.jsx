@@ -9,13 +9,17 @@
 //  · 그 시트가 Illustrator 에 열려 있으면: 저장 안 된 변경이 있으면 건너뛰고 알린다 (낡은 PDF 를 만들지 않는다).
 //    저장돼 있으면 그대로 내보낸 뒤 다시 열어 둔다 (되돌리기 기록·화면 위치는 처음으로 돌아간다).
 //  · 주문 보드의 `PDF` 버튼이 파일 목록을 `$.global.__EVERSTORY_LAUNCH__ = { files: [경로…] }` 로 넘긴다 (읽자마자 지운다).
-//    File → Scripts 로 직접 실행하면 파일을 고르는 창이 뜬다 (여러 개 가능).
-//  · 다 되면 보드가 PDF 를 Acrobat 으로 연다 (이 스크립트는 열지 않는다). 직접 실행했을 때는 결과 창만 뜬다.
+//  · 직접 실행(File → Scripts 의 `Everstory_SavePDF` · 그 메뉴를 부르는 액션 단축키 — scripts/illustrator_menu)했을 때
+//    **앞에 연 문서가 주문 시트(03_output 의 .ai)면 그 시트를 저장하고 바로 내보낸다** — 다듬기 끝 → 키 하나 (2026-12-05).
+//    잘 되면 창을 띄우지 않는다 (시트가 닫혔다 다시 열리는 것이 완료 표시, 인쇄는 보드 `PDF` 칸의 `인쇄`).
+//    앞 문서가 시트가 아니면 예전처럼 파일을 고르는 창이 뜬다 (여러 개 가능).
+//  · 보드에서 왔으면 다 된 뒤 보드가 PDF 를 Acrobat 으로 연다 (이 스크립트는 열지 않는다).
 //
 //  ExtendScript = ES3. 상수는 위에.
 // ═══════════════════════════════════════════════════════════════
 (function () {
   var CUT_LAYER = "KissCut";                  // 인쇄되면 안 되는 칼선 레이어 (고정 컨벤션)
+  var OUTPUT_DIR = "03_output";               // 주문 시트가 저장되는 폴더 (고정 컨벤션) — 앞 문서가 여기 .ai 일 때만 저장해서 내보낸다
   var PDF_PRESET = "[Illustrator Default]";   // 저장 사전설정 — 손으로 저장할 때 고르던 것과 같아야 한다 (요구사항 문서 Q1)
 
   var launch = $.global.__EVERSTORY_LAUNCH__;
@@ -26,6 +30,29 @@
     if (!launch || !launch.files || !launch.files.length) return out;
     for (i = 0; i < launch.files.length; i++) out.push(new File(String(launch.files[i])));
     return out;
+  }
+
+  // 앞에 연 문서가 주문 시트(03_output 의 .ai)면 { doc, file } (아니면 null). 저장 안 된 새 문서·다른 그림 파일은 건드리지 않는다.
+  function activeSheet() {
+    var d, f;
+    if (!app.documents.length) return null;
+    try {
+      d = app.activeDocument;
+      f = d.fullName;
+    } catch (eAct) { return null; }
+    if (!f || !/\.ai$/i.test(f.name) || !f.parent || f.parent.name !== OUTPUT_DIR) return null;
+    return { doc: d, file: new File(f.fsName) };
+  }
+
+  // 시트를 같은 자리에 저장 — 옵션은 시트 스크립트(range·mixed `_saveAi`)와 같게 (PDF 호환 끔).
+  // doc.save() 는 PDF 호환을 켜서 저장한다 (2026-12-05 Illustrator 2026 실측: 시트 7.5MB → 15.5MB).
+  // Info 레이어 잠금은 건드리지 않는다 (⌘S 처럼 — 지금 상태 그대로).
+  function saveSheet(doc, file) {
+    var o = new IllustratorSaveOptions();
+    o.compatibility = Compatibility.ILLUSTRATOR24;
+    o.pdfCompatible = false;
+    o.embedICCProfile = true;
+    doc.saveAs(file, o);
   }
 
   function pickFiles() {
@@ -138,7 +165,19 @@
 
   var files = fromLaunch();
   var fromBoard = files.length > 0;
-  if (!fromBoard) files = pickFiles();
+  var active = null;
+  if (!fromBoard) {
+    active = activeSheet();
+    if (active && !active.doc.saved) {
+      try {
+        saveSheet(active.doc, active.file);      // 다듬은 것을 먼저 저장해야 낡은 PDF 가 안 나온다
+      } catch (eSave) {
+        alert("시트를 저장하지 못해서 PDF 를 만들지 않았어요.\n" + String(eSave && eSave.message ? eSave.message : eSave));
+        return;
+      }
+    }
+    files = active ? [active.file] : pickFiles();
+  }
   if (!files.length) return;
 
   var prevInteraction = app.userInteractionLevel;
@@ -164,8 +203,9 @@
     if (!r.ok) lines.push("✗ " + r.name + " — " + r.note);
     else if (r.note) lines.push("· " + r.name + " — " + r.note);
   }
-  // 보드에서 왔고 전부 잘 됐으면 창을 띄우지 않는다 (Acrobat 이 열리는 것이 완료 표시다).
-  if (!fromBoard || lines.length) {
+  // 보드에서 왔거나 앞 시트를 키 하나로 내보냈고 전부 잘 됐으면 창을 띄우지 않는다
+  // (보드 = Acrobat 이 열리는 것 · 키 = 시트가 닫혔다 다시 열리는 것이 완료 표시다).
+  if ((!fromBoard && !active) || lines.length) {
     alert("인쇄용 PDF " + done + "/" + results.length + "개 저장 (칼선 레이어 끔 · 같은 폴더)" +
       (lines.length ? "\n\n" + lines.join("\n") : ""));
   }

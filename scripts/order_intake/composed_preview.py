@@ -572,8 +572,26 @@ def board_prints(folder):
     return out
 
 
+SHEET_STAMP_RE = re.compile(r"^\d{8}_\d{6}")     # 시트 묶음 = 같은 시각 머리말 (…_sheet01 · …_sheet02 — 한 번에 만든 장들)
+
+
+def sheet_batch(folder, sheet):
+    """그 시트와 한 번에 만든 03_output 의 .ai 이름들 (머리말이 없는 이름이면 그 시트 하나)."""
+    m = SHEET_STAMP_RE.match(sheet)
+    if not m:
+        return [sheet]
+    names = [n for n in _listdir(os.path.join(folder, "03_output"))
+             if n.lower().endswith(".ai") and n.startswith(m.group(0))]
+    return names if sheet in names else names + [sheet]
+
+
 def note_print(folder, sheet, job):
-    """시트를 프린터로 보냈다고 적는다 (보드의 `인쇄` 버튼) -> 그 시트의 기록. 다른 키는 그대로 둔다."""
+    """시트를 프린터로 보냈다고 적는다 (보드의 `인쇄` 버튼) -> 그 시트의 기록. 다른 키는 그대로 둔다.
+
+    그 시트 묶음(sheet01·sheet02 …)을 전부 보냈으면 주문의 '인쇄함' 체크도 켠다 — 보드로 보낸 인쇄를 손으로 또
+    체크하지 않게 (2026-12-05 사용자 "①② 진행"). 이미 켜져 있으면 시각을 바꾸지 않는다. 한 장만 보내고 남은 장이
+    있으면 켜지 않는다. 인쇄가 잘못 나왔으면 체크를 손으로 끄면 된다.
+    """
     if not folder or not os.path.isdir(folder):
         raise ValueError("주문 폴더를 못 찾았어요.")
     path = os.path.join(folder, BOARD_FILE)
@@ -581,9 +599,14 @@ def note_print(folder, sheet, job):
         doc = board_state(folder)
         prints = doc.get("prints") if isinstance(doc.get("prints"), dict) else {}
         old = prints.get(sheet) if isinstance(prints.get(sheet), dict) else {}
-        prints[sheet] = {"sentAt": datetime.datetime.now().replace(microsecond=0).isoformat(), "job": str(job),
-                         "count": int(old.get("count") or 0) + 1}
+        now = datetime.datetime.now().replace(microsecond=0).isoformat()
+        prints[sheet] = {"sentAt": now, "job": str(job), "count": int(old.get("count") or 0) + 1}
         doc["prints"] = prints
+        if all(n in prints for n in sheet_batch(folder, sheet)):
+            marks = doc.get("marks") if isinstance(doc.get("marks"), dict) else {}
+            if not marks.get("printedAt"):
+                marks["printedAt"] = now
+                doc["marks"] = marks
         doc["version"] = 1
         _board_write(folder, path, doc)
     return prints[sheet]

@@ -366,13 +366,18 @@ def act_mark(name, mark, on):
         marks = composed.mark_board(folder, mark, bool(on))
     except ValueError as e:
         return 400, {"error": str(e)}
+    show_marks(name, marks)
+    return 200, {"ok": True, "marks": marks}
+
+
+def show_marks(name, marks):
+    """그 주문 줄의 인쇄·컷 칸과 맨 위 한 줄을 바로 고친다 (2초 갱신은 진행 열만 다시 읽는다)."""
     with STATE.lock:
         for r in STATE.rows:
             if r["name"] == name:
                 fill_marks(r, marks)
         if not STATE.sticky:
             STATE.note = summary_note(STATE.rows)
-    return 200, {"ok": True, "marks": marks}
 
 
 _JOB_LOCK = threading.Lock()   # 요청마다 스레드라 busy 확인과 세우기를 한 번에 (작업이 두 개 겹쳐 돌지 않게)
@@ -772,12 +777,18 @@ def act_print(body):
             with _PRINT_LOCK:
                 _LAST_PRINT.pop(pdf, None)
             return 400, {"error": str(e)}
+    was = composed.board_marks(folder)["printed"]
     try:
-        composed.note_print(folder, files[0], job)
+        composed.note_print(folder, files[0], job)    # 묶음을 다 보냈으면 '인쇄함' 체크도 켠다
     except ValueError:
         pass          # 인쇄는 이미 나갔다 — 기록을 못 적은 것으로 실패라고 하지 않는다
-    STATE.emit("%s — %s 프린터로 보냄 (%s)." % (body.get("name"), files[0], info["summary"]))
-    return 200, {"ok": True, "job": job, "summary": info["summary"]}
+    marks = composed.board_marks(folder)
+    marked = bool(marks["printed"]) and not was
+    if marked:
+        show_marks(str(body.get("name") or ""), marks)
+    STATE.emit("%s — %s 프린터로 보냄 (%s)%s." % (body.get("name"), files[0], info["summary"],
+                                              " · 인쇄 체크 켬" if marked else ""))
+    return 200, {"ok": True, "job": job, "summary": info["summary"], "marked": marked}
 
 
 def act_composed_make(body):
@@ -1168,8 +1179,9 @@ $("#rows").onclick = async e => {
     PDF.ask = "";
     render(lastRows);
     const r = await api("/api/print", {name: PDF.name, file: pg.dataset.pdfprintgo});
-    say(r.error || "프린터로 보냈어요 — " + (r.summary || ""));
+    say(r.error || "프린터로 보냈어요 — " + (r.summary || "") + (r.marked ? " · 인쇄 체크를 켰어요" : ""));
     pdfLoad(false);
+    if (r.marked) poll();
     return;
   }
   if (e.target.closest("button[data-pdfgo]")) {

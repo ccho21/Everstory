@@ -442,6 +442,35 @@ try:
         chk("개발용 --dry-launch: 프린터로 안 보내고 보낼 명령만 남긴다",
             code == 200 and len(sent) == 3 and cmd[:3] == ["lp", "-d", "TESTPRN"] and cmd[-1] == new_pdf and "media=A4" in cmd, cmd[:6])
 
+        # 보드로 보낸 인쇄 = '인쇄함' 체크 자동 (2026-12-05) — 묶음(같은 시각 머리말)을 전부 보냈을 때만
+        webui.DRY_LAUNCH_DIR = ""
+        webui._LAST_PRINT.clear()
+        sp.printer_ready = lambda printer: printer == "TESTPRN"
+        webui._PRINTER_SEEN.update(name="", ok=False, at=0.0)
+        sheet2 ="20261203_090000_COMPOSED_sheet02.ai"
+        chk("묶음 = 같은 시각 머리말의 .ai · 머리말 없는 이름은 그 시트 하나",
+            set(webui.composed.sheet_batch(pd, ok_ai)) == {ok_ai, sheet2}
+            and webui.composed.sheet_batch(pd, "손으로 만든 시트.ai") == ["손으로 만든 시트.ai"], webui.composed.sheet_batch(pd, ok_ai))
+        chk("sheet01 만 보냈으면 (sheet02 남음) '인쇄함' 체크를 켜지 않는다", webui.composed.board_marks(pd)["printed"] == "")
+        pdf2 = os.path.join(od, sheet2[:-3] + ".pdf")
+        with open(pdf2, "wb") as f:
+            f.write(b"%PDF-1.7 test")
+        t2 = os.path.getmtime(os.path.join(od, sheet2)) + 5
+        os.utime(pdf2, (t2, t2))
+        webui.STATE.rows = [{"name": "#PDF", "folderPath": pd, "sheets": 2}]
+        code, out = webui.act_print({"name": "#PDF", "file": sheet2})
+        got = webui.composed.board_marks(pd)["printed"]
+        chk("마지막 장까지 보내면 '인쇄함' 체크가 켜지고 표 줄도 바로 바뀐다 (컷 체크는 그대로)",
+            code == 200 and out["marked"] is True and got != "" and webui.STATE.rows[0]["printed"] == got
+            and webui.composed.board_marks(pd)["cut"] != "" and "인쇄 체크 켬" in webui.STATE.log[-1], (code, out, got, webui.STATE.rows[0]))
+        webui._LAST_PRINT.clear()
+        code, out = webui.act_print({"name": "#PDF", "file": ok_ai})
+        chk("이미 켜져 있으면 다시 보내도 시각을 바꾸지 않는다", code == 200 and out["marked"] is False and webui.composed.board_marks(pd)["printed"] == got)
+        webui.act_mark("#PDF", "printed", False)
+        webui._LAST_PRINT.clear()
+        code, out = webui.act_print({"name": "#PDF", "file": ok_ai})
+        chk("손으로 끈 뒤 다시 보내면 (묶음은 이미 다 보낸 상태) 다시 켠다", code == 200 and out["marked"] is True and webui.composed.board_marks(pd)["printed"] != "")
+
         chk("재질: 매니페스트가 없으면 빈 칸", webui.order_material(pd) == "")
         with open(os.path.join(pd, "_order.json"), "w", encoding="utf-8") as f:
             json.dump({"job": {"material": "White Matte"}}, f)

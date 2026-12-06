@@ -9,19 +9,27 @@ let passed = 0, failed = 0;
 function check(name, ok, extra) { if (ok) passed++; else failed++; console.log((ok ? '✅ ' : '❌ ') + name + (ok || extra === undefined ? '' : '   ' + JSON.stringify(extra))); }
 
 // disk = { 경로: { layers: [이름…] } } · open = [{ path, saved }] (이미 열려 있는 문서)
-function run({ disk, open = [], launch, pick }) {
+function run({ disk, open = [], launch, pick, saveFails }) {
   const log = [], alerts = [], docs = [];
   class FakeFile {
     constructor(p) { this.fsName = String(p); this.name = encodeURI(path.basename(this.fsName)); }
     get exists() { return this.fsName in disk; }
+    get parent() { return { name: encodeURI(path.basename(path.dirname(this.fsName))) }; }
     static openDialog() { return pick ? pick.map(p => new FakeFile(p)) : null; }
   }
   class Folder {}
   const mkDoc = (p, saved) => {
     const doc = {
-      fullName: { fsName: p }, saved,
+      fullName: new FakeFile(p), saved,
+      save() { log.push(['save!', p]); this.saved = true; },   // 쓰면 안 된다 (PDF 호환을 켠다) — 쓰면 기록에 남는다
       layers: (disk[p].layers || []).map(n => ({ name: n, visible: true, printable: true, locked: n === 'KissCut' })),
-      saveAs(file, opts) { log.push(['saveAs', p, file.fsName, opts.pDFPreset, this.layers.map(l => [l.name, l.visible, l.printable])]); this.fullName = { fsName: file.fsName }; disk[file.fsName] = { layers: [] }; },
+      saveAs(file, opts) {
+        if (/\.ai$/i.test(file.fsName)) {        // 시트 저장 = .ai 같은 자리 (옵션 기록)
+          log.push(['save', p, file.fsName, opts.pdfCompatible, opts.compatibility, opts.embedICCProfile]);
+          if (saveFails) throw new Error('디스크가 꽉 찼어요');
+          this.saved = true; return;
+        }
+        log.push(['saveAs', p, file.fsName, opts.pDFPreset, this.layers.map(l => [l.name, l.visible, l.printable])]); this.fullName = { fsName: file.fsName }; disk[file.fsName] = { layers: [] }; },
       close(how) { log.push(['close', p, how]); docs.splice(docs.indexOf(doc), 1); },
     };
     doc.layers.length = doc.layers.length;
@@ -31,13 +39,14 @@ function run({ disk, open = [], launch, pick }) {
   open.forEach(o => mkDoc(o.path, o.saved));
   const app = {
     get documents() { return docs; },
+    get activeDocument() { if (!docs.length) throw new Error('No document'); return docs[0]; },   // 앞 문서 = 처음 연 것 (가짜)
     userInteractionLevel: 'DISPLAY',
     open(file) { log.push(['open', file.fsName, app.userInteractionLevel]); mkDoc(file.fsName, true); return {}; },   // 돌려주는 핸들은 쓰지 않는다
   };
   const g = { __EVERSTORY_LAUNCH__: launch };
   // Array 를 같이 넘긴다 — 가짜 openDialog 가 만든 배열이 스크립트의 `instanceof Array` 를 통과하게 (ExtendScript 는 한 realm).
   const ctx = vm.createContext({ $: { global: g }, app, File: FakeFile, Folder, Array, alert: t => alerts.push(String(t)),
-    PDFSaveOptions: function () {}, SaveOptions: { DONOTSAVECHANGES: 'NOSAVE' }, UserInteractionLevel: { DONTDISPLAYALERTS: 'QUIET' } });
+    PDFSaveOptions: function () {}, IllustratorSaveOptions: function () {}, Compatibility: { ILLUSTRATOR24: 'AI24' }, SaveOptions: { DONOTSAVECHANGES: 'NOSAVE' }, UserInteractionLevel: { DONTDISPLAYALERTS: 'QUIET' } });
   vm.runInContext(src, ctx);
   return { log, alerts, docs, g, app };
 }
@@ -72,6 +81,25 @@ r = run({ disk: { [A]: { layers } }, pick: [A] });
 check('직접 실행 = 파일 고르기 창 → 내보내고 결과 창', r.log.some(x => x[0] === 'saveAs') && r.alerts.length === 1 && r.alerts[0].includes('1/1'));
 r = run({ disk: {}, pick: null });
 check('고르기를 취소하면 아무것도 안 한다', r.log.length === 0 && r.alerts.length === 0);
+
+// 직접 실행 + 앞 문서가 주문 시트 = 저장하고 바로 내보내기 (액션 단축키 · 2026-12-05)
+r = run({ disk: { [A]: { layers } }, open: [{ path: A, saved: false }] });
+check('앞 시트가 저장 안 됐으면 먼저 저장(같은 자리 · PDF 호환 끔 = 시트 스크립트와 같은 옵션) → 내보내기 → 다시 열기 · 고르기 창 없음 · 잘 되면 창도 없음',
+  r.log.map(x => x[0]).join() === 'save,saveAs,close,open' && r.log[1][2] === A.replace(/\.ai$/, '.pdf') &&
+  JSON.stringify(r.log[0].slice(1)) === JSON.stringify([A, A, false, 'AI24', true]) &&
+  r.docs.length === 1 && r.docs[0].fullName.fsName === A && r.alerts.length === 0, [r.log, r.alerts]);
+r = run({ disk: { [A]: { layers } }, open: [{ path: A, saved: true }] });
+check('앞 시트가 이미 저장돼 있으면 저장 없이 내보낸다', r.log.map(x => x[0]).join() === 'saveAs,close,open' && r.alerts.length === 0, r.log);
+const D = '/p/디자인/xmas_art.ai';
+r = run({ disk: { [D]: { layers }, [A]: { layers } }, open: [{ path: D, saved: false }], pick: [A] });
+check('앞 문서가 03_output 시트가 아니면 저장하지 않고 예전처럼 고르기 창 → 결과 창',
+  !r.log.some(x => x[0] === 'save') && r.log.some(x => x[0] === 'saveAs' && x[1] === A) && r.docs.some(d => d.fullName.fsName === D && d.saved === false) &&
+  r.alerts.length === 1 && r.alerts[0].includes('1/1'), [r.log, r.alerts]);
+r = run({ disk: { [A]: { layers } }, open: [{ path: A, saved: false }], saveFails: true });
+check('저장이 실패하면 PDF 를 만들지 않고 알린다 (문서는 그대로)',
+  r.log.map(x => x[0]).join() === 'save' && r.docs.length === 1 && r.alerts.length === 1 && r.alerts[0].includes('저장하지 못해서') && r.alerts[0].includes('꽉'), [r.log, r.alerts]);
+r = run({ disk: { [A]: { layers }, [B]: { layers } }, open: [{ path: A, saved: false }], launch: { files: [B] } });
+check('보드에서 왔으면 앞 시트를 저장하지 않는다 (보드가 고른 것만)', !r.log.some(x => x[0] === 'save') && r.log.some(x => x[0] === 'saveAs' && x[1] === B) && r.docs.some(d => d.fullName.fsName === A && d.saved === false), r.log);
 
 // ES3 — 받는 쪽(ExtendScript)이 못 읽는 문법이 없어야 한다
 const code = src.split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');     // 주석 줄은 뺀다
