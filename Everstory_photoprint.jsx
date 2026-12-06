@@ -312,8 +312,13 @@
     }
 
     // 보드 자리: 블리드는 보드가 칸 사이를 보고 이미 줄여서 넘긴다 (손으로 옮긴 칸은 간격이 제각각이다).
-    var bleedMm = opt.layout ? (opt.crop && opt.bleed > 0 ? opt.bleed : 0)
-                             : _effectiveBleed(opt.crop, opt.bleed, opt.gap, opt.margin);
+    // if/else — ExtendScript 는 여러 줄 중첩 삼항에서 틀린 분기를 실행한 적이 있다 (2026-08-20 with_name 실측).
+    var bleedMm;
+    if (opt.layout) {
+      bleedMm = (opt.crop && opt.bleed > 0) ? opt.bleed : 0;
+    } else {
+      bleedMm = _effectiveBleed(opt.crop, opt.bleed, opt.gap, opt.margin);
+    }
     var bleed = bleedMm * MM_TO_PT;
     var nPages = R.pages.length;
 

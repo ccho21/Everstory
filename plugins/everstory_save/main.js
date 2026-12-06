@@ -11,9 +11,11 @@ const SIL_LAYER_INDEX = 0;     // 맨 위 = 실루엣. 그 아래 모든 레이�
 // 토큰은 두 종류이고 둘 다 주문 데이터에서 온 값이라 손으로 다시 정하지 않는다.
 //   · Package 상품  -> BIG/MED/SML  (주문 속성 Big/Medium/Small print)
 //   · 그 외 상품     -> XS..XXL      (SKU 사이즈 코드, 예: EVS-FACE-19-WM -> XS)
-// Mixed 주문은 전 사이즈 모드로 제작하므로 토큰이 없다 -> 자동이 멈추고 수동 버튼을 요구한다.
+// Mixed 주문은 전 사이즈 모드로 제작하므로 토큰이 없다 -> 표시 없이 저장한다 (종류·크기는 주문 보드에서).
 // 긴 대안을 먼저 둔다 (S 가 SML 을, X 가 XXL 을 가로채지 않게).
-const BUCKET_RE = /^\d+_(BIG|MED|SML|XXL|XL|XS|FAM|S|M|L)_/i;
+// 대문자만 읽는다 (2026-12-05) — 인테이크 토큰은 늘 대문자다. 표시 없는 주문은 `{NN}_{고객 원본명}` 이라
+// 고객 파일명이 big_·s_·l_ 로 시작하면 /i 일 때 종류로 잘못 읽혔다 (추측하지 않는다 원칙).
+const BUCKET_RE = /^\d+_(BIG|MED|SML|XXL|XL|XS|FAM|S|M|L)_/;
 
 function parseBucketFromName(fileName) {
   const m = fileName.match(BUCKET_RE);

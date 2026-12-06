@@ -229,6 +229,12 @@
   var GUARDED = false; // 만드는 동안 Illustrator 경고 창을 꺼 둔 상태 — 완료 창은 켠 뒤에 띄운다
   var PENDING = "";
 
+  // 보드 옵션도 맨 처음 꺼내고 지운다 (2026-12-05) — 예전엔 대화창 직전(_consumePreset)에야 지워서
+  // 폴더 취소·사진 0개로 먼저 끝나면 남았고, 다음 File → Scripts 실행이 예전 주문 값으로 대화창 없이 돌았다.
+  var PRESET_RAW = null;
+  try { PRESET_RAW = $.global.__EVERSTORY_RING_OPTS__; } catch (ePr) {}
+  try { $.global.__EVERSTORY_RING_OPTS__ = undefined; } catch (ePr2) {}
+
   var folder = _launchFolder() ||
     Folder.selectDialog("02_cutout 폴더 선택 (_clean.psd + _sil.png 페어)");
   if (!folder) return;
@@ -328,7 +334,7 @@
 
     var sel = opt.selectedPairs;
     var theme = THEMES[opt.themeIdx] || THEMES[0];
-    var placed = 0, failed = 0, minFontPt = 1e9;
+    var placed = 0, failed = 0, minFontPt = 1e9, firstErr = "";
     for (var i = 0; i < cells.length; i++) {
       var pair = sel[i % sel.length];                // 슬롯 round-robin
       var swatch = _swatchFor(theme.palette, opt.colorMode, i, i % sel.length, opt.colorIdx);
@@ -340,7 +346,23 @@
         placed++;
       } catch (eC) {
         failed++;
+        // 실패 이유를 버리지 않는다 — xmas·birthday 와 같이 완료 창에 첫 이유를 적는다 (2026-12-05)
+        if (!firstErr) firstErr = (eC && eC.message) ? eC.message : String(eC);
       }
+    }
+
+    // 서체 표의 첫 서체가 없으면 알린다 (xmas·birthday 의 _fontWarn 과 같은 문구, 2026-12-05).
+    // 예전엔 못 찾으면 조용히 다음 후보나 Illustrator 기본 서체로 그렸다.
+    var typeSpec = LAYOUT_TYPE[opt.layout] || LAYOUT_TYPE[0];
+    var fontHit = -1;
+    for (var fc = 0; fc < typeSpec.cands.length; fc++) {
+      try { app.textFonts.getByName(typeSpec.cands[fc]); fontHit = fc; break; } catch (eFc) {}
+    }
+    var fontWarn = "";
+    if (fontHit < 0) {
+      fontWarn = "⚠ " + typeSpec.name + " 를 못 찾아 Illustrator 기본 서체로 썼습니다 — Adobe Fonts 에서 켜고 다시 만드세요.\n";
+    } else if (fontHit > 0) {
+      fontWarn = "⚠ " + typeSpec.name + " 를 못 찾아 " + typeSpec.cands[fontHit] + " 로 썼습니다 — Adobe Fonts 에서 켜고 다시 만드세요.\n";
     }
 
     // z-order 위→아래 = KissCut → info(템플릿) → PrintData (CLAUDE.md 고정 컨벤션).
@@ -382,7 +404,8 @@
         (opt.colorMode === COLOR_SINGLE ? (" (" + theme.palette[(opt.colorIdx || 0) % theme.palette.length].name + ")") : "") +
         "  /  글자 효과: " + _effectLabel(opt) + "\n" +
       "격자: " + cols + "×" + rows + " = " + cells.length + " 슬롯  /  선택 디자인 " + sel.length + "개\n" +
-      "배치: " + placed + "개" + (failed > 0 ? ("  (실패 " + failed + ")") : "") + "\n" +
+      "배치: " + placed + "개" + (failed > 0 ? ("  (실패 " + failed + " — " + firstErr + ")") : "") + "\n" +
+      fontWarn +
       (noSil > 0 ? ("⚠ _sil 없는 디자인 " + noSil + "개 — 이미지 전체를 피사체로 간주(여백 생길 수 있음)\n") : "") +
       (minFontPt > 0 && minFontPt < LEGIBILITY_MIN_PT
         ? ("⚠ 글자가 " + minFontPt.toFixed(1) + "pt 까지 줄었습니다 — 문구를 줄이거나 사이즈를 올리세요.\n") : "") +
@@ -1164,9 +1187,8 @@
   // (composed_preview.build_script_launch). 화면에 없는 값(색 순환·안쪽 원·얼굴 %·정렬·칼선)은
   // 대화창 기본값 그대로 — 레이아웃을 바꿀 때 대화창이 넣는 기본값과 같다.
   function _consumePreset(pairs) {
-    var raw = null;
-    try { raw = $.global.__EVERSTORY_RING_OPTS__; } catch (eG) { return null; }
-    try { $.global.__EVERSTORY_RING_OPTS__ = undefined; } catch (eC) {}
+    var raw = PRESET_RAW;   // 메인 흐름 맨 앞에서 꺼내 둔 값 (전역은 이미 지웠다)
+    PRESET_RAW = null;
     if (!raw) return null;
     QUIET = (raw.quiet === true);
 

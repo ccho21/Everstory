@@ -47,6 +47,10 @@ t("06_L_a.jpg",                    parseBucketFromName("06_L_a.jpg"), "L");
 t("07_FAM_a.jpg",                  parseBucketFromName("07_FAM_a.jpg"), "FAM");
 t("08_ZZ_a.jpg (무효)",             parseBucketFromName("08_ZZ_a.jpg"), "null");
 t("09_IMG_x.jpg (Mixed=토큰없음)",  parseBucketFromName("09_IMG_x.jpg"), "null");
+// 표시 없는 주문 = `{NN}_{고객 원본명}` — 고객 파일명의 소문자 단어를 종류로 읽지 않는다 (2026-12-05)
+t("03_big_day.jpg (고객 원본명)",    parseBucketFromName("03_big_day.jpg"), "null");
+t("04_s_photo.jpg (고객 원본명)",    parseBucketFromName("04_s_photo.jpg"), "null");
+t("05_Med_x.jpg (대소문자 섞임)",    parseBucketFromName("05_Med_x.jpg"), "null");
 
 console.log("\n── cutoutBaseName (2026-12-04 — 종류 버튼 없음: 표시가 있으면 잇고 없으면 안 붙인다) ──");
 t("표시 있음 BIG",                  cutoutBaseName("누리_05", "BIG"), "누리_05_BIG");

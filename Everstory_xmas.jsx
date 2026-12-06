@@ -455,6 +455,12 @@
   var PENDING = "";
   var ART_DOCS = [];   // 이번 실행에서 연 그림 문서 (MERRY) — _closeArtDocs 가 닫는다 (var 는 호이스팅 안 되니 메인 흐름보다 위)
 
+  // 보드 옵션도 맨 처음 꺼내고 지운다 (2026-12-05) — 예전엔 대화창 직전(_consumePreset)에야 지워서
+  // 폴더 취소·사진 0개로 먼저 끝나면 남았고, 다음 File → Scripts 실행이 예전 주문 값으로 대화창 없이 돌았다.
+  var PRESET_RAW = null;
+  try { PRESET_RAW = $.global.__EVERSTORY_XMAS_OPTS__; } catch (ePr) {}
+  try { $.global.__EVERSTORY_XMAS_OPTS__ = undefined; } catch (ePr2) {}
+
   var folder = _launchFolder() ||
     Folder.selectDialog("02_cutout 폴더 선택 (_clean.psd + _sil.png 페어)");
   if (!folder) return;
@@ -2771,9 +2777,8 @@
   // 주문 보드 구성 화면 — $.global.__EVERSTORY_XMAS_OPTS__ (consume-once) 로 대화창을 건너뛴다
   // (composed_preview.build_script_launch). 화면에 없는 값은 대화창 기본값 그대로.
   function _consumePreset(pairs) {
-    var raw = null;
-    try { raw = $.global.__EVERSTORY_XMAS_OPTS__; } catch (eG) { return null; }
-    try { $.global.__EVERSTORY_XMAS_OPTS__ = undefined; } catch (eC) {}
+    var raw = PRESET_RAW;   // 메인 흐름 맨 앞에서 꺼내 둔 값 (전역은 이미 지웠다)
+    PRESET_RAW = null;
     if (!raw) return null;
     QUIET = (raw.quiet === true);
 

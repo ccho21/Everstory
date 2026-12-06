@@ -1233,10 +1233,19 @@
       sctx = firstCtx;
     } else {
       sctx = _openSheetContext(templateFile, padXPt, padYPt);
-      if (sctx.error) { ctxError = sctx.error; break; }
+      if (sctx.error) { ctxError = "문서 열기 실패 — " + sctx.error; break; }
     }
-    sheetOutputs.push(_produceSheet(sctx, sheetPlan[sIdx], options, sIdx, sheetPlan.length,
-      gapPt, cutMarginPt, inputFolder, stamp));
+    // 시트 하나가 예외로 끝나도 완료 창은 띄운다 (2026-12-05 — range.jsx 의 시트별 보호를 옮김).
+    // 예전엔 이름 실측·패킹 단계의 예외가 그대로 올라가 완료 창 없이 멈추고 빈 문서가 남았다.
+    try {
+      sheetOutputs.push(_produceSheet(sctx, sheetPlan[sIdx], options, sIdx, sheetPlan.length,
+        gapPt, cutMarginPt, inputFolder, stamp));
+    } catch (eProduce) {
+      ctxError = (eProduce && eProduce.message) ? eProduce.message : String(eProduce);
+      // 그리기 전에 실패한 시트는 아무것도 없으니 닫는다. 그리기 도중 실패는 문서를 남겨 확인하게 한다.
+      try { if (sctx.doc && !sctx.drawn) sctx.doc.close(SaveOptions.DONOTSAVECHANGES); } catch (eCl) {}
+      break;
+    }
   }
 
   // ── 집계 ──────────────────────────────────────────────────────────
@@ -1396,7 +1405,12 @@
 
   var warnLines = "";
   if (ctxError) {
-    warnLines += "⚠ 시트 " + (sheetOutputs.length + 1) + " 문서 열기 실패 (이후 시트 미생성): " + ctxError + "\n";
+    warnLines += "⚠ 시트 " + (sheetOutputs.length + 1) + " 생성 중단 (이후 시트 미생성): " + ctxError + "\n";
+  }
+  for (var hdI = 0; hdI < sheetOutputs.length; hdI++) {
+    if (sheetOutputs[hdI].headerError) {
+      warnLines += "⚠ 시트 " + (hdI + 1) + " 헤더를 못 써서 저장하지 않았습니다: " + sheetOutputs[hdI].headerError + "\n";
+    }
   }
   // leftover 는 "그 시트에서 한 장도 못 놓은 디자인" 이다. 원인은 대개 오버사이즈가 아니라
   // **디자인 과다**(시트당 담을 수 있는 수를 넘김) 다 — 원인을 잘못 짚게 하는 문구였다.
@@ -1777,11 +1791,15 @@
   function _drawProductionHeader(options, photoCount, headerRightText, sheetNo, sheetTotal) {
     // 템플릿의 info > header > header_right TextFrame 에 폰트·사이즈·정렬이 미리 잡혀 있다.
     // 값만 contents 로 교체. 새 TextFrame 만들지 않음.
-    var sizeToken = options.isPackage
-      ? "Package"
-      : (options.isAllSizes
-      ? "All sizes 0.75-2.5\""
-      : _inchStr(options.sizeMm) + " / " + (SIZE_MM_LABEL[options.sizeMm] || Math.round(options.sizeMm)) + "mm");
+    // if/else — ExtendScript 는 여러 줄 중첩 삼항에서 틀린 분기를 실행한 적이 있다 (2026-08-20 with_name 실측).
+    var sizeToken;
+    if (options.isPackage) {
+      sizeToken = "Package";
+    } else if (options.isAllSizes) {
+      sizeToken = "All sizes 0.75-2.5\"";
+    } else {
+      sizeToken = _inchStr(options.sizeMm) + " / " + (SIZE_MM_LABEL[options.sizeMm] || Math.round(options.sizeMm)) + "mm";
+    }
 
     var orderNum = options.orderNumber ? options.orderNumber : "—";
     var line1 = _nfcHangul(options.nameText) + " • " + sizeToken + " • " + options.material;
@@ -4192,7 +4210,7 @@
     }
 
     return {
-      doc: doc, error: null,
+      doc: doc, error: null, drawn: false,   // drawn — 그리기를 시작했는지 (실패한 시트를 닫을지 남길지, range.jsx 와 같음)
       bodyPath: bodyPath, headerRightText: headerRightText,
       bL: gb[0], bT: gb[1], padXPt: padXPt, padYPt: padYPt, binW: binW, binH: binH
     };
@@ -4248,6 +4266,7 @@
       packResult = _aspectBandGridPack(sheetPairs, ctx.binW, ctx.binH, gapPt, lblocks);
       packResult.letterBlocks = lblocks;
     }
+    ctx.drawn = true;
 
     var uniquePairs = _uniquePairsFromPlaced(packResult.placed);
     var drawnDesigns = 0;      // 실제로 그려진 고유 디자인 수 (헤더·완료 메시지 공용)
@@ -4255,6 +4274,7 @@
     var drawnBases = {};       // 실제로 그려진 base
     var letterInfo = null;
     var letterError = "";
+    var headerError = "";      // 헤더를 못 쓰면 템플릿 기본 헤더가 남는다 → 저장하지 않고 알린다 (2026-12-05)
     var failedItems = [];
     var skippedPlacements = 0;
     var cutFixups = [];        // {emb, cut, x, y, w, h} — 배치 후 칼선 셀 초과 보정용
@@ -4371,7 +4391,9 @@
       }
       try {
         _drawProductionHeader(options, drawnDesigns, ctx.headerRightText, sIdx + 1, sheetTotal);
-      } catch (eHdr) {}
+      } catch (eHdr) {
+        headerError = (eHdr && eHdr.message) ? eHdr.message : String(eHdr);
+      }
       _cleanupTraceStash(doc);
       app.userInteractionLevel = prevInteraction;
     }
@@ -4385,6 +4407,7 @@
     var savedPath = "";
     var saveError = "";
     try {
+      if (headerError) throw new Error("헤더를 못 써서 저장하지 않았습니다 (" + headerError + ") — 헤더를 고친 뒤");
       var outFolder = _resolveOutputFolder(inputFolder);
       var sizeTag;
       if (options.isPackage) {
@@ -4429,6 +4452,7 @@
       packResult: packResult,
       savedPath: savedPath,
       saveError: saveError,
+      headerError: headerError,
       failedItems: failedItems,
       skippedPlacements: skippedPlacements,
       cutFixCount: cutFixCount,
