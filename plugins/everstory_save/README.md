@@ -106,18 +106,6 @@ PS 2027 실측 함정 (되돌리지 말 것):
 - `layer.scale()` · `layer.translate()` 는 그 레이어가 아니라 **선택된 레이어**에 걸린다 — 부르기 전에 그 레이어만 선택 (`selectOnly`)
 - `layer.bounds` 는 스마트 오브젝트도 투명 여백을 뺀 보이는 그림 기준
 
-## 핫 리로드 (개발용)
-
-`watch.sh`가 `nodemon` + UXP CLI를 사용해 코드 저장 시 자동 재로드합니다:
-
-```sh
-npm install -g @adobe/uxp-developer-tools nodemon
-cd plugins/everstory_save
-bash watch.sh
-```
-
-`main.js` / `index.html` / `style.css` 저장 시 패널이 자동 reload.
-
 ## 다음 Phase
 
 - **Phase B**: `Everstory_mixed.jsx` (Illustrator) — `_sil.png` trace + cutline + A5 시트 배치 + `03_output/` 자동 저장
